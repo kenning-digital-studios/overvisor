@@ -26,6 +26,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
+from .auth import shown_name
 from .pve import UPID_RE, PveError
 from .writes import WriteRefused
 
@@ -130,7 +131,8 @@ def read_audit(directory, limit_lines: int = MAX_AUDIT_LINES, owns=None) -> list
         params = a.get("params") if isinstance(a.get("params"), dict) else {}
         status = res.get("status") if isinstance(res.get("status"), int) else None
         row = {
-            "key": r["id"], "source": "overvisor", "time": t, "user": a.get("user") or "-",
+            "key": r["id"], "source": "overvisor", "time": t,
+            "user": shown_name(a.get("user") or "-", a.get("oid"), a.get("iss")), "user_id": a.get("oid"), "issuer": a.get("iss"),
             "action": action_of(str(a.get("method")), str(a.get("route")), params), "route": a.get("route"),
             "method": a.get("method"), "target": target, "node": target.get("node"), "vmid": target.get("vmid"),
             "params": params, "http_status": status,
@@ -300,12 +302,12 @@ def register(app: FastAPI, o) -> None:
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\r\n")
         w.writerow(["time_utc", "source", "user", "by", "action", "node", "vmid", "target", "status", "detail", "upid",
-                    "params"])
+                    "params", "user_id", "issuer"])
         for r in rows[:CSV_MAX]:
             when = datetime.fromtimestamp(r["time"], timezone.utc).isoformat(timespec="seconds")
             w.writerow([cell(x) for x in (when, r["source"], r.get("user"), r.get("by"), r.get("action"), r.get("node"),
                                           r.get("vmid"), r.get("target"), r.get("status"), r.get("detail"),
-                                          r.get("upid"), r.get("params"))])
+                                          r.get("upid"), r.get("params"), r.get("user_id"), r.get("issuer"))])
         stamp = datetime.fromtimestamp(kit.ctx.wall(), timezone.utc).strftime("%Y%m%d-%H%M")
         return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="overvisor-activity-{stamp}.csv"'})

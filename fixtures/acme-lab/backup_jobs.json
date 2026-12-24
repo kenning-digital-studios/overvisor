@@ -1,0 +1,54 @@
+[
+ {
+  "all": 1,
+  "comment": "Every night",
+  "enabled": 1,
+  "exclude": "245,290,291",
+  "id": "backup-d4976eeb-6649",
+  "mode": "snapshot",
+  "next-run": 1791230400,
+  "notes-template": "{{guestname}} nightly",
+  "prune-backups": {
+   "keep-daily": "7",
+   "keep-weekly": "4"
+  },
+  "schedule": "20:00",
+  "storage": "backup-a",
+  "type": "vzdump"
+ },
+ {
+  "comment": "Mail and graphics, encrypted",
+  "enabled": 1,
+  "id": "backup-4e4f6fc2-8b38",
+  "mode": "snapshot",
+  "next-run": 1791230400,
+  "notes-template": "{{guestname}}",
+  "schedule": "20:00",
+  "storage": "backup-a-enc",
+  "type": "vzdump",
+  "vmid": "245,290"
+ },
+ {
+  "comment": "Databases, weekly",
+  "enabled": 1,
+  "id": "backup-081098d4-79c7",
+  "mode": "stop",
+  "next-run": 1791684000,
+  "notes-template": "{{guestname}} weekly",
+  "schedule": "sun 02:00",
+  "storage": "backup-b-enc",
+  "type": "vzdump",
+  "vmid": "205,210"
+ },
+ {
+  "comment": "Before the build tools are upgraded",
+  "enabled": 0,
+  "id": "backup-8f995ff7-d5d5",
+  "mode": "snapshot",
+  "next-run": 1791237600,
+  "schedule": "22:00",
+  "storage": "backup-a",
+  "type": "vzdump",
+  "vmid": "281"
+ }
+]

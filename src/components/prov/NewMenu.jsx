@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The header's "New" button: New VM · Deploy from template · New template (PROV-01). A menu button with arrow keys.
+// Without an ops token every entry stays in the list, disabled, with the reason under it (as in components/Menu.jsx).
 import { ChevronDown, Copy, LayoutTemplate, Plus } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from '../../lib/router'
 import { IS_LIVE } from '../../data'
-import { useWriteGate } from '../Gated'
+import { newReason, useMe, writeGate } from '../../lib/session'
 import Tooltip from '../Tooltip'
 import { ease, focusRing, muted } from '../ui'
 
@@ -15,7 +16,10 @@ const ITEMS = [
 ]
 
 export default function NewMenu() {
-  const gate = useWriteGate()
+  const { me } = useMe()
+  const gate = writeGate(me)
+  const reason = newReason(me)
+  const id = useId()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const button = useRef(null)
@@ -36,7 +40,7 @@ export default function NewMenu() {
   }
   return (
     <div className="relative" onKeyDown={onKey}>
-      <Tooltip content={gate.allowed ? 'Create a VM or template, or deploy from a template' : `New: you can look at the forms; creating needs admin. ${gate.reason ?? ''}`}>
+      <Tooltip content={gate.allowed || reason ? 'Create a VM or template, or deploy from a template' : `New: you can look at the forms; creating needs admin. ${gate.reason ?? ''}`}>
         <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="new-menu"
           className={`inline-flex items-center gap-1.5 rounded-lg bg-cobalt px-2.5 py-1.5 text-sm font-medium text-white hover:bg-cobalt-deep ${ease} ${focusRing}`}>
           <Plus aria-hidden="true" className="h-4 w-4" />New<ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
@@ -48,10 +52,11 @@ export default function NewMenu() {
             const Icon = it.icon
             return (
               <button key={it.to} ref={(el) => { items.current[i] = el }} type="button" role="menuitem" data-testid={it.testid}
-                onClick={() => { setOpen(false); navigate(it.to) }}
-                className={`flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 focus:bg-slate-100 dark:hover:bg-white/5 dark:focus:bg-white/5 ${focusRing}`}>
+                aria-disabled={reason ? true : undefined} aria-labelledby={`${id}-l${i}`} aria-describedby={`${id}-s${i}`}
+                onClick={() => { if (reason) return; setOpen(false); navigate(it.to) }}
+                className={`flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 focus:bg-slate-100 dark:hover:bg-white/5 dark:focus:bg-white/5 aria-disabled:cursor-not-allowed aria-disabled:opacity-55 ${focusRing}`}>
                 <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                <span><span className="block font-medium">{it.label}</span><span className={`block text-xs ${muted}`}>{it.sub}</span></span>
+                <span><span id={`${id}-l${i}`} className="block font-medium">{it.label}</span><span id={`${id}-s${i}`} data-testid={reason ? 'menu-item-reason' : undefined} className={`block text-xs ${muted}`}>{reason ?? it.sub}</span></span>
               </button>
             )
           })}

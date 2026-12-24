@@ -40,7 +40,7 @@ export function apiBase(cid = currentCluster()) {
 }
 
 // The in-app pages that belong to one cluster. Everything else (/, /clusters, /c/…) is left alone.
-const SCOPED = /^\/(guests|storage|nodes|ha|activity|new|deploy|jobs|console)(?=[/?#]|$)/
+const SCOPED = /^\/(guests|storage|backups|nodes|ha|activity|new|deploy|jobs|console)(?=[/?#]|$)/
 
 /**
  * A cluster-scoped path: "/guests/210" → "/c/acme-lab/guests/210". Paths already under /c/, and pages that are not

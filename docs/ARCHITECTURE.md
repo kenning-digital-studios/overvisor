@@ -10,10 +10,10 @@
       │                                            │        │                 └──────┬───────┘          │
       │ sign-in                                    │        │ https                  │ /api/ only       │
       ▼                                            │        ▼                        ▼ ③                │
- ┌──────────────────────────┐                      │  Microsoft Entra ID     ┌──────────────┐  https   │ ┌──────────┐
- │ Microsoft Entra ID       │◀─────────────────────┼─────────────────────────│ overvisor-   │────④─────┼▶│ clusters │
- └──────────────────────────┘   signing keys       │                         │ api          │          │ │ :8006    │
-                                                   │                         └──┬────────┬──┘          │ └──────────┘
+ ┌──────────────────────────┐                      │  the sign-in provider   ┌──────────────┐  https   │ ┌──────────┐
+ │ Entra ID or another      │◀─────────────────────┼─────────────────────────│ overvisor-   │────④─────┼▶│ clusters │
+ │ OpenID Connect provider  │   signing keys       │                         │ api          │          │ │ :8006    │
+ └──────────────────────────┘                      │                         └──┬────────┬──┘          │ └──────────┘
                                                    │                     tokens │        │ audit log    │
                                                    │                     (files)│        │ state        │
 ```
@@ -21,7 +21,7 @@
 | Part | What it is | Runs as |
 |---|---|---|
 | reverse proxy | yours; ends TLS | – |
-| `oauth2-proxy` | the unmodified upstream image; signs people in with Entra and keeps the session cookie | uid 65532 |
+| `oauth2-proxy` | the unmodified upstream image; signs people in with the provider (Entra ID or any OpenID Connect provider) and keeps the session cookie | uid 65532 |
 | `overvisor` | nginx with the built React app; forwards `/api/` | uid 101 |
 | `overvisor-api` | Python (FastAPI); the only part that talks to Proxmox | uid 10098 |
 | `tierguard` | optional, on the Proxmox nodes; independent of the rest | root, sandboxed by systemd |
@@ -33,7 +33,7 @@ The three containers have a read-only file system, no capabilities and a memory 
 
 1. **Browser → reverse proxy.** Everything from the browser is untrusted. The browser never gets a Proxmox token, ticket
    or address.
-2. **oauth2-proxy → app.** Only `/healthz` is reachable without a session. oauth2-proxy adds the person's Entra ID token
+2. **oauth2-proxy → app.** Only `/healthz` is reachable without a session. oauth2-proxy adds the person's ID token
    to each request. The app's nginx forwards `/api/` only for requests from oauth2-proxy's own address.
 3. **App → API.** The API accepts connections from the app container's address only, and still trusts nobody because of
    where they come from: it checks the ID token's signature, issuer, audience and lifetime on every request, and reads

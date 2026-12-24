@@ -21,11 +21,12 @@ const Node = lazy(() => import('./pages/Node'))
 const Ha = lazy(() => import('./pages/Ha'))
 const Activity = lazy(() => import('./pages/Activity'))
 const Storage = lazy(() => import('./pages/Storage'))  // with OPS-01's upload, download and delete dialogs
+const Backups = lazy(() => import('./pages/Backups'))  // BKP-01
 // CLU-01: the Clusters page and one cluster's view.
 const Home = lazy(() => import('./pages/Home'))
 const Clusters = lazy(() => import('./pages/Clusters'))
 const ClusterView = lazy(() => import('./pages/ClusterView'))
-const OLD = ['guests', 'storage', 'nodes', 'ha', 'activity', 'new', 'deploy', 'jobs', 'console']
+const OLD = ['guests', 'storage', 'backups', 'nodes', 'ha', 'activity', 'new', 'deploy', 'jobs', 'console']
 const later = (el) => <Suspense fallback={<Loading />}>{el}</Suspense>
 
 /** The console window of one cluster's VM (no layout around it). */
@@ -48,6 +49,7 @@ export default function App() {
           <Route path="guests/:vmid" element={later(<Vm />)} />
           <Route path="guests/:vmid/:tab" element={later(<Vm />)} />
           <Route path="storage" element={later(<Storage />)} />
+          <Route path="backups" element={later(<Backups />)} />
           <Route path="nodes" element={later(<Nodes />)} />
           <Route path="nodes/:node" element={later(<Node />)} />
           <Route path="ha" element={later(<Ha />)} />

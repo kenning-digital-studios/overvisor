@@ -1,0 +1,683 @@
+{
+ "data": {
+  "deleted": [
+   {
+    "count": 3,
+    "last": {
+     "ctime": 1785960095,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 12000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/226/2026-08-05T20:01:35Z"
+    },
+    "name": "intranet1",
+    "node": "node1",
+    "storage": "backup-a",
+    "vmid": 226
+   },
+   {
+    "count": 1,
+    "last": {
+     "ctime": 1780603300,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 5000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/239/2026-06-04T20:01:40Z"
+    },
+    "name": null,
+    "node": "node1",
+    "storage": "backup-a",
+    "vmid": 239
+   }
+  ],
+  "errors": [],
+  "guests": [
+   {
+    "count": 5,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649",
+     "backup-081098d4-79c7"
+    ],
+    "last": {
+     "ctime": 1791144111,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 18000000000,
+     "verified": null,
+     "volid": "backup-a:backup/vm/205/2026-10-04T20:01:51Z"
+    },
+    "late": false,
+    "name": "db1",
+    "node": "node3",
+    "template": false,
+    "type": "qemu",
+    "vmid": 205
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649",
+     "backup-081098d4-79c7"
+    ],
+    "last": {
+     "ctime": 1791144136,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 60000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/210/2026-10-04T20:02:16Z"
+    },
+    "late": false,
+    "name": "erp1",
+    "node": "node5",
+    "template": false,
+    "type": "qemu",
+    "vmid": 210
+   },
+   {
+    "count": 5,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144113,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 21000000000,
+     "verified": null,
+     "volid": "backup-a:backup/vm/214/2026-10-04T20:01:53Z"
+    },
+    "late": false,
+    "name": "crm1",
+    "node": "node4",
+    "template": false,
+    "type": "qemu",
+    "vmid": 214
+   },
+   {
+    "count": 5,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144109,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 34000000000,
+     "verified": null,
+     "volid": "backup-a:backup/vm/218/2026-10-04T20:01:49Z"
+    },
+    "late": false,
+    "name": "shop1",
+    "node": "node2",
+    "template": false,
+    "type": "qemu",
+    "vmid": 218
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144150,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 120000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/224/2026-10-04T20:02:30Z"
+    },
+    "late": false,
+    "name": "files1",
+    "node": "node1",
+    "template": false,
+    "type": "qemu",
+    "vmid": 224
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144153,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 10000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/227/2026-10-04T20:02:33Z"
+    },
+    "late": false,
+    "name": "cms1",
+    "node": "node2",
+    "template": false,
+    "type": "qemu",
+    "vmid": 227
+   },
+   {
+    "count": 5,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144103,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 40000000000,
+     "verified": null,
+     "volid": "backup-a:backup/vm/231/2026-10-04T20:01:43Z"
+    },
+    "late": false,
+    "name": "demo1",
+    "node": "node3",
+    "template": false,
+    "type": "qemu",
+    "vmid": 231
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144162,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 12000000000,
+     "verified": "failed",
+     "volid": "backup-a:backup/vm/236/2026-10-04T20:02:42Z"
+    },
+    "late": false,
+    "name": "helpdesk1",
+    "node": "node5",
+    "template": false,
+    "type": "qemu",
+    "vmid": 236
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144168,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 20000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/242/2026-10-04T20:02:48Z"
+    },
+    "late": false,
+    "name": "jobs1",
+    "node": "node5",
+    "template": false,
+    "type": "qemu",
+    "vmid": 242
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-4e4f6fc2-8b38"
+    ],
+    "last": {
+     "ctime": 1791144171,
+     "encrypted": true,
+     "location": "store1 on 10.20.30.34",
+     "size": 100000000000,
+     "verified": "ok",
+     "volid": "backup-a-enc:backup/vm/245/2026-10-04T20:02:51Z"
+    },
+    "late": false,
+    "name": "mail1",
+    "node": "node2",
+    "template": false,
+    "type": "qemu",
+    "vmid": 245
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144174,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 18000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/248/2026-10-04T20:02:54Z"
+    },
+    "late": false,
+    "name": "stock1",
+    "node": "node3",
+    "template": false,
+    "type": "qemu",
+    "vmid": 248
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144177,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 7000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/251/2026-10-04T20:02:57Z"
+    },
+    "late": false,
+    "name": "web1",
+    "node": "node1",
+    "template": false,
+    "type": "qemu",
+    "vmid": 251
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144178,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 7000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/252/2026-10-04T20:02:58Z"
+    },
+    "late": false,
+    "name": "web2",
+    "node": "node5",
+    "template": false,
+    "type": "qemu",
+    "vmid": 252
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144184,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 6000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/258/2026-10-04T20:03:04Z"
+    },
+    "late": false,
+    "name": "phone1",
+    "node": "node2",
+    "template": false,
+    "type": "qemu",
+    "vmid": 258
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144187,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 4000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/261/2026-10-04T20:03:07Z"
+    },
+    "late": false,
+    "name": "cache1",
+    "node": "node1",
+    "template": false,
+    "type": "qemu",
+    "vmid": 261
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144191,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 6000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/265/2026-10-04T20:03:11Z"
+    },
+    "late": false,
+    "name": "queue1",
+    "node": "node1",
+    "template": false,
+    "type": "qemu",
+    "vmid": 265
+   },
+   {
+    "count": 5,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144120,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 9000000000,
+     "verified": null,
+     "volid": "backup-a:backup/vm/266/2026-10-04T20:02:00Z"
+    },
+    "late": false,
+    "name": "queue2",
+    "node": "node4",
+    "template": false,
+    "type": "qemu",
+    "vmid": 266
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144197,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 28000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/271/2026-10-04T20:03:17Z"
+    },
+    "late": false,
+    "name": "kube1",
+    "node": "node4",
+    "template": false,
+    "type": "qemu",
+    "vmid": 271
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144198,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 28000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/272/2026-10-04T20:03:18Z"
+    },
+    "late": false,
+    "name": "kube2",
+    "node": "node1",
+    "template": false,
+    "type": "qemu",
+    "vmid": 272
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144199,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 28000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/273/2026-10-04T20:03:19Z"
+    },
+    "late": false,
+    "name": "kube3",
+    "node": "node5",
+    "template": false,
+    "type": "qemu",
+    "vmid": 273
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144207,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 160000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/281/2026-10-04T20:03:27Z"
+    },
+    "late": false,
+    "name": "build1",
+    "node": "node3",
+    "template": false,
+    "type": "qemu",
+    "vmid": 281
+   },
+   {
+    "count": 2,
+    "covered": true,
+    "jobs": [
+     "backup-4e4f6fc2-8b38"
+    ],
+    "last": {
+     "ctime": 1790971416,
+     "encrypted": true,
+     "location": "store1 on 10.20.30.34",
+     "size": 100020000000,
+     "verified": "ok",
+     "volid": "backup-a-enc:backup/vm/290/2026-10-02T20:03:36Z"
+    },
+    "late": true,
+    "name": "render1",
+    "node": "node1",
+    "template": false,
+    "type": "qemu",
+    "vmid": 290
+   },
+   {
+    "count": 0,
+    "covered": false,
+    "jobs": [],
+    "last": null,
+    "late": true,
+    "name": "license1",
+    "node": "node1",
+    "template": false,
+    "type": "qemu",
+    "vmid": 291
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144148,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 3000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/901/2026-10-04T20:02:28Z"
+    },
+    "late": false,
+    "name": "debian-13-cloud",
+    "node": "node4",
+    "template": true,
+    "type": "qemu",
+    "vmid": 901
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144149,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 30000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/vm/902/2026-10-04T20:02:29Z"
+    },
+    "late": false,
+    "name": "windows-server",
+    "node": "node4",
+    "template": true,
+    "type": "qemu",
+    "vmid": 902
+   }
+  ],
+  "hours": 36,
+  "jobs": [
+   {
+    "all": true,
+    "comment": "Every night",
+    "enabled": true,
+    "exclude": [
+     245,
+     290,
+     291
+    ],
+    "guests": [
+     205,
+     210,
+     214,
+     218,
+     224,
+     227,
+     231,
+     236,
+     242,
+     248,
+     251,
+     252,
+     258,
+     261,
+     265,
+     266,
+     271,
+     272,
+     273,
+     281,
+     901,
+     902
+    ],
+    "id": "backup-d4976eeb-6649",
+    "last": {
+     "ended": 1791144660,
+     "started": 1791144000,
+     "state": "ok",
+     "upid": "UPID:node1:00006000:00A06000:6AC2B040:vzdump::root@pam:",
+     "why": null
+    },
+    "mode": "snapshot",
+    "next_run": 1791230400,
+    "node": null,
+    "pool": null,
+    "schedule": "20:00",
+    "storage": "backup-a"
+   },
+   {
+    "all": false,
+    "comment": "Mail and graphics, encrypted",
+    "enabled": true,
+    "exclude": [],
+    "guests": [
+     245,
+     290
+    ],
+    "id": "backup-4e4f6fc2-8b38",
+    "last": {
+     "ended": 1791144700,
+     "started": 1791144000,
+     "state": "failed",
+     "upid": "UPID:node1:00006006:00A06006:6AC2B040:vzdump:290:root@pam:",
+     "why": "node1: job errors"
+    },
+    "mode": "snapshot",
+    "next_run": 1791230400,
+    "node": null,
+    "pool": null,
+    "schedule": "20:00",
+    "storage": "backup-a-enc"
+   },
+   {
+    "all": false,
+    "comment": "Databases, weekly",
+    "enabled": true,
+    "exclude": [],
+    "guests": [
+     205,
+     210
+    ],
+    "id": "backup-081098d4-79c7",
+    "last": {
+     "ended": null,
+     "started": null,
+     "state": "unknown",
+     "upid": null,
+     "why": "No run with its present settings was found in the nodes' backup task history"
+    },
+    "mode": "stop",
+    "next_run": 1791684000,
+    "node": null,
+    "pool": null,
+    "schedule": "sun 02:00",
+    "storage": "backup-b-enc"
+   },
+   {
+    "all": false,
+    "comment": "Before the build tools are upgraded",
+    "enabled": false,
+    "exclude": [],
+    "guests": [],
+    "id": "backup-8f995ff7-d5d5",
+    "last": {
+     "ended": null,
+     "started": null,
+     "state": "unknown",
+     "upid": null,
+     "why": "No run with its present settings was found in the nodes' backup task history"
+    },
+    "mode": "snapshot",
+    "next_run": null,
+    "node": null,
+    "pool": null,
+    "schedule": "22:00",
+    "storage": "backup-a"
+   }
+  ],
+  "jobs_known": true,
+  "jobs_why": null,
+  "known": true,
+  "why": null
+ },
+ "fetched_at": 1791188200.0,
+ "stale": false
+}

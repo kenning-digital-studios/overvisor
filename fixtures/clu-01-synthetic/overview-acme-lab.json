@@ -25,117 +25,21 @@
    "vuln": 38
   },
   "backups": {
-   "count": 18,
+   "count": 2,
    "hours": 36,
    "known": true,
    "stale": [
     {
      "last": null,
-     "name": "erp1",
-     "node": "node5",
-     "vmid": 210
-    },
-    {
-     "last": null,
-     "name": "files1",
-     "node": "node1",
-     "vmid": 224
-    },
-    {
-     "last": null,
-     "name": "cms1",
-     "node": "node2",
-     "vmid": 227
-    },
-    {
-     "last": null,
-     "name": "helpdesk1",
-     "node": "node5",
-     "vmid": 236
-    },
-    {
-     "last": null,
-     "name": "jobs1",
-     "node": "node5",
-     "vmid": 242
-    },
-    {
-     "last": null,
-     "name": "mail1",
-     "node": "node2",
-     "vmid": 245
-    },
-    {
-     "last": null,
-     "name": "stock1",
-     "node": "node3",
-     "vmid": 248
-    },
-    {
-     "last": null,
-     "name": "web1",
-     "node": "node1",
-     "vmid": 251
-    },
-    {
-     "last": null,
-     "name": "web2",
-     "node": "node5",
-     "vmid": 252
-    },
-    {
-     "last": null,
-     "name": "phone1",
-     "node": "node2",
-     "vmid": 258
-    },
-    {
-     "last": null,
-     "name": "cache1",
-     "node": "node1",
-     "vmid": 261
-    },
-    {
-     "last": null,
-     "name": "queue1",
-     "node": "node1",
-     "vmid": 265
-    },
-    {
-     "last": null,
-     "name": "kube1",
-     "node": "node4",
-     "vmid": 271
-    },
-    {
-     "last": null,
-     "name": "kube2",
-     "node": "node1",
-     "vmid": 272
-    },
-    {
-     "last": null,
-     "name": "kube3",
-     "node": "node5",
-     "vmid": 273
-    },
-    {
-     "last": null,
-     "name": "build1",
-     "node": "node3",
-     "vmid": 281
-    },
-    {
-     "last": null,
-     "name": "render1",
-     "node": "node1",
-     "vmid": 290
-    },
-    {
-     "last": null,
      "name": "license1",
      "node": "node1",
      "vmid": 291
+    },
+    {
+     "last": 1790971416,
+     "name": "render1",
+     "node": "node1",
+     "vmid": 290
     }
    ]
   },

@@ -274,5 +274,17 @@ def test_the_monitoring_alert_found_beyond_the_first_20(make, settings, upstream
     assert json.dumps(d).count("secret") == 0
 
 
+def test_the_overview_and_the_clusters_list_say_whether_alerts_are_set_up(make, settings, upstream):
+    """No Alertmanager: 0 alerts is not "none firing", so both answers say that nothing is configured."""
+    down = "http://10.20.0.70:9093/api/v2/alerts"
+    upstream.router.route(host="10.20.0.70", port=9093).mock(side_effect=httpx.ConnectError("down"))
+    for url, configured in (("", False), (down, True)):
+        c = make(role="viewer", with_settings=dataclasses.replace(settings, alerts_url=url))
+        alerts = c.get("/api/v1/cluster/overview").json()["data"]["alerts"]
+        row = c.get("/api/v1/clusters").json()["data"][0]["summary"]
+        assert alerts["configured"] is configured and row["alerts_configured"] is configured
+        assert bool(alerts["error"]) is configured and bool(row["alerts_error"]) is configured
+
+
 # ---- N2: the model sentence says a pinned HA guest fails N+1 ----
 

@@ -90,7 +90,7 @@ export function createPveAdapter(opts = {}) {
         method: 'GET',
         credentials: 'same-origin',
         cache: 'no-store',
-        // A redirect means oauth2-proxy wants a new sign-in: do not follow it to Microsoft (CSP would block it anyway).
+        // A redirect means oauth2-proxy wants a new sign-in: do not follow it to the provider (CSP would block it anyway).
         redirect: 'manual',
         headers: { Accept: 'application/json' },
       })
@@ -175,6 +175,11 @@ export function createPveAdapter(opts = {}) {
     getClusterOverview: async () => {
       const body = await get('/cluster/overview')
       return { ...(body.data ?? {}), at: body.fetched_at ?? null, stale: !!body.stale, cluster: body.cluster ?? null }
+    },
+    // BKP-01: the Backups page
+    getClusterBackups: async () => {
+      const body = await get('/cluster/backups')
+      return { ...(body.data ?? {}), at: body.fetched_at ?? null, stale: !!body.stale }
     },
     // TIER-01: "Held after failure" (tierguard's holds, read from the HA comments). fresh: read Proxmox now (Start).
     getTiersHeld: async (fresh = false) => {

@@ -187,8 +187,12 @@ export function reduce(state, ev) {
   switch (ev.type) {
     case 'started': {
       const old = state.byUpid[ev.upid]
-      return set(state, entry({ ...old, upid: ev.upid, node: ev.node, label: ev.label, target: ev.target, mine: true,
-        overvisor: true, by: ev.by ?? old?.by ?? null, phase: old?.phase ?? 'running' }))
+      const e = entry({ ...old, upid: ev.upid, node: ev.node, label: ev.label, target: ev.target, mine: true,
+        overvisor: true, by: ev.by ?? old?.by ?? null, phase: old?.phase ?? 'running' })
+      // A very short task may be listed as ended before its start is handled. Judge that end again now that it is mine:
+      // an HA task's OK is only the request.
+      const early = old && !old.mine && old.phase !== 'running'
+      return set(state, early ? { ...e, ...onTaskEnd(e, old.exitstatus ?? 'unknown', old.endtime) } : e)
     }
     case 'list': {
       let next = state
@@ -261,9 +265,13 @@ export function reduce(state, ev) {
   }
 }
 
-/** Tasks that were running in `prev` and have ended in `next` (for the toast and the refetch). */
+/** Tasks that were running in `prev` and have ended in `next` (for the toast and the refetch), and those that had already
+ * ended when they became mine: nobody has been told about them yet. */
 export function ended(prev, next) {
-  return Object.values(next.byUpid).filter((e) => e.phase !== 'running' && prev.byUpid[e.upid]?.phase === 'running')
+  return Object.values(next.byUpid).filter((e) => {
+    const was = prev.byUpid[e.upid]
+    return e.phase !== 'running' && was && (was.phase === 'running' || (e.mine && !was.mine))
+  })
 }
 
 /**

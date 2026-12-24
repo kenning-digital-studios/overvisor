@@ -80,6 +80,9 @@ class Lab2:
             "/cluster/resources": RESOURCES, "/cluster/status": status, "/cluster/ha/status/current": [],
             "/cluster/ha/rules": [], "/cluster/ha/resources": [], "/storage": STORAGE, "/version": {"version": "9.3.1"},
             "/cluster/options": {"crs": "ha=basic"},
+            # BKP-01: no backup job at all, so no guest is covered
+            "/cluster/backup": [], "/cluster/backup-info/not-backed-up": [
+                {"vmid": r["vmid"], "name": r["name"], "type": r["type"]} for r in RESOURCES if r["type"] == "qemu"],
             "/nodes": [{k: r[k] for k in ("node", "status", "cpu", "maxcpu", "mem", "maxmem", "uptime")} | {"type": "node"}
                        for r in RESOURCES if r["type"] == "node"], "/cluster/ha/status/manager_status": {"manager_status": {}},
         }
@@ -108,7 +111,7 @@ class Lab2:
             return httpx.Response(200, json={"data": []})
         if m:
             return httpx.Response(200, json={"data": [{"volid": "nfs1:backup/vzdump-qemu-201.vma.zst", "vmid": 201,
-                                                        "ctime": 1791190400, "content": "backup"}]})
+                                                        "ctime": 1791180000, "content": "backup"}]})
         return httpx.Response(501, json={"data": None})
 
     def token_ids(self) -> set[str]:

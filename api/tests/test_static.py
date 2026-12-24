@@ -48,7 +48,8 @@ def _write_calls(path):
 
 
 # OPS-01: reading the browser's upload body (Starlette's Request.stream) is not a call out.
-INCOMING = {"app/content.py: source: request.stream"}
+# OIDC-01: reading a sign-in provider's documents in pieces, so that their size has a limit: a GET, checked below.
+INCOMING = {"app/content.py: source: request.stream", "app/auth.py: _json: c.stream"}
 
 
 def test_write_methods_exist_only_in_pve_ops():
@@ -108,8 +109,10 @@ def test_only_the_four_http_modules_use_httpx():
     # app/alerts.py reads the monitoring's Alertmanager (OPS-01). PROV-01's modules (prov, jobs, state) make no HTTP call of
     # their own: reads go through PveClient.get, writes through PveOpsClient.call.
     assert users == {"app/pve.py", "app/pve_ops.py", "app/auth.py", "app/alerts.py"}
-    # auth.py: one GET to Entra's keys
-    assert sorted(re.findall(r"\bc\.(\w+)\(", (API / "app" / "auth.py").read_text())) == ["get"]
+    # auth.py: one GET to Entra's keys, and one place (GET too) for another provider's discovery document and keys
+    auth = (API / "app" / "auth.py").read_text()
+    assert sorted(re.findall(r"\bc\.(\w+)\(", auth)) == ["get", "stream"]
+    assert auth.count('c.stream("GET", url)') == 1
     # alerts.py (OPS-01): one GET to the fixed db1 URL, no other method
     alerts = (API / "app" / "alerts.py").read_text()
     assert re.findall(r"\bhttp\.(\w+)\(", alerts) == ["get"] and "resp = await http.get(url)" in alerts
@@ -163,7 +166,11 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         # UI-02: the guest agent's IP addresses
         "/api/v1/vms/{node}/{vmid}/ips", "/api/v1/ips",
         # CLU-01: the registry with a live summary (root), the cluster view and its charts (per cluster)
-        "/api/v1/clusters", "/api/v1/cluster/overview", "/api/v1/site", "/api/v1/cluster/rrd",
+        "/api/v1/clusters", "/api/v1/cluster/overview",
+        # BKP-01: the Backups page
+        "/api/v1/cluster/backups", "/api/v1/site", "/api/v1/cluster/rrd",
+        # OIDC-01: ends our session and the provider's
+        "/api/v1/sign-out",
         # TIER-01: "Held after failure" (tierguard's holds, from the HA comments)
         "/api/v1/cluster/tiers/held"]}
     writes = {

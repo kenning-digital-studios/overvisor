@@ -278,6 +278,18 @@ for (const role of ['viewer', 'admin']) {
   })
 }
 
+test('OIDC-01: signed in without a role, the page says who you are and why you see nothing', async ({ page }) => {
+  await signIn(page, 'none')
+  await page.goto('/guests')
+  const why = page.getByTestId('no-role')
+  await expect(why).toContainText('You are signed in as someone@acme.example, but you cannot see anything here. The sign-in did not say which groups you are in.')
+  await expect(page.getByRole('link', { name: 'Sign out' })).toBeVisible()
+  await signIn(page, 'viewer')
+  await page.goto('/guests')
+  await expect(page.getByTestId('whoami')).toHaveAttribute('data-role', 'viewer')
+  await expect(why).toHaveCount(0)
+})
+
 test('global search: nodes open the node page; a UPID finds its task', async ({ page }) => {
   await signIn(page)
   const opts = () => page.getByRole('listbox', { name: 'Results' }).getByRole('option')

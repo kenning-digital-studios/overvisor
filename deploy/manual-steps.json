@@ -39,9 +39,9 @@
       "id": "gen01-env-required",
       "work_order": "GEN-01",
       "introduced_in": "2026-12-24",
-      "description": "the public host name, the Entra tenant, the sign-in domains and the path of site.json in .env (compose requires them)",
+      "description": "the public host name, the sign-in (Entra: tenant, domains; oidc: issuer; client id and who may sign in) and the path of site.json in .env",
       "docs": "§5",
-      "check": "env_valid OVERVISOR_PUBLIC_HOST host && env_has OVERVISOR_TENANT_ID && env_valid OVERVISOR_SIGNIN_DOMAINS domains && env_has OVERVISOR_SITE_FILE"
+      "check": "env_valid OVERVISOR_PUBLIC_HOST host && signin_configured && env_has OVERVISOR_SITE_FILE"
     },
     {
       "id": "gen01-site-file",
@@ -71,9 +71,9 @@
       "id": "dep01-env-oauth2-ids",
       "work_order": "DEP-01",
       "introduced_in": "2026-12-13",
-      "description": "the Entra client id and the viewers' group id in .env",
+      "description": "the client id in .env, and with Entra the viewers' group id",
       "docs": "§5",
-      "check": "env_has OVERVISOR_OAUTH2_CLIENT_ID && env_has OVERVISOR_OAUTH2_ALLOWED_GROUP"
+      "check": "env_has OVERVISOR_OAUTH2_CLIENT_ID && env_has_for entra OVERVISOR_OAUTH2_ALLOWED_GROUP"
     },
     {
       "id": "dep01-host-nginx-site-enabled",
@@ -111,9 +111,9 @@
       "id": "act01-env-admin-group",
       "work_order": "ACT-01",
       "introduced_in": "2026-12-13",
-      "description": "OVERVISOR_ADMIN_GROUP (the admins' group id) in .env",
+      "description": "with Entra: OVERVISOR_ADMIN_GROUP (the admins' group id) in .env",
       "docs": "§13.2",
-      "check": "env_has OVERVISOR_ADMIN_GROUP"
+      "check": "env_has_for entra OVERVISOR_ADMIN_GROUP"
     },
     {
       "id": "prov01-state-dir",
@@ -148,6 +148,14 @@
       "description": "optional: when .env sets OVERVISOR_CLUSTERS_FILE, that registry file exists (root:root 0644; paths and token ids, never a secret)",
       "docs": "§18 \"Move to clusters.json\"",
       "check": "! env_has OVERVISOR_CLUSTERS_FILE || env_file_ok OVERVISOR_CLUSTERS_FILE 'regular file|0:0|644'"
+    },
+    {
+      "id": "oidc01-signin-files",
+      "work_order": "OIDC-01",
+      "introduced_in": "2026-12-24",
+      "description": "optional: when .env sets OVERVISOR_SIGNIN_EMAILS_DIR, that directory exists (root:root 0755, with emails.csv); when it sets OVERVISOR_OIDC_CA_FILE, that file (root:root 0644). Neither is secret",
+      "docs": "§4",
+      "check": "env_file_ok_if_set OVERVISOR_SIGNIN_EMAILS_DIR 'directory|0:0|755' && env_file_ok_if_set OVERVISOR_OIDC_CA_FILE 'regular file|0:0|644'"
     },
     {
       "id": "deploy01-checkout-writable",

@@ -220,6 +220,39 @@ test('a running VM cannot be converted; a viewer sees the forms but cannot creat
   await expect(page.getByRole('option').filter({ hasText: 'New VM' })).toHaveCount(0)
 })
 
+test('the New menu without an ops token: every entry disabled with the reason, by mouse and keyboard', async ({ page }) => {
+  for (const [role, cluster, why] of [['admin-nowrites', 'acme-lab', 'Writes not configured: the ops token is not installed'], ['admin', 'lab2', /Read-only|not configured/]]) {
+    await signIn(page, role)
+    await page.goto('/__mock/clusters?set=two')
+    await page.goto(`/c/${cluster}/guests`)
+    await expect(page.getByTestId('whoami')).toContainText('Admin')
+    const url = page.url()
+    await page.getByTestId('new-menu').click()
+    for (const [id, name] of [['new-vm', 'New VM'], ['new-deploy', 'Deploy from template'], ['new-template', 'New template']]) {
+      const item = page.getByTestId(id)
+      await expect(item).toHaveAttribute('aria-disabled', 'true')
+      await expect(item).toHaveAccessibleName(name)
+      await expect(item).toHaveAccessibleDescription(why)
+      await expect(item.getByTestId('menu-item-reason')).toHaveText(why)
+      await item.click({ force: true })
+      await item.press('Enter')
+      await expect(item).toBeVisible()
+      expect(page.url()).toBe(url)
+    }
+    await page.getByTestId('new-vm').press('ArrowDown')
+    await expect(page.getByTestId('new-deploy')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('new-vm')).toHaveCount(0)
+  }
+  // With an ops token a viewer may still look at the forms (PROV-01).
+  await signIn(page, 'viewer')
+  await page.goto('/c/acme-lab/guests')
+  await page.getByTestId('new-menu').click()
+  await expect(page.getByTestId('new-vm')).toContainText('From an installer ISO')
+  await page.getByTestId('new-vm').click()
+  await expect(page.getByTestId('gate-reason')).toContainText('Needs overvisor-admins')
+})
+
 test('the command palette offers New VM, Deploy and New template, and "deploy debian"', async ({ page }) => {
   await signIn(page)
   await page.goto('/guests')

@@ -6,6 +6,7 @@ through its own cache.
 Routes (per cluster, so `/api/v1/clusters/{cid}/…`; the un-prefixed ones are the default cluster's):
 
     GET /api/v1/cluster/overview                 header facts, aggregates, nodes, balance, backups, alerts
+    GET /api/v1/cluster/backups                  the Backups page (BKP-01: app/backupview.py, registered here)
     GET /api/v1/cluster/rrd?timeframe=hour|day|week   cluster CPU and memory (sum of the nodes' rrd), and each node's
 
 Root:
@@ -32,7 +33,7 @@ from . import balancestate as bst
 from . import balsettings as bs
 from .cache import Result
 from .clusters import ClusterEntry
-from .content import backup_locations
+from .content import backup_locations, one_backup, shape_content
 from .site import Site
 from .pve import PveClient, PveError, PveUnreachable
 
@@ -43,6 +44,7 @@ STORAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]\Z")
 DISK_KEY_RE = re.compile(r"^(?:(?:scsi|virtio|sata|ide)\d{1,2}|efidisk0|tpmstate0|rootfs|mp\d{1,3})\Z")
 VOLUME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]):")
 BACKUP_FRESH_S = 36 * 3600
+CLOCK_SLACK_S = 600  # BKP-01: a time further ahead than this is a wrong clock's, not a new backup's
 SUMMARY_TIMEOUT = 8.0
 OTHERS_WAIT = 2.0  # /clusters waits at most this long in all for the non-default clusters' summaries (re-review R5)
 UNREACHABLE_HOLD = 30.0  # /clusters answers "unreachable" without trying again for this long (review L2)
@@ -234,11 +236,34 @@ NO_OPS_BACKUPS = ("Backups are listed with the ops token, which this cluster doe
                   "volumes only to a token with VM.Backup and Datastore.AllocateSpace")
 
 
+@dataclass
+class BackupRead:
+    """What the backup listing gave: one row per backup (content.one_backup, plus the node it can be read on and its
+    location's name), whether any storage answered, why not, and each storage that did not."""
+    rows: list[dict]
+    readable: bool
+    why: str | None
+    errors: list[dict]
+    at: float | None = None  # when the oldest of these listings was read
+
+
+def location_name(loc: dict, node: str | None) -> str:
+    """A backup location in words: site.json's name, the PBS datastore, or the storage (a local one with its node)."""
+    if loc["id"][0] == "site":
+        return str(loc["id"][1])
+    if loc.get("type") == "pbs":
+        return f"{loc.get('datastore')}{'/' + str(loc['namespace']) if loc.get('namespace') else ''} on {loc.get('server')}"
+    return f"{loc['storages'][0]} on {node}" if node else str(loc["storages"][0])
+
+
 def backup_freshness(guests: list[dict], backups: list[dict], now: float, readable: bool, why: str | None = None) -> dict:
+    """Which guests have no backup from the last BACKUP_FRESH_S. A backup dated in the future proves nothing about its age,
+    so it makes no guest fresh; `last` is the newest one all the same."""
     if not readable:
         return {"known": False, "stale": [], "count": None, "hours": BACKUP_FRESH_S // 3600,
                 "why": why or "No backup storage could be read"}
     last: dict[int, float] = {}
+    dated: dict[int, float] = {}  # the same, without the future
     for b in backups:
         v, t = b.get("vmid"), b.get("ctime")
         try:
@@ -247,8 +272,10 @@ def backup_freshness(guests: list[dict], backups: list[dict], now: float, readab
             continue
         if isinstance(t, (int, float)):
             last[v] = max(last.get(v, 0), t)
+            if t <= now + CLOCK_SLACK_S:
+                dated[v] = max(dated.get(v, 0), t)
     stale = [{"vmid": g["vmid"], "name": g.get("name"), "node": g.get("node"), "last": last.get(g["vmid"])}
-             for g in guests if not g.get("template") and now - last.get(g["vmid"], 0) > BACKUP_FRESH_S]
+             for g in guests if not g.get("template") and now - dated.get(g["vmid"], 0) > BACKUP_FRESH_S]
     stale.sort(key=lambda x: (x["last"] or 0, x["vmid"]))
     return {"known": True, "stale": stale, "count": len(stale), "hours": BACKUP_FRESH_S // 3600}
 
@@ -478,22 +505,26 @@ def register(app: FastAPI, k: Kit):
             return vmid, c or {}
         return dict(await asyncio.gather(*(cfg(g) for g in guests)))
 
-    async def backups(resources, storage_cfg) -> tuple[list[dict], bool, str | None]:
+    async def backups(resources, storage_cfg) -> BackupRead:
         """Every guest's backups, read as UI-02b's backup listing reads them: with this cluster's ops token (read only,
         not audited), once per backup location (the storages of one PBS datastore and namespace are one location, so
-        each snapshot is counted once), on one online node for shared and PBS storages, on every node for local ones."""
+        each snapshot is counted once), on one online node for shared and PBS storages, on every node for local ones.
+        BKP-01: the one read behind the Cluster tile and the Backups page. What could not be read is in `errors`."""
         if k.ops is None:
-            return [], False, NO_OPS_BACKUPS
-        online = [r["node"] for r in resources if r.get("type") == "node" and r.get("status") == "online"
-                  and NODE_RE.fullmatch(str(r.get("node", "")))]
+            return BackupRead([], False, NO_OPS_BACKUPS, [])
+        names = [(str(r.get("node", "")), r.get("status") == "online") for r in resources if r.get("type") == "node"]
+        online = [n for n, up in names if up and NODE_RE.fullmatch(n)]
         sts = [st for st in storage_cfg or [] if isinstance(st, dict) and isinstance(st.get("storage"), str)
                and STORAGE_RE.fullmatch(st["storage"]) and not st.get("disable")
                and "backup" in str(st.get("content", "")).split(",")]
         by = {st["storage"]: st for st in sts}
-        rows, read_any = [], False
+        rows, read_any, errors, seen, times = [], False, [], set(), []
+
+        def allowed(st: dict, n: str) -> bool:
+            return not st.get("nodes") or n in str(st["nodes"]).split(",")
 
         def on(st: dict) -> list[str]:
-            return [n for n in online if not st.get("nodes") or n in str(st["nodes"]).split(",")]
+            return [n for n in online if allowed(st, n)]
 
         for loc in backup_locations(sts, k.site.backup_locations):
             first = by[loc["storages"][0]]
@@ -501,13 +532,36 @@ def register(app: FastAPI, k: Kit):
             # a node and a storage of this location to read it through (a local storage: each node, its own volumes)
             reads = [(n, first["storage"]) for n in on(first)] if local else next(
                 ([(on(by[sid])[0], sid)] for sid in loc["storages"] if on(by[sid])), [])
+            if local:
+                errors += [{"storage": first["storage"], "error": f"{n} is offline: the backups on it are not shown"}
+                           for n, up in names if not up and allowed(first, n)]
+            elif not reads:
+                errors.append({"storage": first["storage"], "error": "No node that has it is online"})
             for n, sid in reads:
                 got, err = await soft(f"view:backups:{n}:{sid}", TTL_BACKUPS,
                                       lambda n=n, sid=sid: k.ops.backup_content(n, sid), [])
                 if err is None:
                     read_any = True
-                rows += [{"vmid": b.get("vmid"), "ctime": b.get("ctime")} for b in got or [] if isinstance(b, dict)]
-        return rows, read_any, None
+                    if (entry := k.cache.peek(f"view:backups:{n}:{sid}")) is not None:
+                        times.append(entry.fetched_at)
+                else:
+                    errors.append({"storage": sid, "error": f"Could not be read through {n} ({err})"})
+                for b in shape_content(got):
+                    volid = str(b.get("volid", ""))
+                    if not volid.startswith(f"{sid}:"):
+                        continue
+                    if loc.get("type") == "pbs" and (b.get("size") or 0) <= 1:
+                        continue  # PBS gave no size (Proxmox then says 1): not finished, or broken. Not a backup.
+                    if local:
+                        # a directory all nodes mount but the config does not call shared: the same file, seen once
+                        same = (volid, b.get("ctime"), b.get("size"))
+                        if same in seen:
+                            continue
+                        seen.add(same)
+                    r = one_backup(b, loc)
+                    rows.append({**r, "node": n if local else next(iter(on(by[r["storage"]])), n),
+                                 "location": location_name(loc, n if local else None)})
+        return BackupRead(rows, read_any, None, errors, min(times, default=None))
 
     async def build(full: bool) -> dict:
         resources = await cached("view:resources", 5, lambda: k.client.get("/cluster/resources")) or []
@@ -574,8 +628,8 @@ def register(app: FastAPI, k: Kit):
         vmids = {r["vmid"] for r in resources if r.get("type") in ("qemu", "lxc") and isinstance(r.get("vmid"), int)}
         out["n1_alerts"] = n1_alerts(pool, vmids)
         if full:
-            rows, readable, why = await backups(resources, storage_cfg)
-            out["backups"] = backup_freshness([g for g in guests_all], rows, k.wall(), readable, why)
+            got = await backups(resources, storage_cfg)
+            out["backups"] = backup_freshness([g for g in guests_all], got.rows, k.wall(), got.readable, got.why)
         out["writes"] = k.writes
         if not k.writes:
             out["writes_reason"] = k.writes_reason if (k.writes_reason or "").startswith("Read-only") else \
@@ -603,6 +657,7 @@ def register(app: FastAPI, k: Kit):
                 {"ha_errors": len(v["guests"]["ha_errors"])},
                 "storage": {x: {"used": v["storage"][x]["used"], "total": v["storage"][x]["total"]} for x in ("shared", "local", "pbs")},
                 "alerts": v["alerts"].get("count"), "alerts_error": v["alerts"].get("error"),
+                "alerts_configured": v["alerts"].get("configured"),
                 "balance": {k2: b[k2] for k2 in ("state", "colour", "detail")},
                 "n1_alerts": v["n1_alerts"],
                 "versions": v["versions"]["distinct"], "writes": v["writes"], "writes_reason": v.get("writes_reason")}
@@ -664,6 +719,9 @@ def register(app: FastAPI, k: Kit):
             opts = None
         crs = crs_of(opts, manager)
         history.add(t, bst.imbalance_pct([], manager), bst.round_flags(crs=crs, manager=manager))
+
+    from . import backupview  # it uses backup_freshness from here
+    backupview.register(app, k, soft=soft, backups=backups, one=one)
 
     return Handle(summary=summary, kit=k, last_summary=last_summary, overview=overview_result, sample=sample,
                   history=history)

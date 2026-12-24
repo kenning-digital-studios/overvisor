@@ -19,6 +19,11 @@ Guests that exist because a test needs the case:
   web1/web2, queue1/queue2, kube1-3, db1/files1   kept on different nodes by HA rules
   phone1     (258)  an appliance: no known operating system, no guest agent
 
+Backups (BKP-01), the evening before: a nightly job for nearly all guests; a second one that starts in the same second and
+fails on node1 (render1, whose last backup is three days old); a weekly one whose run is not in the nodes' task history; a
+disabled one. No job covers license1. The last backup of helpdesk1 failed its verification. Two guests are deleted
+and have kept backups: intranet1 (226), and one whose backups have no notes (239).
+
 Two moments of one invented morning (UTC):
   08:00   resources, cluster and HA status, HA rules, storage, networks, node status, three VM configurations
   10:00   metrics.json: status and one hour of RRD for every running guest and every node
@@ -445,6 +450,99 @@ def vm_config(vmid: int) -> dict:
     return dict(sorted(c.items()))
 
 
+# ---- backups ----
+
+def job_id(label: str) -> str:
+    h = digest(f"job {label}")
+    return f"backup-{h[:8]}-{h[8:12]}"
+
+
+NIGHTLY, CRITICAL, WEEKLY, UPGRADE = (job_id(x) for x in ("nightly", "critical", "weekly", "upgrade"))
+T2000 = int(datetime(2026, 10, 4, 20, 0, tzinfo=timezone.utc).timestamp())
+DAY = 86400
+
+
+def backup_jobs() -> list[dict]:
+    """GET /cluster/backup."""
+    return [
+        {"all": 1, "comment": "Every night", "enabled": 1, "exclude": "245,290,291", "id": NIGHTLY, "mode": "snapshot", "next-run": T2000 + DAY,
+         "notes-template": "{{guestname}} nightly", "prune-backups": {"keep-daily": "7", "keep-weekly": "4"}, "schedule": "20:00",
+         "storage": "backup-a", "type": "vzdump"},
+        {"comment": "Mail and graphics, encrypted", "enabled": 1, "id": CRITICAL, "mode": "snapshot", "next-run": T2000 + DAY,
+         "notes-template": "{{guestname}}", "schedule": "20:00", "storage": "backup-a-enc", "type": "vzdump", "vmid": "245,290"},
+        {"comment": "Databases, weekly", "enabled": 1, "id": WEEKLY, "mode": "stop", "next-run": T2000 + 6 * DAY + 6 * 3600,
+         "notes-template": "{{guestname}} weekly", "schedule": "sun 02:00", "storage": "backup-b-enc", "type": "vzdump", "vmid": "205,210"},
+        {"comment": "Before the build tools are upgraded", "enabled": 0, "id": UPGRADE, "mode": "snapshot", "next-run": T2000 + DAY + 7200,
+         "schedule": "22:00", "storage": "backup-a", "type": "vzdump", "vmid": "281"},
+    ]
+
+
+def not_backed_up() -> list[dict]:
+    """GET /cluster/backup-info/not-backed-up."""
+    return [{"name": "license1", "type": "qemu", "vmid": 291}]
+
+
+# second of the minute 20:01, and size in GB, where fixtures/ops01-synthetic/mock.json has the same backups
+SAME = {218: (49, 34), 214: (53, 21), 205: (51, 18), 231: (43, 40), 266: (60, 9)}
+
+
+def backup_content() -> list[dict]:
+    """GET /nodes/{node}/storage/backup-a/content?content=backup, with a token that may see them."""
+    out = []
+
+    def add(vmid: int, t: int, size: int, notes: str | None, verified: str, enc: bool = False, keep: int = 0) -> None:
+        iso = f"{datetime.fromtimestamp(t, timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+        row = {"volid": f"backup-a:backup/vm/{vmid}/{iso}", "format": "pbs-vm", "size": size, "ctime": t, "content": "backup", "vmid": vmid,
+               "subtype": "qemu", "protected": keep, "verification": {"state": verified, "upid": "UPID:pbs:0:0:0:verify::root@pam:"}}
+        if notes:
+            row["notes"] = notes
+        if enc:
+            row["encrypted"] = ":".join(hashlib.sha256(b"acme-lab backup key").hexdigest()[i:i + 2] for i in range(0, 64, 2))
+        out.append(row)
+
+    everyone = [(g["vmid"], g["name"], g["disk"]) for g in guests] + [(t[0], t[1], t[5]) for t in TEMPLATES]
+    for vmid, name, disk in everyone:
+        if vmid == 291:
+            continue
+        second, gb = SAME.get(vmid, (60 + vmid % 97, max(1, round(disk * 0.4))))
+        own = vmid in (245, 290)  # the encrypted job
+        for i, back in enumerate((0, 1, 2, 7)):
+            if vmid == 290 and back < 2:
+                continue
+            verified = "none" if vmid in SAME and i == 0 else "failed" if vmid == 236 and i == 0 else "ok"
+            add(vmid, T2000 + 60 + second - back * DAY, gb * 10 ** 9 + i * 10 ** 7, name if own else f"{name} nightly", verified, own,
+                int(back == 7 and vmid in SAME))
+    for back in (60, 61, 67):
+        add(226, T2000 + 95 - back * DAY, 12 * 10 ** 9, "intranet1 nightly", "ok")
+    add(239, T2000 + 100 - 122 * DAY, 5 * 10 ** 9, None, "ok", keep=1)
+    return out
+
+
+def backup_tasks() -> list[dict]:
+    """The vzdump tasks of that evening as GET /nodes/{node}/tasks lists them, each with the first and last lines of its log
+    (`log`, which Proxmox answers under nodes/{node}/tasks/{upid}/log). The two jobs start in the same second."""
+    nightly = ("vzdump --notes-template '{{guestname}} nightly' --all 1 --exclude 245,290,291 --quiet 1 --storage backup-a --mode snapshot "
+               "--prune-backups 'keep-daily=7,keep-weekly=4'")
+    critical = "vzdump 245 290 --mode snapshot --storage backup-a-enc --quiet 1 --notes-template '{{guestname}}'"
+    out = []
+
+    def add(node: str, vmid: int | str, seconds: int, status: str, log: list[str]) -> None:
+        pid = 0x6000 + len(out)
+        out.append({"upid": f"UPID:{node}:{pid:08X}:{0xA00000 + pid:08X}:{T2000:08X}:vzdump:{vmid}:root@pam:", "node": node, "type": "vzdump",
+                    "id": str(vmid), "user": "root@pam", "starttime": T2000, "endtime": T2000 + seconds, "status": status, "saved": "1",
+                    "log": log})
+    wait = ["INFO: trying to get global lock - waiting...", "INFO: got global lock"]
+    good, bad = ["INFO: Backup job finished successfully", "TASK OK"], ["INFO: Backup job finished with errors", "TASK ERROR: job errors"]
+    for i, n in enumerate(NODES):
+        add(n, "", 420 + 60 * i, "OK", [f"INFO: starting new backup job: {nightly}", "INFO: skip external VMs: (others)", *good])
+    add("node2", 245, 700, "OK", [*wait, f"INFO: starting new backup job: {critical}", "INFO: skip external VMs: 290",
+                                  "INFO: Starting Backup of VM 245 (qemu)", *good])
+    add("node1", 290, 560, "job errors", [*wait, f"INFO: starting new backup job: {critical}", "INFO: skip external VMs: 245",
+                                          "INFO: Starting Backup of VM 290 (qemu)", "ERROR: Backup of VM 290 failed - job failed with err -5 - "
+                                          "Input/output error", *bad])
+    return out
+
+
 def snapshots(vmid: int) -> list[dict]:
     return [{"description": "You are here!", "digest": digest(f"config {vmid}"), "name": "current", "running": 1}]
 
@@ -591,6 +689,8 @@ def files() -> dict[str, str]:
         return json.dumps(x, indent=1, sort_keys=isinstance(x, list)) + "\n"
     out = {"cluster_resources": pretty(cluster_resources(T0800)), "cluster_status": pretty(cluster_status()), "ha_rules": pretty(ha_rules()),
            "ha_status": pretty(ha_status()), "storage_cfg": pretty(storage_cfg()),
+           "backup_jobs": pretty(backup_jobs()), "not_backed_up": pretty(not_backed_up()), "backup_content": pretty(backup_content()),
+           "backup_tasks": pretty(backup_tasks()),
            "apt-repositories-node1": json.dumps(apt_repositories(), separators=(",", ":")) + "\n",
            "metrics": json.dumps(metrics(), separators=(",", ":")) + "\n"}
     for n in NODES:

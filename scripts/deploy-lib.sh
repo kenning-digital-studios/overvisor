@@ -8,9 +8,13 @@
 #                                   path is where compose takes it from (.env OVERVISOR_*_DIR etc., review M3)
 #   env_has <NAME>                  .env has NAME=<non-empty>
 #   env_valid <NAME> host|domains   .env has NAME, and it is one host name, or a list of domains (never "*")
+#   signin_is entra|oidc            the kind of sign-in: .env's OVERVISOR_SIGNIN, entra when there is no such line
+#   env_has_for entra|oidc <NAME>   env_has, but only with that kind of sign-in
+#   signin_configured               .env has what that kind needs, and names who may sign in (OIDC-01)
 #   cluster_configured              .env has OVERVISOR_CLUSTERS_FILE, or OVERVISOR_CLUSTER_ID and PVE_ENDPOINTS
 #   env_is <NAME> <value>           .env has NAME=<value>
 #   env_file_ok <NAME> '<type>|<uid:gid>|<mode>'   the file .env's NAME points at has that stat
+#   env_file_ok_if_set <NAME> '…'   the same, or .env has no NAME
 #   host_nginx_routes legacy|cluster|legacy,cluster   host nginx routes the console websocket and upload paths as such
 #   host_nginx_has_site             host nginx has a server for OVERVISOR_PUBLIC_HOST on 443
 #                                   (both pass when .env has OVERVISOR_NGINX_SITE_FILE=none: another reverse proxy)
@@ -70,6 +74,30 @@ env_valid() {
   return 1
 }
 
+signin_is() {
+  local v
+  v="$(pm_env OVERVISOR_SIGNIN)" || v=""
+  [ "${v:-entra}" = "$1" ]
+}
+
+env_has_for() {
+  ! signin_is "$1" || env_has "$2"
+}
+
+signin_configured() {
+  local v
+  env_has OVERVISOR_OAUTH2_CLIENT_ID || return 1
+  if signin_is entra; then
+    env_has OVERVISOR_TENANT_ID && env_valid OVERVISOR_SIGNIN_DOMAINS domains && env_has OVERVISOR_OAUTH2_ALLOWED_GROUP \
+      && env_has OVERVISOR_ADMIN_GROUP
+    return
+  fi
+  signin_is oidc || { echo "  $PM_DEPLOY_DIR/.env: OVERVISOR_SIGNIN must be entra or oidc" >&2; return 1; }
+  env_has OVERVISOR_OIDC_ISSUER || return 1
+  v="$(pm_env OVERVISOR_SIGNIN_EMAILS_DIR)" && [ -n "$v" ] && return 0
+  env_has OVERVISOR_OAUTH2_ALLOWED_GROUP && env_has OVERVISOR_ADMIN_GROUP
+}
+
 cluster_configured() {
   local v
   v="$(pm_env OVERVISOR_CLUSTERS_FILE)" && [ -n "$v" ] && return 0
@@ -97,6 +125,13 @@ env_file_ok() {
   esac
   echo "  $p ($1): $got, should be $2" >&2
   return 1
+}
+
+env_file_ok_if_set() {
+  local v
+  env_readable || return 1
+  v="$(pm_env "$1")" && [ -n "$v" ] || return 0
+  env_file_ok "$1" "$2"
 }
 
 host_nginx_routes() {

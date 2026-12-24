@@ -23,6 +23,12 @@ import httpx
 # Paths are built by app.main from fixed templates and validated values only; this is the last check.
 SAFE_PATH = re.compile(r"^/[A-Za-z0-9][A-Za-z0-9/_.-]*\Z")
 SAFE_PARAM = re.compile(r"^[A-Za-z0-9_-]{1,32}\Z")
+# BKP-01: the one value with other characters: the schedule of a backup job, for this one path and parameter only. The form
+# of Proxmox's calendar events: up to four words ("mon..fri", "*-*-1..7", "22:30", "*:0/15"), each of numbers, names or *.
+SCHEDULE_PATH = "/cluster/jobs/schedule-analyze"
+_VALUE = r"(?:\*|[0-9]{1,4}|[A-Za-z]{3,12})(?:\.\.(?:[0-9]{1,4}|[A-Za-z]{3,9}))?(?:/[0-9]{1,4})?"
+_WORD = rf"{_VALUE}(?:[,:-]{_VALUE}){{0,30}}"
+SCHEDULE_RE = re.compile(rf"^(?=[^\n]{{1,128}}\Z){_WORD}(?: {_WORD}){{0,3}}\Z")
 # A Proxmox task id (UPID:node:pid:pstart:starttime:type:id:user:), used in the task routes (ACT-01).
 UPID = r"UPID:[A-Za-z0-9][A-Za-z0-9-]{0,62}:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:[0-9A-Fa-f]{8}:[A-Za-z0-9_-]{1,32}:[A-Za-z0-9._-]{0,64}:[A-Za-z0-9._@!-]{1,128}:"
 UPID_RE = re.compile(rf"^{UPID}\Z")
@@ -124,7 +130,8 @@ class PveClient:
         if not (SAFE_PATH.fullmatch(path) or TASK_PATH.fullmatch(path)) or ".." in path:
             raise ValueError("unsafe path")
         for k, v in (params or {}).items():
-            if not SAFE_PARAM.fullmatch(k) or not SAFE_PARAM.fullmatch(str(v)):
+            value = SCHEDULE_RE if (path, k) == (SCHEDULE_PATH, "schedule") else SAFE_PARAM
+            if not SAFE_PARAM.fullmatch(k) or not value.fullmatch(str(v)):
                 raise ValueError("unsafe query parameter")
         stats = current_stats.get()
         for endpoint in self._order():

@@ -215,6 +215,24 @@ snapshot once. Whether a storage has an encryption key is read from the storage 
 presence of `encryption-key`; the value is never read out or shown, and the redaction drops it anyway). A restore of an
 encrypted snapshot through a storage without a key is refused (409 `no_encryption_key`) before anything is sent.
 
+## BKP-01: the Backups page (read only)
+
+No new role, privilege or ACL, and no write.
+
+| Overvisor route | Proxmox call | Token | Privilege (apidoc) | ACL path |
+|---|---|---|---|---|
+| `GET /api/v1/cluster/backups` | `GET cluster/backup`, `GET cluster/backup-info/not-backed-up` | read | Sys.Audit | `/` |
+| | `GET nodes/{node}/tasks?typefilter=vzdump&source=all&limit=100`, every online node | read | any user; other users' tasks with Sys.Audit | `/nodes/{node}` |
+| | `GET nodes/{node}/tasks?source=archive&until=…&limit=20`, whether the node's history goes back to a run | read | as above | `/nodes/{node}` |
+| | `GET nodes/{node}/tasks/{upid}/log`, the first 20 lines of scheduled vzdump tasks | read | Sys.Audit when not the owner | `/nodes/{node}` |
+| | `GET cluster/jobs/schedule-analyze?schedule=…&starttime=…&iterations=1`, when a job was due next | read | none: any signed-in user | |
+| | `GET nodes/{node}/storage/{s}/content?content=backup` | **ops** | as in UI-02b above; the same cached read as the Cluster page's | `/vms/{vmid}`, `/storage/{s}` |
+
+`schedule` is the one value that may hold characters other than letters, digits, `_` and `-`. The read client accepts it for that path and
+parameter only, and only in the form of a Proxmox schedule (`SCHEDULE_RE` in `api/app/pve.py`).
+
+`not-backed-up` leaves out guests on which the token has no VM.Audit; the read token's PVEAuditor on `/` has it for all.
+
 ## What `OvervisorCluster` on `/` also allows
 
 Granted on `/` with propagate off, the three privileges apply to checks on the path `/` itself and nothing below it. From

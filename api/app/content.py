@@ -307,6 +307,18 @@ def register(app: FastAPI, o) -> None:
         return [s for s in await o.storages() if "backup" in str(s.get("content", "")).split(",") and not s.get("disable")
                 and (not s.get("nodes") or node in str(s["nodes"]).split(","))]
 
+    async def local_elsewhere(node: str) -> list[dict]:
+        """BKP-01: the backup storages other nodes have for themselves. What a guest left there before it moved is not in
+        this node's listing; the Backups page has it."""
+        out = []
+        for s in await o.storages():
+            if "backup" not in str(s.get("content", "")).split(",") or s.get("disable") or s.get("shared") or s.get("type") == "pbs":
+                continue
+            on = str(s["nodes"]).split(",") if s.get("nodes") else sorted(o.known_nodes)
+            if others := [n for n in on if n != node]:
+                out.append({"storage": s["storage"], "nodes": others})
+        return out
+
     async def read_backups(node: str, storage: str, vmid: int | None = None) -> list[dict]:
         """content=backup of one storage, with the ops token (read only, not audited); the read token without one."""
         if o.ops is not None:
@@ -345,12 +357,14 @@ def register(app: FastAPI, o) -> None:
             stale, hit = stale or got.stale, hit and got.hit
             out += [one_backup(r, loc) for r in got.value if backup_vmid(str(r.get("volid"))) == id_]
         body = {"backups": sorted(out, key=lambda r: (-(r.get("ctime") or 0), r["volid"])), "errors": errors,
-                "locations": [{k: v for k, v in loc.items() if k != "id"} for loc in locs], **listed_with()}
+                "locations": [{k: v for k, v in loc.items() if k != "id"} for loc in locs],
+                "elsewhere": await local_elsewhere(node), **listed_with()}
         return o.envelope(Result(body, oldest if oldest is not None else kit.ctx.wall(), stale, hit))
 
     def done(node: str | None = None) -> None:
         o.invalidate("content", "backups", "storage_cfg", "live")
-        kit.ctx.cache.invalidate(lambda k: k.startswith("storage:"))
+        # BKP-01: the Backups page and the cluster tile read their own listing
+        kit.ctx.cache.invalidate(lambda k: k.startswith(("storage:", "view:backups")) or k == "view:overview")
 
     async def exists(node: str, storage: str, content: str, name: str) -> bool:
         return any(str(r.get("volid")) == f"{storage}:{content}/{name}" for r in await list_content(node, storage, content))

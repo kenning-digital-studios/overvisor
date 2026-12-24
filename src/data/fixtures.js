@@ -71,6 +71,11 @@ export const fixturesAdapter = {
     const o = cluFile('overview-acme-lab')
     return give({ ...o.data, at: o.fetched_at, stale: false, cluster: o.cluster, writes: false, writes_reason: 'Prototype: example data, nothing to change' })
   },
+  // BKP-01: what the API answers for the example cluster's backups and jobs
+  getClusterBackups: async () => {
+    const b = cluFile('backups-acme-lab')
+    return give({ ...b.data, at: b.fetched_at, stale: false })
+  },
   // TIER-01: invented (fixtures/clu-01-synthetic/held-acme-lab.json): as if tierguard had held two tier-3 guests
   getTiersHeld: async () => give(cluFile('held-acme-lab')?.data ?? []),
   getClusterRrd: async (timeframe) => give(cluFile(`rrd-acme-lab-${timeframe}`)?.data ?? { cluster: [], nodes: {} }),

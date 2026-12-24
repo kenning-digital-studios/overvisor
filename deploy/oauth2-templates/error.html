@@ -1,0 +1,45 @@
+{{define "error.html"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if eq .StatusCode 403 500}}Sign-in did not work{{else}}{{.Title}}{{end}}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #F8FAFC; color: #1E293B; }
+  main { box-sizing: border-box; max-width: 36rem; margin: 10vh auto; padding: 1.5rem 2rem 2rem; background: #fff; border: 1px solid #CBD5E1; border-radius: .75rem; }
+  h1 { font-size: 1.375rem; margin: 0 0 .75rem; }
+  a.button { display: inline-block; margin-top: .5rem; padding: .5rem 1rem; border-radius: .5rem; background: #2563EB; color: #fff; font-weight: 600; text-decoration: none; }
+  a.button:focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; }
+  code { overflow-wrap: anywhere; }
+  @media (max-width: 40rem) { main { margin: 0; min-height: 100vh; border: 0; border-radius: 0; } }
+  @media (prefers-color-scheme: dark) {
+    body { background: #020617; color: #F1F5F9; }
+    main { background: #1E293B; border-color: #475569; }
+    a.button:focus-visible { outline-color: #60A5FA; }
+  }
+</style>
+</head>
+<body>
+<main>
+{{if eq .StatusCode 403 500}}
+<h1>Sign-in did not work</h1>
+<p>Usually it is one of these:</p>
+<ul>
+  <li>your account is not in a group, or on the list, that may use this console;</li>
+  <li>your account has no e-mail address, or the sign-in provider has not verified it;</li>
+  <li>the sign-in took too long, or cookies are blocked. Then a second try helps.</li>
+</ul>
+<p>If a second try does not help, ask the person who runs this console. The exact reason is in the log of its
+  <code>overvisor-oauth2</code> container.</p>
+{{else}}
+<h1>{{.Title}}</h1>
+{{if .Message}}<p>{{.Message}}</p>{{end}}
+{{end}}
+{{if .RequestID}}<p>Request: <code>{{.RequestID}}</code></p>{{end}}
+<a class="button" href="{{.ProxyPrefix}}/sign_in">Try again</a>
+</main>
+</body>
+</html>
+{{end}}

@@ -7,7 +7,7 @@ import { expect, headerAction, setTheme, test } from './helpers'
 
 const WIDTHS = [1280, 1920, 2560]
 const ZOOMS = [1, 1.25, 1.5]
-const PAGES = ['/storage', '/guests/218', '/guests/214', '/guests/290']
+const PAGES = ['/storage', '/backups', '/guests/218', '/guests/214', '/guests/290']
 
 async function audit(page) {
   return page.evaluate(() => {

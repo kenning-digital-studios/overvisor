@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -335,7 +336,11 @@ class Ops01Cluster(Cluster):
                               "max_restart": e.get("max_restart", 1), "max_relocate": e.get("max_relocate", 1),
                               "digest": "abc123"} for e in ha if e.get("type") == "service"]
         self.ha_rules = copy.deepcopy(load("ha_rules"))
-        self.content = copy.deepcopy(SYN["content"])
+        # BKP-01: the PBS datastore of the example cluster (a superset of ops01-synthetic's backup-a), its jobs and runs
+        self.content = {**copy.deepcopy(SYN["content"]), "backup-a": load("backup_content")}
+        self.backup_jobs = load("backup_jobs")
+        self.not_backed_up = load("not_backed_up")
+        self.backup_tasks = load("backup_tasks")
         self.resources = copy.deepcopy(RESOURCES)
         self.status = copy.deepcopy(load("cluster_status"))
         self.vncproxy_answer: dict | None = None
@@ -415,6 +420,24 @@ class Ops01Cluster(Cluster):
             return ok(SYN["ha_manager"])
         if path == "/cluster/status":
             return ok(self.status)
+        if path == "/cluster/backup":
+            return ok(self.backup_jobs)
+        if path == "/cluster/backup-info/not-backed-up":
+            return ok(self.not_backed_up)
+        if path == "/cluster/jobs/schedule-analyze":  # "20:00" or "sun 02:00", in UTC; strictly after starttime, as Proxmox
+            *day, hhmm = params["schedule"].split()
+            t = (int(params["starttime"]) // 60 + 1) * 60
+            while time.strftime("%H:%M", time.gmtime(t)) != hhmm or (day and time.strftime("%a", time.gmtime(t)).lower() != day[0]):
+                t += 60
+            return ok([{"timestamp": t, "utc": time.asctime(time.gmtime(t))}])
+        m = re.fullmatch(r"/nodes/(node\d)/tasks/(UPID:[^/]+)/log", path)
+        t = next((t for t in self.backup_tasks if m and t["upid"] == m[2]), None)
+        if t is not None:
+            start, limit = int(params.get("start", 0)), int(params.get("limit", 50))
+            return ok([{"n": i + 1, "t": x} for i, x in enumerate(t["log"])][start:start + limit])
+        if m and m[2].split(":")[5] == "vzdump" and any(t["upid"] == m[2] for ts in SYN["tasks"].values() for t in ts):
+            # ops01-synthetic's backups: started by hand (no --quiet)
+            return ok([{"n": 1, "t": f"INFO: starting new backup job: vzdump {m[2].split(':')[6] or '214 218'} --storage backup-a --mode snapshot"}])
         if path == "/cluster/resources":
             return ok(self.resources)
         m = re.fullmatch(r"/nodes/(node\d)/(disks/list|subscription|apt/repositories|apt/update|tasks)", path)
@@ -437,6 +460,12 @@ class Ops01Cluster(Cluster):
                     row["status"] = t.get("exitstatus", "OK")  # Proxmox: the exit status, absent while running
                 mine.append(row)
             rows = list(SYN["tasks"].get(node, [])) + mine
+            if params.get("typefilter") == "vzdump":  # BKP-01: only there, so that the other tests' task lists stay theirs
+                rows += [{k: v for k, v in t.items() if k != "log"} for t in self.backup_tasks if t["node"] == node]
+            if "typefilter" in params:
+                rows = [r for r in rows if r["type"] == params["typefilter"]]
+            if params.get("source") == "archive":  # ended tasks only
+                rows = [r for r in rows if r.get("endtime")]
             if "until" in params:
                 rows = [r for r in rows if r["starttime"] <= int(params["until"])]
             if "vmid" in params:

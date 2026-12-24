@@ -1,12 +1,39 @@
 # Upgrading
 
-1. Read the entries below from your version (it is in the footer) to the new one.
+1. Find your version in the footer. `2026.12.24-1` is the first public version (with another `APP_TZ` the day can differ by one; its top bar has
+   no **Backups** tab). Any later number is a newer version. Read the entries above yours.
 2. Do the steps they name.
 3. `scripts/deploy.sh <ref>`. It checks the steps again and changes nothing while one is missing.
 4. If something is wrong afterwards: `scripts/deploy.sh --rollback`.
 
-A version is named after its date: `2026.12.24-1` is the first of 24 December 2026.
+A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
-## First public version
+## Second public version: Backups page, sign-in with any OpenID Connect provider
+
+`.env`, `site.json`, `clusters.json` and the tokens stay as they are, and the Entra settings do not change. This update, and going
+back, was tried on a real host with a real Entra tenant and a real cluster. Still, sign in once right after the update, and use
+`scripts/deploy.sh --rollback` if that fails.
+
+**One step: the reverse proxy.** It now adds security headers to the sign-in pages and takes no parameters and no forms for signing out. Until then
+a link that somebody else made could write a person's ID token into your proxy's log.
+
+| You use | Do this |
+|---|---|
+| the nginx example, unchanged | `scripts/deploy.sh <ref>` shows the difference and stops. `scripts/deploy.sh <ref> --install-host-files` installs the new file and deploys. The old one is kept in `/root` |
+| your own copy, named in `OVERVISOR_NGINX_SITE_FILE` | **The deploy does not tell you**, because it compares with your copy. Copy these from `deploy/nginx-overvisor.conf` into it by hand: the five `map` blocks, the three new `add_header` lines, the two `if` lines, and in each of the three `location` blocks with `proxy_pass` the lines that empty `X-Auth-Request-Redirect` and `X-Forwarded-Uri`. Then deploy with `--install-host-files` |
+| the example, changed on the host only | the first row's command would replace your changes. Make your own copy with them and the new lines, name it in `.env`, then as in the second row |
+| another reverse proxy (`none`) | **the deploy does not tell you.** Set the last two rules of the list in `docs/DEPLOY.md` §8: the headers of the sign-in pages, and signing out (GET only, no query, two client headers emptied) |
+
+Good to know:
+
+- Backups are listed with the write token. A cluster without one shows its backup jobs, and every guest's backups as unknown.
+- Everyone who can sign in sees the comments of the backup jobs. Look through them for secrets.
+- The CSV of the activity page has two more columns at the end, `user_id` and `issuer`.
+- To let accounts without an e-mail address sign in, see `OVERVISOR_ENTRA_SIGNIN_CLAIM` in `docs/CONFIG.md`.
+- To change to another provider: `docs/INSTALL.md` step 3b, then take the Entra lines out of `.env`, set the new ones, write the new client
+  secret (step 7) and run `docker compose up -d`. Everybody signs in again, and SSH public keys that people saved do not move with them:
+  the new provider has other ids for the same people.
+
+## `2026.12.24-1`: first public version
 
 There is nothing to upgrade from. For a new installation follow `docs/INSTALL.md`.

@@ -2,11 +2,11 @@
 
 Overvisor runs as three containers on one Docker host, behind a TLS reverse proxy. It works on any Linux host with
 Docker and behind any reverse proxy. nginx on the same host is the worked example here. Users sign in with Microsoft
-Entra ID.
+Entra ID or any OpenID Connect provider.
 
 ```
 browser ──443──▶ reverse proxy (TLS)
-                 └─▶ 127.0.0.1:4183  oauth2-proxy (Entra sign-in)                    172.31.255.2
+                 └─▶ 127.0.0.1:4183  oauth2-proxy (sign-in)                          172.31.255.2
                                      └─▶ overvisor:8080 (static app, nginx)          172.31.255.3
                                          └─ /api/ ─▶ overvisor-api:8000              172.31.255.4
                                                      └─▶ your Proxmox nodes :8006 (TLS, the cluster's own CA)
@@ -25,7 +25,10 @@ is one command, `scripts/deploy.sh <ref>` (§10), and so is going back (§11).
 The sections from §12 on belong to one part of the product each. Every host-side step in them is also an entry in
 `deploy/manual-steps.json`, which `scripts/deploy.sh` checks before it changes anything.
 
-## 1. Microsoft Entra ID
+## 1. The sign-in provider
+
+**Another provider than Entra** (Google, Authentik, Keycloak, Pocket ID …): `docs/INSTALL.md` step 3b has the settings of each, and
+`docs/CONFIG.md` what they mean. The rest of this section is for Microsoft Entra ID.
 
 1. **Groups:** create two security groups, for example `overvisor-users` (may look) and `overvisor-admins` (may also
    change things). Note each **Object ID**. Put admins in both groups.
@@ -37,7 +40,8 @@ The sections from §12 on belong to one part of the product each. Every host-sid
 4. **Certificates & secrets:** create a client secret. Its **Value** goes straight into the file of §4. Put the expiry
    date in a calendar.
 5. **Enterprise applications** → the app → Properties: set **Assignment required** to **Yes**, and add both groups under
-   Users and groups.
+   Users and groups. Assigning groups needs Entra ID P1 or P2; without it assign the people, who must still be in the groups.
+6. An account without an e-mail address cannot sign in, unless `OVERVISOR_ENTRA_SIGNIN_CLAIM=preferred_username` is set (`docs/CONFIG.md`).
 
 ## 2. DNS and certificate
 
@@ -66,7 +70,7 @@ as. Neither value is printed, typed on a command line or put in `.env`.
 sudo install -d -o root -g root -m 0755 /etc/overvisor /etc/overvisor/pve     # also needed by the token scripts (§12)
 sudo install -d -m 0700 -o 65532 -g 65532 /etc/overvisor/oauth2
 
-# client secret: paste the Value from Entra at the silent prompt, then Enter
+# client secret: paste it at the silent prompt, then Enter
 sudo bash -c 'umask 077; IFS= read -rsp "client secret: " s; echo; printf %s "$s" > /etc/overvisor/oauth2/client_secret'
 
 # cookie secret: 32 random bytes, never shown
@@ -76,6 +80,9 @@ sudo chown 65532:65532 /etc/overvisor/oauth2/client_secret /etc/overvisor/oauth2
 sudo chmod 0400 /etc/overvisor/oauth2/client_secret /etc/overvisor/oauth2/cookie_secret
 sudo ls -ln /etc/overvisor/oauth2       # both: -r-------- 65532 65532
 ```
+
+**With another provider than Entra**, two more things are possible, described in `docs/CONFIG.md`. Neither is secret: a directory with the
+list of addresses (`OVERVISOR_SIGNIN_EMAILS_DIR`, `root:root 0755`, the list in it 0644) and the provider's private CA (`OVERVISOR_OIDC_CA_FILE`, `root:root 0644`).
 
 To replace the client secret later, write the file again and run `docker compose restart oauth2-proxy`. A new cookie
 secret signs everyone out.
@@ -89,7 +96,7 @@ sudo install -o root -g root -m 0644 deploy/examples/site.json /etc/overvisor/si
 sudoedit /etc/overvisor/site.json
 ```
 
-Fill in the "required" lines of `.env`:
+Fill in the "required" lines of `.env`. This is the example for Entra; `docs/CONFIG.md` has the lines for another provider:
 
 ```
 OVERVISOR_PUBLIC_HOST=overvisor.acme.example
@@ -125,12 +132,16 @@ the file first.
 ```bash
 cd /opt/overvisor
 ss -ltn | grep -E ':(4183|8098)\b' || echo "4183 and 8098 are free"
-ip route | grep '172\.31\.255\.' || echo "no route in 172.31.255.0/29"
+ip -4 route | python3 -c 'import ipaddress as i, sys
+want = i.ip_network("172.31.255.0/29"); used = [r.split()[0] for r in sys.stdin if r[:1].isdigit()]
+hit = [u for u in used if i.ip_network(u, strict=False).overlaps(want)]
+print("TAKEN: 172.31.255.0/29 overlaps", *hit) if hit else print("ok: 172.31.255.0/29 is free")'
 docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'
 docker compose config -q && echo "compose config ok"
 ```
 
-The containers share a small network, `172.31.255.0/29`. If your host uses that range, set all five
+The containers share a small network, `172.31.255.0/29`. If your host uses that range, or a larger one
+around it (`TAKEN`; `docker compose up` would say `Pool overlaps with other one on this address space`), set all five
 `OVERVISOR_GATE_*` lines in `.env` together. The proxy address is built into the app image, so rebuild after a change.
 
 ## 7. Build and start
@@ -142,14 +153,14 @@ docker compose build
 docker compose up -d
 docker compose ps                          # all three running, (healthy) after about 30 s
 curl -fsS http://127.0.0.1:8098/healthz; echo      # {"ok":true,"version":"…","ref":"…"}
-curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://127.0.0.1:4183/     # 302 to login.microsoftonline.com
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://127.0.0.1:4183/oauth2/start     # 302 to the provider
 ```
 
 If a container restarts in a loop, `docker logs <name>` names the reason:
 
 | Container | Usual cause |
 |---|---|
-| `overvisor-oauth2` | a missing or unreadable secret file, a wrong client id, no outbound HTTPS to `login.microsoftonline.com` |
+| `overvisor-oauth2` | a missing or unreadable secret file, a wrong tenant id or issuer, no outbound HTTPS to the sign-in provider |
 | `overvisor-api` | a missing setting, `site.json` or token file; the message names it |
 | `overvisor` | an nginx configuration error |
 
@@ -159,12 +170,18 @@ That is on purpose: Docker would otherwise create an empty directory in its plac
 ## 8. The reverse proxy
 
 It must send everything for the public host name to `http://127.0.0.1:4183` (oauth2-proxy), with TLS, and set `Host`,
-`X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto: https` and `X-Forwarded-Host`. Three things need care:
+`X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto: https` and `X-Forwarded-Host`. Five things need care:
 
 - **the console's websocket**, `/api/v1/…/vms/<node>/<id>/console/ws`: pass `Upgrade` and `Connection: upgrade`, and allow
   reads to be quiet for 2000 s;
 - **uploads**, `/api/v1/…/nodes/<node>/storage/<storage>/upload`: allow bodies of 16 GiB and do not buffer them to disk;
-- **headers**: Entra session cookies are large, so allow 32 KB header buffers in both directions.
+- **headers**: session cookies can be large, so allow 32 KB header buffers in both directions;
+- **oauth2-proxy's own pages** (sign in, "Sign-in did not work") come without security headers. When an answer has no
+  `Content-Security-Policy`, add `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`,
+  `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Never replace the app's own policy;
+- **signing out**, `/oauth2/sign_out`: answer every method except GET with 405, and drop the query (302 to the address without it). On every
+  request, empty the headers `X-Auth-Request-Redirect` and `X-Forwarded-Uri` that the client sent. oauth2-proxy would otherwise write the ID
+  token into an address that somebody else chose, and so into your log.
 
 Never point it at `127.0.0.1:8098`: that port has no sign-in.
 
@@ -193,7 +210,7 @@ port binding, and that hop must be encrypted. oauth2-proxy trusts forwarded head
 ```bash
 curl -s https://overvisor.acme.example/healthz; echo                                                # {"ok":true,…}
 curl -s -o /dev/null -w '%{http_code}\n' https://overvisor.acme.example/api/v1/me                   # 401
-curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://overvisor.acme.example/            # 302 to Microsoft
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://overvisor.acme.example/oauth2/start # 302 to the provider
 scripts/deploy.sh --check                                                                           # CHECK_OK
 ```
 
@@ -201,17 +218,18 @@ In a private browser window:
 
 1. Sign in as a member of `overvisor-users`. The console opens and the header shows **Live**.
 2. Open `/api/v1/me`. It shows your name, `roles`, and `writes`. An admin has `["viewer", "admin"]`.
-3. Try an account in neither group. Microsoft or oauth2-proxy must refuse it.
-4. Sign out at `/oauth2/sign_out`.
+3. Try an account in neither group. The provider or oauth2-proxy must refuse it.
+4. Sign out with the link in the header.
 
 | `/api/v1/me` shows | Cause |
 |---|---|
 | `"roles": []`, `"groups_claim": "missing"` | the ID token has no groups claim: §1.3, then sign out and in |
+| `"email_claim"` is not `"verified"` | with a list of addresses: the provider sends no address, or does not say that it is verified (`docs/SECURITY.md`) |
 | `"groups_claim": "overage"` | too many groups: §1.3, "Groups assigned to the application" |
 | `"roles": ["viewer"]` for an admin | not in the admin group, or `OVERVISOR_ADMIN_GROUP` is wrong |
 | `"writes": false` | `writes_reason` says why; usually the write token (§13.1) |
 | 401 "wrong audience" | `OVERVISOR_OAUTH2_CLIENT_ID` is another app registration |
-| 401 "signing keys unavailable" | the API cannot reach `login.microsoftonline.com` |
+| 401 "signing keys unavailable" | the API cannot reach the provider; `docker logs overvisor-api` says why |
 
 ## 10. Deploy a new version: `scripts/deploy.sh`
 
@@ -372,7 +390,7 @@ owner and mode above and no newline. The write token needs the exact roles of `d
 ## 13. Changing things in Proxmox
 
 Changes use a second token, `overvisor-ops@pve!console`, with the roles in `docs/PVE-PRIVILEGES.md` and nothing more.
-Without it everything is read-only and the console says why.
+Without it everything is read-only, backups cannot be listed (§17), and the console says why.
 
 ### 13.1 The write token
 
@@ -395,7 +413,7 @@ Every change is written to the audit log before it is sent to Proxmox. If the lo
 sudo install -d -o 10098 -g 10098 -m 0750 /var/lib/overvisor/audit
 ```
 
-`OVERVISOR_ADMIN_GROUP` in `.env` is the group whose members may change things. The files are
+`OVERVISOR_ADMIN_GROUP` in `.env` is the group whose members may change things (or `admin` in the list of addresses). The files are
 `audit-<year>-<month>.jsonl`. Overvisor never deletes them: include them in your backups and decide how long to keep them.
 
 ### 13.3 When a change does not work
@@ -444,8 +462,24 @@ read.
 ## 17. Guest addresses and backups
 
 There is nothing to set up. Guest IP addresses come from the QEMU guest agent, at most once a minute per VM. Backups are
-listed with the write token, because Proxmox shows them only to a token with VM.Backup; without it the list is empty and
-says so.
+listed with the write token, because Proxmox shows them only to a token with VM.Backup. Without it they are shown as unknown, with
+the reason; the backup jobs are still there.
+
+The **Backups** page of a cluster shows, with the problems first:
+
+- every guest's last backup: its age, size, verification, encryption, location, how many are kept, and the jobs that cover it. A
+  guest is late when it has no backup from the last 36 hours, as on the cluster page. Templates never count as late;
+- the guests that no backup job covers, as Proxmox reports them. Proxmox also calls a guest covered when only a disabled job
+  names it; the page says so for those guests;
+- the backup jobs, to look at. Change them in Proxmox, Datacenter → Backup. The last scheduled run is "Unknown" when Proxmox's
+  records do not show for certain which job a run belongs to, or when a later run was due and none was found; backups started
+  by hand are not counted. Everyone who can sign in sees the jobs' comments, so keep secrets out of them;
+- the backups kept of guests that are deleted. **Restore…** makes a new VM from the newest one (administrators only; not for
+  containers). If two clusters keep their backups in the same PBS datastore and namespace, the other cluster's guests appear here
+  too, and a guest with the same id in both looks backed up when only the other one is. Give each cluster its own namespace.
+
+"OK" can be wrong if a job was changed, or a node left the cluster, since the run: Proxmox keeps no record that would show it.
+What could not be read is shown as unknown, never as fresh.
 
 ## 18. Several clusters
 

@@ -455,7 +455,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             raise
         upid = body.get("upid") if isinstance(body, dict) else None
         if upid:
-            ctx.upid_users[upid] = who.user
+            ctx.upid_users[upid] = who.shown
         record.finish(status, upid=upid)
         if request.method != "GET":
             invalidate_guest(vmid)
@@ -478,7 +478,11 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
     async def me(request: Request):
         who = identity(request)
         out = {"user": who.user, "name": who.name or who.user, "roles": list(who.roles), "writes": ctx.ops is not None,
-               "groups_claim": who.groups_claim}
+               **({"email_claim": who.email_claim} if who.email_claim else {"groups_claim": who.groups_claim})}
+        if who.sign_out:
+            out["sign_out"] = "/api/v1/sign-out"
+        if who.no_role:
+            out["no_role"] = who.no_role
         if ctx.ops is None:
             out["writes_reason"] = writes_reason()
         return out
@@ -712,6 +716,8 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         if t.get("status") == "stopped" and isinstance(upid, str) and upid not in ctx.done_upids:
             ctx.done_upids.add(upid)
             vmid = t.get("id")
+            if t.get("type") == "vzdump":  # BKP-01: a new backup: the guest's list, the Backups page and the cluster tile
+                ctx.cache.invalidate(lambda k: k.startswith(("backups:", "view:backups")) or k == "view:overview")
             invalidate_guest(int(vmid) if isinstance(vmid, str) and vmid.isdigit() else None)
 
     @app.get("/api/v1/tasks")

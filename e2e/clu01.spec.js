@@ -154,7 +154,7 @@ test('cluster view: header, aggregates, charts by period, node table', async ({ 
   await expect(page.getByTestId('agg-guests')).toContainText('23 running')
   await expect(page.getByTestId('agg-guests')).toContainText('21 HA')
   await expect(page.getByTestId('agg-alerts')).toContainText('1 firing')
-  await expect(page.getByTestId('agg-backups')).toContainText('18 not backed up')
+  await expect(page.getByTestId('agg-backups')).toContainText('2 not backed up')
   for (const tf of ['day', 'week', 'hour']) {
     await page.getByTestId(`tf-${tf}`).click()
     await expect(page.getByTestId(`tf-${tf}`)).toHaveAttribute('aria-checked', 'true')
@@ -164,14 +164,16 @@ test('cluster view: header, aggregates, charts by period, node table', async ({ 
   const row = page.locator('[data-testid=cluster-node-row][data-node=node2]')
   await expect(row).toContainText('HA master')
   await expect(row.locator('svg[role=img]')).toHaveCount(3)  // the CPU, memory and load small charts
-  // Cluster ▾: Maintenance on a node…, Open HA, Open Activity, Backups overview; reasons inline, no tooltips.
+  // Cluster ▾: Maintenance on a node…, Open HA, Open Activity, Open Backups; reasons inline, no tooltips.
   await page.getByTestId('menu-cluster').click()
   const m = page.getByTestId('menu-cluster-menu')
   await expect(m.getByTestId('cluster-maint-node')).toHaveCount(5)
-  await expect(m.getByTestId('cluster-backups')).toContainText('18 without a backup in 36 h')
+  await expect(m.getByTestId('cluster-backups')).toContainText('2 without a backup in 36 h')
   await m.getByTestId('cluster-backups').click()
-  await expect(page.getByTestId('backups-panel')).toContainText('erp1')
-  await page.keyboard.press('Escape')
+  // BKP-01: the entry opens the Backups page (the side panel is gone)
+  await expect(page).toHaveURL(/\/c\/acme-lab\/backups$/)
+  await expect(page.locator('[data-testid=backups-guest][data-vmid="290"]')).toContainText('render1')
+  await page.goto('/c/acme-lab')
   await page.getByTestId('menu-cluster').click()
   await m.getByTestId('cluster-open-ha').click()
   await expect(page).toHaveURL(/\/c\/acme-lab\/ha$/)
@@ -233,6 +235,22 @@ test('phone width: the Clusters page and the cluster view do not scroll sideways
   }
 })
 
+test('phone width: every tab of the menu is in sight, and from 640 px the menu is one row', async ({ page }) => {
+  await signIn(page, { set: 'three' })
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  const tops = () => nav.getByRole('link').evaluateAll((els) => new Set(els.map((el) => el.offsetTop)).size)
+  for (const width of [320, 390, 639]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/c/acme-lab')
+    await expect(nav.getByRole('link')).toHaveCount(7)
+    for (const link of await nav.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 })
+    expect(await nav.evaluate((el) => el.scrollWidth - el.clientWidth), `${width}`).toBeLessThanOrEqual(0)
+    if (width === 390) expect(await tops()).toBe(2)
+  }
+  await page.setViewportSize({ width: 640, height: 844 })
+  expect(await tops()).toBe(1)
+})
+
 for (const scheme of ['light', 'dark']) {
   test(`screenshots ${scheme}`, async ({ page }) => {
     test.skip(!process.env.SCREENSHOTS, 'set SCREENSHOTS=1')
@@ -265,3 +283,41 @@ for (const scheme of ['light', 'dark']) {
     await page.screenshot({ path: `${OUT}/clu01-phone-clusters-${scheme}.png`, fullPage: true })
   })
 }
+
+test('alerts: without an Alertmanager the tile and the card say what to set; when it does not answer, Unknown', async ({ page }) => {
+  const off = { configured: false, count: 0, vuln: 0, error: null, firing: [] }
+  const down = { configured: true, count: 0, vuln: 0, error: 'ConnectError', firing: [] }
+  const failed = { configured: null, count: null, error: 'TypeError' }
+  let alerts = off
+  await page.route('**/api/v1/**/cluster/overview', async (route) => {
+    const res = await route.fetch(); const j = await res.json()
+    await route.fulfill({ response: res, json: { ...j, data: { ...j.data, alerts } } })
+  })
+  await page.route('**/api/v1/clusters', async (route) => {
+    const res = await route.fetch(); const j = await res.json()
+    for (const c of j.data) if (c.summary) Object.assign(c.summary, { alerts: alerts.count, alerts_error: alerts.error, alerts_configured: alerts.configured })
+    await route.fulfill({ response: res, json: j })
+  })
+  await page.goto('/__mock/clusters?set=two')
+  for (const [a, value, sub] of [[off, 'Not set up', 'Set OVERVISOR_ALERTS_URL'], [down, 'Unknown', 'Alertmanager not reachable'], [failed, 'Unknown', 'Alertmanager not reachable']]) {
+    alerts = a
+    for (const [url, id] of [['/c/acme-lab', 'agg-alerts'], ['/', 'card-alerts']]) {
+      await page.goto(url)
+      const box = page.getByTestId(id).first()
+      await expect(box).toContainText(value)
+      await expect(box).toContainText(sub)
+      await expect(box).not.toContainText(/Nothing firing|None/)
+    }
+  }
+  // the setting's name is never cut off
+  alerts = off
+  for (const width of [1920, 1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const [url, id] of [['/c/acme-lab', 'agg-alerts'], ['/', 'card-alerts']]) {
+      await page.goto(url)
+      const text = page.getByTestId(id).first().getByText('Set OVERVISOR_ALERTS_URL')
+      await expect(text).toBeVisible()
+      expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+})

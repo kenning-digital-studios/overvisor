@@ -1,6 +1,6 @@
 # overvisor: the app, its sign-in gate and its API. Any Docker host, behind any TLS reverse proxy (docs/DEPLOY.md).
 # Every deployment setting comes from .env (.env.example) and site.json; a required one that is missing stops compose.
-# Reverse proxy (443, TLS) -> oauth2-proxy 127.0.0.1:4183 (Entra sign-in) -> overvisor:8080
+# Reverse proxy (443, TLS) -> oauth2-proxy 127.0.0.1:4183 (sign-in) -> overvisor:8080
 #                          and for /api/, only from oauth2-proxy: overvisor:8080 -> overvisor-api:8000 -> Proxmox (GET)
 # Deploy: scripts/deploy.sh (docs/DEPLOY.md §10).
 services:
@@ -44,8 +44,9 @@ services:
       retries: 3
       start_period: 10s
 
-  # Entra sign-in in front of the app. Host nginx -> 127.0.0.1:4183 -> here -> overvisor:8080.
-  # Settings: deploy/oauth2-proxy.cfg. Secrets: two files in OVERVISOR_OAUTH2_SECRETS_DIR (docs/DEPLOY.md).
+  # Sign-in in front of the app. Host nginx -> 127.0.0.1:4183 -> here -> overvisor:8080.
+  # Settings: deploy/oauth2-proxy.cfg, and what depends on the kind of provider (OVERVISOR_SIGNIN: entra, or oidc for any
+  # OpenID Connect provider) in deploy/signin/<kind>.gate.env. Secrets: two files in OVERVISOR_OAUTH2_SECRETS_DIR (docs/DEPLOY.md).
   oauth2-proxy:
     # v7.15.6, the -alpine build (the distroless one has no shell or wget for the healthcheck). Runs as the distroless image's uid 65532.
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine@sha256:398b6e2ee5b8c9d61ae8f099236568b9eae9cdc28f5645542bb1e03d57d477ed
@@ -60,18 +61,31 @@ services:
     ports:
       # loopback only: the TLS reverse proxy sends the public host name here
       - "127.0.0.1:4183:4180"
+    env_file: ["./deploy/signin/${OVERVISOR_SIGNIN:-entra}.gate.env"]
     environment:
       OAUTH2_PROXY_CLIENT_ID: ${OVERVISOR_OAUTH2_CLIENT_ID:?set OVERVISOR_OAUTH2_CLIENT_ID in .env (DEP-01; build-env.sh keeps it)}
-      OAUTH2_PROXY_ALLOWED_GROUPS: ${OVERVISOR_OAUTH2_ALLOWED_GROUP:?set OVERVISOR_OAUTH2_ALLOWED_GROUP in .env (DEP-01)}
       OAUTH2_PROXY_TRUSTED_PROXY_IPS: ${OVERVISOR_GATE_GATEWAY:-172.31.255.1}
-      # The deployment's tenant, public name and sign-in domain(s): never in the .cfg file (GEN-01).
-      OAUTH2_PROXY_OIDC_ISSUER_URL: https://login.microsoftonline.com/${OVERVISOR_TENANT_ID:?set OVERVISOR_TENANT_ID in .env (the Entra tenant)}/v2.0
+      # The deployment's public name: never in the .cfg file (GEN-01).
       OAUTH2_PROXY_REDIRECT_URL: https://${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env (the host name people open)}/oauth2/callback
       OAUTH2_PROXY_COOKIE_DOMAINS: ${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env}
-      OAUTH2_PROXY_EMAIL_DOMAINS: ${OVERVISOR_SIGNIN_DOMAINS:?set OVERVISOR_SIGNIN_DOMAINS in .env (comma separated e-mail domains)}
     volumes:
       - ./deploy/oauth2-proxy.cfg:/etc/oauth2-proxy/oauth2-proxy.cfg:ro
       - ${OVERVISOR_OAUTH2_SECRETS_DIR:-/etc/overvisor/oauth2}:/run/secrets/oauth2:ro
+      - ./deploy/oauth2-templates:/etc/oauth2-proxy/templates:ro
+      # OIDC-01: the directory with the e-mail list (a directory, because a single mounted file would stay the old one when an
+      # editor or mv replaces it) and the provider's own CA; empty unless .env names them.
+      - type: bind
+        source: ${OVERVISOR_SIGNIN_EMAILS_DIR:-/dev/null}
+        target: /etc/overvisor/signin
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OVERVISOR_OIDC_CA_FILE:-/dev/null}
+        target: /run/secrets/oidc-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
     networks:
       gate:
         ipv4_address: ${OVERVISOR_GATE_PROXY_IP:-172.31.255.2}
@@ -84,7 +98,7 @@ services:
 
   # The Proxmox API for the app (LIVE-01 reads, ACT-01 writes; api/README.md). No published port: it is on the gate
   # network only and answers only the app container's address. Holds the PVEAuditor token and the ops token; the
-  # browser never sees either. Every request needs a valid Entra ID token; writes need overvisor-admins.
+  # browser never sees either. Every request needs a valid ID token of the sign-in provider; writes need an admin.
   overvisor-api:
     build:
       context: ./api
@@ -105,20 +119,28 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 192m
+    env_file: ["./deploy/signin/${OVERVISOR_SIGNIN:-entra}.api.env"]
     environment:
       PVE_ENDPOINTS: ${PVE_ENDPOINTS:-}  # one cluster without clusters.json: required then (the API says so at start)
       PVE_TOKEN_ID: ${PVE_TOKEN_ID:-overvisor@pve!console}
       PVE_TOKEN_FILE: /run/secrets/pve_token
       PVE_CA_FILE: /run/secrets/pve-root-ca.pem
       OVERVISOR_GATE_APP_IP: ${OVERVISOR_GATE_APP_IP:-172.31.255.3}
-      # ACT-01: who may call (Entra ID token from oauth2-proxy) and who may change things.
-      OVERVISOR_TENANT_ID: ${OVERVISOR_TENANT_ID:?set OVERVISOR_TENANT_ID in .env (the Entra tenant)}
+      # ACT-01, OIDC-01: who may call (the ID token from oauth2-proxy) and who may change things. The rest is in
+      # deploy/signin/<kind>.api.env. A name without a value is passed on only when .env has the line: the API stops at
+      # one that does not belong to the kind of sign-in.
       OVERVISOR_CLIENT_ID: ${OVERVISOR_OAUTH2_CLIENT_ID:?set OVERVISOR_OAUTH2_CLIENT_ID in .env (DEP-01; build-env.sh keeps it)}
-      OVERVISOR_VIEW_GROUP: ${OVERVISOR_OAUTH2_ALLOWED_GROUP:?set OVERVISOR_OAUTH2_ALLOWED_GROUP in .env (DEP-01)}
-      OVERVISOR_ADMIN_GROUP: ${OVERVISOR_ADMIN_GROUP:?set OVERVISOR_ADMIN_GROUP in .env (ACT-01, the overvisor-admins object id)}
+      OVERVISOR_SIGNIN:
+      OVERVISOR_ENTRA_SIGNIN_CLAIM:
+      OVERVISOR_OIDC_ISSUER:
+      OVERVISOR_OIDC_NAME:
+      OVERVISOR_OIDC_SCOPES:
+      OVERVISOR_OIDC_GROUPS_CLAIM:
+      OVERVISOR_OIDC_REFRESH:
+      OVERVISOR_OIDC_ACCEPT_MISSING_EMAIL_VERIFIED:
+      OVERVISOR_OIDC_CA_FILE: ${OVERVISOR_OIDC_CA_FILE:+/run/secrets/oidc-ca.pem}
+      OVERVISOR_SIGNIN_EMAILS_FILE: ${OVERVISOR_SIGNIN_EMAILS_DIR:+/etc/overvisor/signin/emails.csv}
       OVERVISOR_ORIGIN: https://${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env}
-      # Only checked at start: "*" or a value without a domain would let every address in (oauth2-proxy uses it, above).
-      OVERVISOR_SIGNIN_DOMAINS: ${OVERVISOR_SIGNIN_DOMAINS:?set OVERVISOR_SIGNIN_DOMAINS in .env (comma separated e-mail domains)}
       # ACT-01: the write token (a second Proxmox identity) and the audit log.
       PVE_OPS_TOKEN_ID: ${PVE_OPS_TOKEN_ID:-overvisor-ops@pve!console}
       PVE_OPS_TOKEN_FILE: /run/secrets/pve_ops_token
@@ -186,6 +208,19 @@ services:
       - type: bind
         source: ${OVERVISOR_PVE_SECRETS_DIR:-/etc/overvisor/pve}
         target: /run/secrets/pve
+        read_only: true
+        bind:
+          create_host_path: false
+      # OIDC-01: the same two as oauth2-proxy.
+      - type: bind
+        source: ${OVERVISOR_SIGNIN_EMAILS_DIR:-/dev/null}
+        target: /etc/overvisor/signin
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OVERVISOR_OIDC_CA_FILE:-/dev/null}
+        target: /run/secrets/oidc-ca.pem
         read_only: true
         bind:
           create_host_path: false

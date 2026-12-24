@@ -20,7 +20,6 @@ import { N1Alerts } from '../components/cluster/N1Alerts'
 import Spark from '../components/cluster/Spark'
 import { useWriteGate } from '../components/Gated'
 import Menu from '../components/Menu'
-import SidePanel from '../components/SidePanel'
 import { Loading, PageError, StatusBadge, card, ease, focusRing, hairline, muted } from '../components/ui'
 import { useClusters } from '../lib/clusters'
 import { currentCluster } from '../lib/cluster'
@@ -30,6 +29,7 @@ import { formatClock, formatDay, formatTimestamp } from '../lib/time'
 import { CHART } from '../lib/brand'
 import { useIsDark } from '../lib/theme'
 import { usePolling } from '../lib/usePolling'
+import { alertFigure } from '../lib/session'
 
 const REFRESH_MS = IS_LIVE ? 30_000 : null
 const TIMEFRAMES = [{ id: 'hour', label: '1 h' }, { id: 'day', label: '24 h' }, { id: 'week', label: '7 d' }]
@@ -39,14 +39,17 @@ const pct1 = (f) => (f == null ? '—' : `${(f * 100).toFixed(1)}%`)
 
 // ---- the aggregate cards ----
 
-function Agg({ icon: Icon, label, value, sub, spark, testid, tone }) {
+/** `to`: the whole card is a link to that page (the value is the link's text, stretched over the card). */
+function Agg({ icon: Icon, label, value, sub, spark, testid, tone, to, subWraps = false }) {
   return (
-    <section className={`flex min-w-0 flex-col gap-0.5 px-3 py-2.5 ${card}`} aria-label={label} data-testid={testid}>
+    <section className={`relative flex min-w-0 flex-col gap-0.5 px-3 py-2.5 ${card}`} aria-label={label} data-testid={testid}>
       <span className={`flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide ${muted}`}>
         <Icon aria-hidden="true" className="h-3.5 w-3.5" />{label}
       </span>
-      <span className={`text-xl font-semibold sm:truncate tabular-nums ${isMetric(value) ? 'font-mono' : ''} ${tone ?? ''}`}>{value}</span>
-      {sub && <span className={`truncate text-xs ${muted}`}>{sub}</span>}
+      <span className={`text-xl font-semibold sm:truncate tabular-nums ${isMetric(value) ? 'font-mono' : ''} ${tone ?? ''}`}>
+        {to ? <Link to={to} aria-label={`${label}: ${value}. Open ${label}`} className="after:absolute after:inset-0 after:rounded-xl hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-cobalt dark:focus-visible:after:ring-cobalt-soft">{value}</Link> : value}
+      </span>
+      {sub && <span className={`${subWraps ? 'text-[11px] [overflow-wrap:anywhere]' : 'truncate text-xs'} ${muted}`}>{sub}</span>}
       {spark}
     </section>
   )
@@ -61,6 +64,7 @@ function Aggregates({ o, hour }) {
   const g = o.guests
   const b = o.backups
   const a = o.alerts
+  const alerts = alertFigure(a)
   return (
     <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 sm:grid-cols-[repeat(4,minmax(0,1fr))] xl:grid-cols-[repeat(7,minmax(0,1fr))]" data-testid="cluster-aggregates">
       <Agg icon={Server} label="Nodes" testid="agg-nodes" value={`${o.nodes.online} of ${o.nodes.total} online`}
@@ -83,13 +87,14 @@ function Aggregates({ o, hour }) {
           ? <span className="mt-1 truncate text-xs font-medium text-rose-700 dark:text-rose-300" data-testid="agg-ha-errors">HA errors: {g.ha_errors.map((e) => e.sid ?? e).join(', ')}</span>
           : <span className={`mt-1 text-xs ${muted}`}>No HA errors</span>} />
       <Agg icon={AlertTriangle} label="Alerts" testid="agg-alerts"
-        value={!a.configured ? 'Not set up' : a.error ? 'Unknown' : a.count === 0 ? 'None' : `${a.count} firing`}
+        value={alerts.value}
         tone={a.count > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}
-        sub={a.error ? 'Alertmanager not reachable' : a.firing?.[0] ? `${a.firing[0].name}${a.firing.length > 1 ? ` +${a.firing.length - 1}` : ''}` : a.vuln ? `${a.vuln} vulnerability findings` : 'Nothing firing'} />
-      <Agg icon={Archive} label="Backups" testid="agg-backups"
-        value={!b.known ? 'Unknown' : b.count === 0 ? 'All fresh' : `${b.count} not backed up`}
+        subWraps={a.configured === false}
+        sub={alerts.sub ?? (a.firing?.[0] ? `${a.firing[0].name}${a.firing.length > 1 ? ` +${a.firing.length - 1}` : ''}` : a.vuln ? `${a.vuln} vulnerability findings` : a.count === 0 ? 'Nothing firing' : null)} />
+      <Agg icon={Archive} label="Backups" testid="agg-backups" to="/backups"
+        value={!b.known ? 'Unknown' : b.count === 0 ? 'None late' : `${b.count} not backed up`}
         tone={b.count > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}
-        sub={b.known ? `within ${b.hours} h · ${b.count ? b.stale.slice(0, 3).map((x) => x.name).join(', ') + (b.count > 3 ? '…' : '') : 'every guest'}` : (b.why ?? 'No backup storage could be read')} />
+        sub={b.known ? `within ${b.hours} h · ${b.count ? b.stale.slice(0, 3).map((x) => x.name).join(', ') + (b.count > 3 ? '…' : '') : 'open for jobs and verification'}` : (b.why ?? 'No backup storage could be read')} />
     </div>
   )
 }
@@ -361,24 +366,6 @@ function NodesTable({ o, hour, gate, readOnly }) {
 
 // ---- the page ----
 
-function BackupsPanel({ b, onClose }) {
-  return (
-    <SidePanel open title="Backups overview" subtitle={b.known ? `Guests without a backup in the last ${b.hours} hours` : (b.why ?? 'No backup storage could be read')} onClose={onClose} testid="backups-panel">
-      {!b.known ? <p className="text-sm" data-testid="backups-unknown">{b.why ?? 'No backup storage could be read'}</p> : b.count === 0 ? <p className="text-sm">Every guest has a backup from the last {b.hours} hours.</p> : (
-        <ul className="divide-y divide-slate-200 text-sm dark:divide-white/10">
-          {b.stale.map((g) => (
-            <li key={g.vmid} className="flex items-center gap-2 py-1.5">
-              <Link to={`/guests/${g.vmid}/backups`} className={`font-medium hover:underline ${focusRing} rounded`}>{g.name}</Link>
-              <span className={`font-mono text-xs ${muted}`}>{g.vmid} · {g.node}</span>
-              <span className={`ml-auto text-xs ${muted}`}>{g.last ? `last ${formatTimestamp(g.last)}` : 'never'}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </SidePanel>
-  )
-}
-
 export default function ClusterView() {
   const cid = currentCluster()
   const ov = usePolling(() => getClusterOverview(), [cid], REFRESH_MS)
@@ -387,7 +374,6 @@ export default function ClusterView() {
   const reg = list.find((c) => c.id === cid)
   const gate = useWriteGate()
   const navigate = useNavigate()
-  const [backups, setBackups] = useState(false)
   const o = ov.data
   // A cluster without an ops token says so on every change control (the API refuses them too).
   const readOnly = reg && reg.writes === false && reg.writes_reason?.startsWith('Read-only') ? reg.writes_reason : null
@@ -423,7 +409,7 @@ export default function ClusterView() {
             { separator: true },
             { id: 'ha', label: 'Open HA', icon: ShieldCheck, testid: 'cluster-open-ha', onSelect: () => navigate('/ha') },
             { id: 'activity', label: 'Open Activity', icon: ActivityIcon, testid: 'cluster-open-activity', onSelect: () => navigate('/activity') },
-            { id: 'backups', label: 'Backups overview', icon: Database, testid: 'cluster-backups', sub: o.backups.known ? `${o.backups.count} without a backup in ${o.backups.hours} h` : 'unknown: needs the ops token', onSelect: () => setBackups(true) },
+            { id: 'backups', label: 'Open Backups', icon: Database, testid: 'cluster-backups', sub: o.backups.known ? `${o.backups.count} without a backup in ${o.backups.hours} h` : 'unknown: needs the ops token', onSelect: () => navigate('/backups') },
           ]} />
         </span>
       </header>
@@ -445,7 +431,6 @@ export default function ClusterView() {
         <span className={`h-2 w-2 rounded-full ${GRADE_DOT[o.balance.colour] ?? GRADE_DOT.neutral}`} aria-hidden="true" />
         As of {formatTimestamp(o.at)}{o.stale ? ' (stale: the last good answer)' : ''}
       </p>
-      {backups && <BackupsPanel b={o.backups} onClose={() => setBackups(false)} />}
     </div>
   )
 }

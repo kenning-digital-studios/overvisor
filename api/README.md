@@ -6,7 +6,7 @@ front end (`src/data/types.js`); each write route to one function of `src/data/o
 client path or query string is ever forwarded.
 
 ```
-browser ─▶ host nginx ─▶ oauth2-proxy (Entra) ─▶ app nginx /api/ ─▶ overvisor-api:8000 ─▶ Proxmox :8006
+browser ─▶ host nginx ─▶ oauth2-proxy ─▶ app nginx /api/ ─▶ overvisor-api:8000 ─▶ Proxmox :8006
                          ID token in              172.31.255.3            172.31.255.4         reads:  overvisor@pve!console
                          Authorization                                                       writes: overvisor-ops@pve!console
                                      172.31.255.2
@@ -14,8 +14,8 @@ browser ─▶ host nginx ─▶ oauth2-proxy (Entra) ─▶ app nginx /api/ ─
 
 ## Sign-in and roles (ACT-01)
 
-oauth2-proxy passes the Entra **ID token** as `Authorization: Bearer …` (`pass_authorization_header`), and the app
-nginx forwards it on `/api/` only. The API checks it on every request except `/healthz`:
+oauth2-proxy passes the **ID token** as `Authorization: Bearer …` (`pass_authorization_header`), and the app
+nginx forwards it on `/api/` only. The API checks it on every request except `/healthz`. With Entra (`OVERVISOR_SIGNIN=entra`, the default):
 
 - RS256 signature against Entra's keys (`https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys`, cached 1 h,
   fetched again for an unknown `kid`). At most one fetch attempt per 60 s, failed or not. While fetching fails, the
@@ -34,7 +34,14 @@ no groups: the API logs one warning and does not call Graph.
 
 ID tokens live about an hour. oauth2-proxy has a refresh token (scope `offline_access`) and renews the session every 50
 minutes (`cookie_refresh`). When it cannot, the API answers 401 "token expired" and the UI offers **Sign in again** (`/oauth2/start?rd=<page>`), which goes through
-Microsoft silently while the Entra session lasts.
+the provider silently while its session lasts.
+
+**Another OpenID Connect provider** (OIDC-01, `OVERVISOR_SIGNIN=oidc`): the keys come from the issuer's discovery document (https, no
+redirects, the same issuer in it, at most 256 KB and 10 s), cached the same way; RS256, PS256 or ES256, as the key allows; the id is
+`sub`. Roles come from two group names, compared exactly, or from a list of addresses that count only with `email_verified`. Then `/me` has
+`email_claim` (`verified`, `accepted`, `not stated`, `unverified`, `missing`) instead of `groups_claim`. The list is read for every token. When the
+provider has a sign-out address, `/me` gives `sign_out`: `/api/v1/sign-out`, which deletes our session cookies and goes there. `/me` says in
+`no_role` why somebody has none. Audit lines carry the issuer as `iss`; older lines have none.
 
 ## Clusters (CLU-01)
 
@@ -64,10 +71,50 @@ there is one cluster, named by `OVERVISOR_CLUSTER_ID`, built from the `PVE_*` va
 | `GET /api/v1/clusters` | The registry and a live summary per cluster: `{data: [{id, name, site, default, state (ok\|misconfigured\|duplicate), reachable, writes, writes_reason, error, summary: {quorate, nodes, guests, cpu, memory, storage, alerts, versions, balance: {state, colour, detail}}}], default, attention, order}`. `attention` is the ids sorted by attention needed (unreachable/misconfigured/duplicate, no quorum, alerts, N+1 failing, balance). The default cluster's summary has 8 s; the others have **2 s in all** (re-review R5): one that has not answered by then is shown from its last summary (`slow: true`, `summary.stale: true`) or, with none yet, as `reachable: null, error: "slow", pending: true`, and its summary goes on in the background (8 s; an unreachable answer holds it "unreachable" for 30 s). Non-default rows carry `duplicate_check` (`done` \| `pending`, with `duplicate_check_detail`; re-review R3), the default `n/a` | the summary's parts (5–60 s) |
 | `GET /api/v1/clusters/{cid}/cluster/overview` | The cluster view: quorum, versions (`mixed`), CRS mode and options, HA master, aggregates (nodes, CPU weighted by cores, memory, storage: shared once, local per node, PBS separately; guests running/stopped/templates/HA/HA errors), alerts, backup freshness (36 h), the nodes table, and the balance state below | 30 s |
 | `GET /api/v1/clusters/{cid}/cluster/rrd?timeframe=hour\|day\|week` | Every online node's `rrddata`, combined per time bucket: `{cluster: [{time, cpu (weighted by cores), cpu_used, cores, mem, memused, memtotal, nodes}], nodes: {<node>: [{time, cpu, mem, load, …}]}}` | 60 s (hour), 300 s |
+| `GET /api/v1/clusters/{cid}/cluster/backups` | The Backups page: every guest's backups, the backup jobs with their last run, backups of deleted guests (below). Any signed-in user | 30 s; the backup listing 300 s, shared with the overview |
 
 **Balance** (`app/balancestate.py`): what Proxmox's own balancer (CRS) is doing, never a rating of ours. `balance` in the
 overview is Balanced, Rebalancing, Uneven or Unknown, from the HA manager's imbalance figure and the CRS threshold,
 margin and hold duration; Uneven comes with the reasons and what would fix them.
+
+**Backups** (`app/backupview.py`, BKP-01), read only:
+
+    { known, why, hours,                       known: false = the backups could not be listed; then late, count and last say nothing
+      guests:  [{ vmid, name, node, type, template, count, late, last, jobs: [job id], covered: bool|null }],
+      deleted: [{ vmid, name|null, count, last, node, storage }],          kept backups of guests that no longer exist
+      jobs:    [{ id, comment, enabled, schedule, next_run, storage, mode, all, pool, node, exclude, guests: [vmid],
+                  last: { state: ok|failed|running|unknown, started, ended, upid, why } }],
+      jobs_known, jobs_why, errors: [{ storage, error }] }
+    last of a guest: null or { ctime, size, verified: ok|failed|null, encrypted, volid, location }
+
+- `late` comes from the same listing and the same `backup_freshness` as the overview's `backups`. Templates are never late.
+- The envelope's `fetched_at` is the time of the backup listing, which is kept longer (300 s) than the answer. A finished backup, an
+  upload or a deleted volume makes both be read again.
+- A backup dated more than 10 minutes in the future (a wrong clock) makes no guest fresh, though it can be `last`. A PBS snapshot
+  for which PBS gives no size (Proxmox then answers 1) is not finished or is broken: it is left out everywhere, also of the overview.
+- `covered` is Proxmox's own answer (`cluster/backup-info/not-backed-up`); null when it could not be read (`jobs_why` says so).
+  **Proxmox counts a disabled job as covering its guests.** Our `jobs` and `guests` lists do not, so `covered: true` with
+  `jobs: []` means that only a disabled job names the guest. A disabled job has no `next_run` here, though Proxmox gives one.
+- `last` of a job is its last **scheduled** run. A job starts one `vzdump` task per node, and neither the task nor its log names
+  the job; the log's first lines hold the vzdump command with all of the job's options. A run is tied to a job only if those
+  options, all of them, fit exactly one job. One failed node makes the run failed. "ok" needs every node accounted for; anything less is
+  "unknown" with the reason: jobs with the same settings, a job changed since its run, a log that can't be read, a node
+  that is offline or does not answer, a later scheduled run that fits no job and was for the same guests or for a pool without guests
+  now, or a run that is not in the history any more. A known failure stays "failed" when such a later run exists, and names it.
+- A job that fails before its task starts leaves no task. So Proxmox is asked when the run after the last one was due
+  (`cluster/jobs/schedule-analyze`). If that is more than 15 minutes past and no run was found, "ok" becomes "unknown"; a failure stays
+  "failed" and says it too. The same holds when the schedule cannot be checked, and for a disabled job.
+  Proxmox reckons in the time zone of the node that answers: if the nodes' zones differ, a missing run is noticed some hours early or late.
+- Runs are read from `nodes/{node}/tasks?typefilter=vzdump` of every online node: the newest 100 backup tasks, cached 30 s. Their
+  logs (first 20 lines) are read newest first until the last run of every enabled job is found, at most 400; each log is read once.
+  After three failed logs of a node, or one that no endpoint answers, its logs are not asked for again for 5 minutes.
+- Proxmox drops old tasks, those that ended first. So each online node without a part of the run must still hold a task that ended
+  before the run began; otherwise a failed part could be missing, and the state is "unknown". If its backup tasks do not show
+  one, `nodes/{node}/tasks?source=archive&until=<start>&limit=20` asks for one of any type (read token, with each new answer, mostly one
+  read per node).
+- Two limits, in which "ok" can be wrong and nothing in Proxmox shows it: a job was changed and another job now has exactly its former
+  settings; or a node on which a part of the run failed has left the cluster. The page says so under Jobs.
+- The name of a deleted guest is taken from its backup's notes only when they are a plain name or fit a job's notes template.
 
 **Failover** (`app/balance.py`, pure): the per-tier N+1 (would the guests of tiers 0 and 1 fit on the surviving nodes,
 under the HA rules?) and the guests held after a failure.
@@ -99,7 +146,8 @@ Every answer is `{"data": …, "fetched_at": <epoch s>, "stale": <bool>}`. `/met
 | `GET /api/v1/meta` | `/version` (60 s); `{version, ref, source_url, endpoint_in_use, pve_version, fetched_at, stale}`. `fetched_at` is the age of `/cluster/resources` | |
 | `GET /api/v1/site` | none: the browser's part of `site.json` (name, time zone, `source_url`, tag meanings and colours, which addresses are never a VM's own, the usual template) and `default_cluster`. No sign-in ids, no alert address | |
 | `GET /healthz` | none: `{"ok": true}`. Liveness only; `/api/v1/meta` is the deep check | |
-| `GET /api/v1/me` | none: `{user, name, roles, writes, groups_claim, writes_reason?}` | |
+| `GET /api/v1/me` | none: `{user, name, roles, writes, groups_claim or email_claim, no_role?, sign_out?, writes_reason?}` | |
+| `GET /api/v1/sign-out` | none: deletes the session cookies and answers 302 to the provider's sign-out address (OIDC-01). Without a valid token, or (from the app's nginx) when the API is down: 302 to `/oauth2/sign_out`, which ends our session | |
 | `GET /api/v1/tasks?since=` | `/cluster/tasks`, since (default now − 1 h, at most 7 days back); Overvisor's tasks first, with `overvisor: true` and `by` (the admin who started it, from the audit log) | 3 s |
 | `GET /api/v1/tasks/{node}/{upid}` | `/nodes/{node}/tasks/{upid}/status`; a task that has just ended drops the cached guest data | |
 | `GET /api/v1/tasks/{node}/{upid}/log?start=` | `…/log?start=&limit=500` → `[{n, t}]` | |
@@ -270,9 +318,9 @@ Reads (viewer role; read token unless noted):
 | `GET /api/v1/nodes/{node}/maintenance` | HA status, rules, resources, cluster status → `{maintenance, moves[{sid, name, target, why}], stays, not_ha, remaining, empty, candidates}`: a prediction of what maintenance mode does | 3–5 s inputs |
 | `GET /api/v1/cluster/ha/resources`, `GET /api/v1/cluster/ha/manager` | `cluster/ha/resources`, `cluster/ha/status/manager_status` | 5 s |
 | `GET /api/v1/nodes/{node}/storage/{storage}/content?content=iso\|vztmpl\|backup` | `nodes/{node}/storage/{storage}/content` (shaped; verification state only) | 15 s |
-| `GET /api/v1/vms/{node}/{vmid}/backups` | the content of every enabled backup storage the node sees, for that VMID → `{backups, errors}` | 30 s |
+| `GET /api/v1/vms/{node}/{vmid}/backups` | the content of every enabled backup storage the node sees, for that VMID → `{backups, errors, elsewhere}` (`elsewhere`: other nodes' own backup storages, which this does not read) | 30 s |
 | `GET /api/v1/activity?limit=&cursor=&user=&vmid=&node=&type=&failed=1` | the audit log (admins only; attempt and result joined) merged with `nodes/{n}/tasks` of every node, newest first; `cursor` is `<ms>~<key>`, so rows with the same time are neither lost nor repeated | |
-| `GET /api/v1/activity.csv?…` | the same, at most 5000 rows; cells starting with `= + - @` get a leading `'` | |
+| `GET /api/v1/activity.csv?…` | the same, at most 5000 rows, with the columns `user_id` and `issuer` at the end; cells starting with `= + - @` get a leading `'` | |
 | `GET /api/v1/alerts` | `OVERVISOR_ALERTS_URL` (the monitoring's Alertmanager v2): active, not silenced or inhibited, Watchdog dropped; vulnerability alerts (alertgroup `vulns` / digest `vuln`) flagged `vuln: true` with no target; the rest matched by the `instance` host to a guest name, then a node name, else `target: null` (cluster-level) → `{data, configured, error?}`; unreachable is an empty list with `error`, never a page error | 15 s |
 
 Writes (every one through the same gate as ACT-01's: intent header and Origin, admin, ops token, rate limit, before
@@ -280,7 +328,7 @@ the body is read; then audited before and after; then the guard rails):
 
 | Route | Body | Proxmox | Guard rails |
 |---|---|---|---|
-| `POST /api/v1/vms/{node}/{vmid}/console` | none | `POST qemu/{vmid}/vncproxy websocket=1` at **that node's own endpoint** (vncproxy and vncwebsocket have no proxyto) | VM running; returns `{port, ticket, expires_in: 30}`: `ticket` is ours (32 random bytes), single use, bound to the user (Entra `oid`), node, VMID and port. The vncticket and the VNC password stay in the API |
+| `POST /api/v1/vms/{node}/{vmid}/console` | none | `POST qemu/{vmid}/vncproxy websocket=1` at **that node's own endpoint** (vncproxy and vncwebsocket have no proxyto) | VM running; returns `{port, ticket, expires_in: 30}`: `ticket` is ours (32 random bytes), single use, bound to the user (their id), node, VMID and port. The vncticket and the VNC password stay in the API |
 | `WEBSOCKET /api/v1/vms/{node}/{vmid}/console/ws?port=&ticket=` | | `GET qemu/{vmid}/vncwebsocket` (wss, ops token, the node's endpoint, CA-verified) | peer, Origin, token, admin and ops token checked by the route itself (middleware does not run for websockets); exactly `port` and `ticket` in the query. The API does the VNC authentication with Proxmox (QEMU's password is the vncticket) and offers the browser RFB 3.8 security type None. Audited: "console opened", then "console closed" with the duration and who closed it. 30 min without keyboard or mouse input closes it (code 4000); a client message of an unknown RFB type closes it at once, unforwarded (code 4001) |
 | `PUT /api/v1/nodes/{node}/maintenance` | `enable` | `PUT nodes/{node}/maintenance maintenance-mode=enable\|disable` | node online; enabling needs another online node outside maintenance (409 `no_target`) |
 | `POST /api/v1/nodes/{node}/power` | `command` reboot/shutdown, `confirm` (the node name), `ignore_ha?` | `POST nodes/{node}/status` | node online; the rest of the cluster keeps quorum (409 `quorum`); no started HA guest on it unless `ignore_ha`: outside maintenance 409 `ha_guests_running`, in maintenance until HA has moved them all 409 `still_moving` (both with `sids`) |
@@ -348,10 +396,12 @@ Status codes:
 | `PVE_CA_FILE` | `/run/secrets/pve-root-ca.pem` | The cluster CA. Every node certificate is verified against it. |
 | `OVERVISOR_GATE_APP_IP` | `172.31.255.3` | The only client address allowed. `/healthz` is also allowed from 127.0.0.1. |
 | `APP_VERSION`, `GIT_REF` | empty | Reported by `/meta`. Set from the image's build args. |
-| `OVERVISOR_TENANT_ID` | (required) | Entra tenant (GUID); or `sign_in.tenant_id` in `site.json`. |
-| `OVERVISOR_CLIENT_ID` | (required) | The app registration's client id: the ID token's `aud`. |
-| `OVERVISOR_VIEW_GROUP` | (required) | Object id of overvisor-users. |
-| `OVERVISOR_ADMIN_GROUP` | (required) | Object id of overvisor-admins. Must differ from the view group. |
+| `OVERVISOR_SIGNIN` | `entra` | or `oidc`. The settings of each kind are in [docs/CONFIG.md](../docs/CONFIG.md); one of the other kind stops the start. |
+| `OVERVISOR_TENANT_ID` | (Entra: required) | Entra tenant (GUID); or `sign_in.tenant_id` in `site.json`. |
+| `OVERVISOR_CLIENT_ID` | (required) | The application's client id: the ID token's `aud`. |
+| `OVERVISOR_VIEW_GROUP` | (required, or the list) | Entra: object id of overvisor-users. Others: the group's name. |
+| `OVERVISOR_ADMIN_GROUP` | (required, or the list) | The same for overvisor-admins. Must differ from the view group. |
+| `OVERVISOR_SIGNIN_EMAILS_FILE` | none | `oidc` only: the list of addresses (in `.env`: `OVERVISOR_SIGNIN_EMAILS_DIR`, its directory). |
 | `OVERVISOR_ORIGIN` | (required) | `https://` and the console's host name: the only `Origin` a write may come from. |
 | `PVE_OPS_TOKEN_ID` | `overvisor-ops@pve!console` | The write token. Must differ from `PVE_TOKEN_ID`. |
 | `PVE_OPS_TOKEN_FILE` | `/run/secrets/pve_ops_token` | Its secret. Missing or unreadable at start: the API starts, writes answer 503, `/me` says `writes: false`. Read again before every write. |

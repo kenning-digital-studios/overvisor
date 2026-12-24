@@ -25,6 +25,9 @@ export class OpsError extends Error {
   }
 }
 
+/** OIDC-01: the API's sign-out, a page to go to (it ends the provider's session too). */
+export const SIGN_OUT = '/api/v1/sign-out'
+
 const NODE_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/
 const UPID_RE = /^UPID:[A-Za-z0-9][A-Za-z0-9-]{0,62}:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:[0-9A-Fa-f]{8}:[A-Za-z0-9_-]{1,32}:[A-Za-z0-9._-]{0,64}:[A-Za-z0-9._@!-]{1,128}:$/
 const SNAP_RE = /^[A-Za-z][A-Za-z0-9_-]{1,39}$/

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Per-user state and job history on the API's state volume (PROV-01).
 
-- Saved SSH public keys, one file per user (`sshkeys-<oid>.json`), for the deploy form's cloud-init section. Public
+- Saved SSH public keys, one file per user (`sshkeys-<person>.json`), for the deploy form's cloud-init section. Public
   keys only: a private key or anything that does not parse as an OpenSSH public key line is refused.
 - The deploy jobs (`jobs.json`, the newest 100), so the progress page and the task tray still show a job after a
   restart. A job that was running when the API stopped is shown as "interrupted": the Proxmox task it was waiting on
@@ -26,7 +26,8 @@ from .inputs import fingerprint, parse_ssh_key, text_problem  # noqa: F401 (prov
 
 log = logging.getLogger("overvisor.pve")
 
-OID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
+OID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z"  # an Entra object id
+                    r"|^oidc-[0-9a-f]{64}\Z")  # OIDC-01: the hash of another provider's issuer and `sub` (Identity.stored_as)
 KEY_ID_RE = re.compile(r"^[0-9a-f]{12}\Z")
 MAX_KEYS_PER_USER = 20
 MAX_JOBS = 100

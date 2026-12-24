@@ -22,10 +22,10 @@ Overvisor holds a token that can start, stop, change and delete virtual machines
 
 | Threat | Answer |
 |---|---|
-| Somebody without an account | Every request except `/healthz` needs an Entra session. The API checks the signed ID token again on each request |
+| Somebody without an account | Every request except `/healthz` needs a session of the sign-in provider. The API checks the signed ID token again on each request |
 | A signed-in person without the right | Reading needs the viewer group and changing needs the admin group. The API decides; hidden buttons are only a convenience |
 | Another web site using an admin's session | A change needs our `Origin` and a header that a foreign site cannot send. The cookie is `SameSite=Lax` and `HttpOnly` |
-| A stolen session | It ends after 12 hours; the ID token lives about an hour and is renewed by Entra. Removing a person from the group takes effect with the next token |
+| A stolen session | It ends after 12 hours; the ID token lives about an hour and is renewed by the provider. Removing a person from the group takes effect with the next token; from the list of addresses, with the next request |
 | Manipulated input | Every route has a strict format; unknown fields, control characters and invisible characters are refused. The API builds Proxmox's parameters itself, so a value cannot add an option |
 | A break-in into the web container | It has no token. Its nginx may only call the API, which still demands a valid ID token |
 | A break-in into the API container | The attacker has both tokens: see "What remains" |
@@ -33,6 +33,50 @@ Overvisor holds a token that can start, stop, change and delete virtual machines
 | Secrets in logs | Tokens and passwords are never logged. A cloud-init password is write-only: it is sent to Proxmox and never shown again |
 | Two people changing one VM | The change carries the digest of what the person saw; if the VM has changed, it is refused |
 | A flood of changes | 30 a minute per person |
+
+## What the sign-in trusts
+
+oauth2-proxy signs people in and keeps the session. The API trusts none of that: it checks the provider's signed ID token on every request.
+
+| | Entra | another OpenID Connect provider |
+|---|---|---|
+| **Signature** | RS256, with the tenant's published keys | RS256, PS256 or ES256, with the keys its discovery document names. The key's type decides, not the token. Never a shared secret or "none" |
+| **Issuer** | one tenant | exactly `OVERVISOR_OIDC_ISSUER`; https only, no redirects, limited size and time |
+| **Token for us** | audience and, with several audiences, the authorized party | the same, and stricter: an authorized party, when named, is always this application |
+| **Who a person is** | `oid` | `sub`, which means something only together with the issuer. The audit log records both |
+| **Who may do what** | two groups, by object id | two groups, by exact name; or a list of e-mail addresses |
+| **E-mail address** | only its domain is checked, by oauth2-proxy, as a second barrier. The groups decide | with groups it decides nothing. With the list it decides everything, see below |
+
+"Everyone who can sign in" is not possible with either kind: without groups or a list nothing starts.
+
+**With a list of addresses** an address counts only if the token says `email_verified: true` (Google may write it as text). Otherwise somebody
+could type an admin's address into their own account at the provider and become that admin. A token that says `false` is always refused.
+Some providers never send the claim. `OVERVISOR_OIDC_ACCEPT_MISSING_EMAIL_VERIFIED=yes` accepts those, and is safe only where an
+administrator, not the person, sets the addresses. It is refused for Microsoft. No other claim replaces a missing address,
+because people can often choose their user name.
+
+**Google** vouches for today's holder of an address only with `gmail.com` addresses and accounts of a Google Workspace. For any other address the claim
+stays `true` when the mailbox goes to somebody else, so the person who had it before may still get in. List only addresses of these two kinds.
+
+So with a list, `email_verified` is all that stands between a person who can edit their own address and the admin role, and a provider that
+always writes `true` defeats it. `docs/INSTALL.md` step 3b says for each provider how the claim is made and what must be switched off. The
+list also does not remember the person behind an address: an address given to somebody new brings its role along. **Groups are the safer
+choice wherever the provider has them.**
+
+The API reads the list for every request, so taking somebody off it, or making an admin a viewer, counts at once. A list with a mistake lets
+nobody in. A VM console that is already open is not cut off.
+
+**Names** can be chosen by people at many providers. So the activity page, the tasks and the CSV show the provider's id next to the name (not
+with Entra), and an address that is not verified is never shown as a name.
+
+**Signing out** also ends the provider's session when it has an address for that. The API sends people there, with their ID token, and only to
+the address in the provider's discovery document. oauth2-proxy may send nobody to another host: it would write the ID token into any
+such link, also one that somebody else made. So do not set `OAUTH2_PROXY_WHITELIST_DOMAINS`. Without a valid token, or when the API is down,
+it ends our own session only. A link on any other site can sign a person out, here and at the provider: a nuisance that leaks nothing, and we accept it.
+
+**Withdrawn keys**: what the provider no longer publishes is no longer trusted, at the latest an hour later.
+
+**Group names** are weaker than Entra's ids: whoever may create or rename groups at the provider can make an admin group.
 
 ## What the API refuses
 
@@ -53,7 +97,7 @@ and other steps that lose data.
 ## The audit log
 
 `/var/lib/overvisor/audit/audit-<year>-<month>.jsonl`, and the same lines on the container's output. There are two lines per
-change, "attempt" and "result": time, person (name and Entra object id), cluster, route, target, parameters without
+change, "attempt" and "result": time, person (name, the provider's stable id for them, and the provider), cluster, route, target, parameters without
 secrets, the Proxmox task and the outcome. If the attempt cannot be written, the change does not happen.
 
 The API can write these files and so could somebody who controls it. Send the container's output to a log server if you
@@ -67,11 +111,14 @@ The log contains names of people. Decide how long you keep it; Overvisor never d
   Revoke the tokens on a Proxmox node: `pveum user token remove overvisor-ops@pve console` and `pveum user token
   remove overvisor@pve console`.
 - **Root on the Docker host**, and members of its `docker` group, can read the tokens.
+- **Everyone who may look can read every cluster's guests and settings**, also the notes of VMs and the comments of backup jobs. Keep
+  secrets out of them. Only admins can read the audit log.
 - **Admins are trusted.** There is no second person who must approve a change.
 - **The write token has a few privileges on `/`** that high availability and maintenance mode need and that also allow
   datacenter options to be changed. Overvisor has a route for one of those options only.
 - **The loopback port 8098** shows the app without sign-in, but no data.
-- **Entra** decides who may sign in. Use Conditional Access for a second factor.
+- **The sign-in provider is trusted.** Whoever controls it, or an account in its admin group, is an admin here. Ask for a second factor
+  there: Conditional Access with Entra, 2-Step Verification with Google, passkeys or one-time codes with the others.
 - **A guest's own console** is as open as the guest leaves it: Overvisor opens it for admins only.
 
 ## Advice for running it

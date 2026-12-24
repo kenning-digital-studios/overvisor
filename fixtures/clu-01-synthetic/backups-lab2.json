@@ -1,0 +1,64 @@
+{
+ "data": {
+  "deleted": [],
+  "errors": [],
+  "guests": [
+   {
+    "count": 0,
+    "covered": false,
+    "jobs": [],
+    "last": null,
+    "late": false,
+    "name": "runner1",
+    "node": "lab-a",
+    "template": false,
+    "type": "qemu",
+    "vmid": 201
+   },
+   {
+    "count": 0,
+    "covered": false,
+    "jobs": [],
+    "last": null,
+    "late": false,
+    "name": "build2",
+    "node": "lab-a",
+    "template": false,
+    "type": "qemu",
+    "vmid": 202
+   },
+   {
+    "count": 0,
+    "covered": false,
+    "jobs": [],
+    "last": null,
+    "late": false,
+    "name": "db1",
+    "node": "lab-b",
+    "template": false,
+    "type": "qemu",
+    "vmid": 203
+   },
+   {
+    "count": 0,
+    "covered": false,
+    "jobs": [],
+    "last": null,
+    "late": false,
+    "name": "old1",
+    "node": "lab-b",
+    "template": false,
+    "type": "qemu",
+    "vmid": 204
+   }
+  ],
+  "hours": 36,
+  "jobs": [],
+  "jobs_known": true,
+  "jobs_why": null,
+  "known": false,
+  "why": "Backups are listed with the ops token, which this cluster does not have: Proxmox shows backup volumes only to a token with VM.Backup and Datastore.AllocateSpace"
+ },
+ "fetched_at": 1791188200.0,
+ "stale": false
+}

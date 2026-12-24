@@ -10,7 +10,7 @@ import { useClusters } from '../lib/clusters'
 import { useFleet } from '../lib/fleet'
 import { useIps } from '../lib/ips'
 import { useTaskState } from '../lib/taskStore'
-import { roleLabel, useMe, writeGate } from '../lib/session'
+import { roleLabel, signOutHref, useMe, writeGate } from '../lib/session'
 import { getSite } from '../lib/site'
 import { useThemeChoice } from '../lib/theme'
 import { formatTimestamp } from '../lib/time'
@@ -67,17 +67,18 @@ function ThemeSwitch() {
 }
 
 const navCls = ({ isActive }) =>
-  `rounded-lg px-2.5 py-1.5 text-sm font-medium ${ease} ${focusRing} ${isActive ? 'bg-cobalt text-white' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'}`
+  `rounded-lg px-2 py-1.5 text-sm font-medium ${ease} ${focusRing} ${isActive ? 'bg-cobalt text-white' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'}`
 
 /** Who is signed in, and their role (ACT-01). Viewers see why the change controls are disabled. Sign out (OPS-01) is a
  * plain link, a top-level navigation to oauth2-proxy's /oauth2/sign_out: it clears the session cookie and redirects to
- * /, which signs in again. */
+ * /, which signs in again. OIDC-01: when the sign-in provider has a sign-out address, the API gives the address that ends
+ * its session too. */
 function WhoAmI() {
   const { me } = useMe()
   const role = roleLabel(me)
   if (!role) return null
   const gate = writeGate(me)
-  const tip = gate.allowed ? `${me.user}: may change things (overvisor-admins)` : `${me.user}: can look, not change. ${gate.reason}.`
+  const tip = !me.roles.length ? `${me.user}: signed in, without a role` : gate.allowed ? `${me.user}: may change things (overvisor-admins)` : `${me.user}: can look, not change. ${gate.reason}.`
   return (
     <Tooltip content={tip}>
       <span tabIndex={0} data-testid="whoami" data-role={role.toLowerCase()}
@@ -90,11 +91,24 @@ function WhoAmI() {
   )
 }
 
+/** OIDC-01: signed in, but nobody here: say why, instead of only "Needs overvisor-users" on every card. */
+function NoRole() {
+  const { me } = useMe()
+  if (!me?.no_role || me.roles.length) return null
+  return (
+    <div role="alert" data-testid="no-role" className="mx-auto mt-4 w-full max-w-[1920px] px-4 sm:px-6">
+      <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-400/30">
+        You are signed in as <strong>{me.user}</strong>, but you cannot see anything here. {me.no_role} Ask the person who runs this console.
+      </p>
+    </div>
+  )
+}
+
 function SignOut() {
   const { me } = useMe()
   if (!roleLabel(me)) return null
   return (
-    <a href="/oauth2/sign_out" data-testid="sign-out"
+    <a href={signOutHref(me)} data-testid="sign-out"
       className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white ${ease} ${focusRing}`}>
       <LogOut aria-hidden="true" className="h-4 w-4" />Sign out
     </a>
@@ -162,10 +176,11 @@ export default function Layout({ cid = null }) {
             {scoped && here?.summary?.balance && <GradeChip balance={here.summary.balance} to={`/c/${cid}#balance`} compact testid="topbar-grade" />}
           </div>
           {scoped && (
-            <nav aria-label="Main" className="-mx-1 flex min-w-0 max-w-full items-center gap-1 overflow-x-auto px-1" data-cluster={cid}>
+            <nav aria-label="Main" className="-mx-1 flex min-w-0 max-w-full flex-wrap items-center gap-1 overflow-x-auto px-1 sm:flex-nowrap" data-cluster={cid}>
               <PlainNavLink to={`/c/${cid}`} end className={navCls}>Cluster</PlainNavLink>
               <NavLink to="/guests" className={navCls}>Guests</NavLink>
               <NavLink to="/storage" className={navCls}>Storage</NavLink>
+              <NavLink to="/backups" className={navCls}>Backups</NavLink>
               <NavLink to="/nodes" className={navCls}>Nodes</NavLink>
               <NavLink to="/ha" className={navCls}>HA</NavLink>
               <NavLink to="/activity" className={navCls}>Activity</NavLink>
@@ -175,12 +190,14 @@ export default function Layout({ cid = null }) {
             {IS_LIVE && scoped && <LiveLabel />}
             {scoped && <AlertIndicator />}
             {scoped && <NewMenu />}
+            {/* BKP-01: the shortcut is in the tooltip: with seven tabs the bar has no room for it in one row at 1920 px */}
+            <Tooltip content="Search (Ctrl K)">
             <button type="button" onClick={() => setSearchOpen(true)} aria-keyshortcuts="Control+K" data-testid="open-search"
               className={`flex items-center gap-2 rounded-lg bg-white/60 px-3 py-1.5 text-sm text-slate-600 ring-1 ring-inset ring-slate-300 hover:bg-white dark:bg-white/5 dark:text-slate-300 dark:ring-white/10 dark:hover:bg-white/10 ${ease} ${focusRing}`}>
               <Search aria-hidden="true" className="h-4 w-4" />
               <span>Search</span>
-              <kbd className="hidden rounded border border-slate-300 px-1 text-xs sm:inline dark:border-slate-600">Ctrl K</kbd>
             </button>
+            </Tooltip>
             {scoped && <TaskTray />}
             <WhoAmI />
             <SignOut />
@@ -188,6 +205,7 @@ export default function Layout({ cid = null }) {
           </div>
         </div>
       </header>
+      <NoRole />
       <main id="main" data-testid="main" className="mx-auto w-full min-w-0 max-w-[1920px] flex-1 px-4 py-6 sm:px-6">
         <Outlet context={fleet} />
       </main>

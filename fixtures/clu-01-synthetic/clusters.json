@@ -15,6 +15,7 @@
    "state": "ok",
    "summary": {
     "alerts": 1,
+    "alerts_configured": true,
     "alerts_error": null,
     "balance": {
      "colour": "green",
@@ -100,6 +101,7 @@
    "state": "ok",
    "summary": {
     "alerts": 0,
+    "alerts_configured": true,
     "alerts_error": null,
     "balance": {
      "colour": "neutral",

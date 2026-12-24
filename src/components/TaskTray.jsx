@@ -130,7 +130,8 @@ export default function TaskTray() {
           className={`relative inline-flex items-center gap-1.5 rounded-lg bg-white/60 px-2.5 py-1.5 text-sm ring-1 ring-inset ring-slate-300 hover:bg-white dark:bg-white/5 dark:ring-white/10 dark:hover:bg-white/10 ${ease} ${focusRing}`}>
           <ListChecks aria-hidden="true" className="h-4 w-4" />
           <span>Tasks</span>
-          {running > 0 && <span data-testid="task-running-count" className="rounded-full bg-cobalt px-1.5 text-xs font-semibold tabular-nums text-white">{running}</span>}
+          {/* On the corner, so that a running task adds no width: the top bar stays one row at 1920 px (e2e/brand.spec.js) */}
+          {running > 0 && <span data-testid="task-running-count" className="absolute -right-1.5 -top-1.5 rounded-full bg-cobalt px-1.5 text-xs font-semibold tabular-nums text-white">{running}</span>}
         </button>
       </Tooltip>
       {open && (

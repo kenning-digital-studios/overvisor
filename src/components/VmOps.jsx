@@ -323,6 +323,8 @@ export function VmBackups({ vm, fleet, onRestore = null, picking = false }) {
       {list.data && rows.length === 0 && <p className={`text-sm ${muted}`} data-testid="backups-empty">No backups of this VM on the backup storages {vm.node} sees.</p>}
       {list.data?.note && <p role="note" className="text-sm text-amber-800 dark:text-amber-300" data-testid="backups-note">{list.data.note}</p>}
       {list.data?.errors?.length > 0 && <p className={`text-sm ${muted}`}>Could not read: {list.data.errors.map((e) => e.storage).join(', ')}.</p>}
+      {/* BKP-01: a backup made before the VM moved can be on a node this list does not read */}
+      {list.data?.elsewhere?.length > 0 && <p className={`text-xs ${muted}`} data-testid="backups-elsewhere">Not read here: {list.data.elsewhere.map((e) => `${e.storage} on ${e.nodes.join(', ')}`).join('; ')}. The cluster's Backups page shows them, if it can read them.</p>}
       {picking && rows.length > 0 && <p className={`text-sm ${muted}`}>Choose the backup to restore: to a new VM, or over {vm.name} (stopped, its name typed).</p>}
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-xl bg-white ring-1 ring-slate-200 dark:bg-surface dark:ring-white/[0.08]" data-scroll-region="x">
@@ -334,7 +336,7 @@ export function VmBackups({ vm, fleet, onRestore = null, picking = false }) {
                   <td className="whitespace-nowrap px-3 py-1.5 font-mono tabular-nums">{formatTimestamp(b.ctime)}{picking && b.notes ? <span className={`block max-w-[14rem] truncate text-xs ${muted}`}>{b.notes}</span> : null}</td>
                   {/* UI-02b: one row per snapshot of a backup location; the storages it is reachable via */}
                   <td className="px-2" data-testid="backup-via">{b.storages?.length > 1 ? <>via {b.storages.join(', ')}</> : b.storage} <span className={muted}>{kindOfBackup(b)}</span></td>
-                  <td className="whitespace-nowrap px-2 font-mono tabular-nums">{b.size ? formatBytes(b.size) : '—'}</td>
+                  <td className="whitespace-nowrap px-2">{b.pbs && (b.size ?? 0) <= 1 ? 'Not finished' : b.size ? <span className="font-mono tabular-nums">{formatBytes(b.size)}</span> : '—'}</td>
                   {!picking && <td className="max-w-[18rem] truncate px-2">{b.notes ?? ''}</td>}
                   {!picking && <td className="px-2" data-testid="backup-state">{[b.protected ? 'protected' : null, b.verification ? `verify ${b.verification}` : null, b.encrypted ? 'encrypted' : 'not encrypted'].filter(Boolean).join(', ')}</td>}
                   <td className="px-2 py-1 text-right">

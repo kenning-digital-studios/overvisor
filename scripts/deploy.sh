@@ -599,7 +599,7 @@ verify_images() {
 oauth2_cfg_changed() {
   local from=$1 to=$2
   [ -n "$from" ] && git cat-file -e "$from^{commit}" 2>/dev/null || return 0
-  ! git diff --quiet "$from" "$to" -- deploy/oauth2-proxy.cfg
+  ! git diff --quiet "$from" "$to" -- deploy/oauth2-proxy.cfg deploy/oauth2-templates
 }
 
 start_services() {
@@ -607,7 +607,7 @@ start_services() {
   section up "docker compose up -d (changed services), wait for healthy"
   docker compose up -d $nobuild --remove-orphans || stop "docker compose up -d failed" "docker compose ps; docker compose logs --tail 50"
   if oauth2_cfg_changed "$from" "$to"; then
-    echo "deploy/oauth2-proxy.cfg differs between ${from:-?} and $to: recreating oauth2-proxy"
+    echo "deploy/oauth2-proxy.cfg or its pages differ between ${from:-?} and $to: recreating oauth2-proxy"
     docker compose up -d $nobuild --force-recreate oauth2-proxy || stop "recreating oauth2-proxy failed" "docker compose logs oauth2-proxy"
     OAUTH2_RECREATED=yes
   else

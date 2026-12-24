@@ -11,15 +11,16 @@ import { Loading, PageError, btnNeutral, card, ease, focusRing, muted } from '..
 import { byAttention, clusterHealth, clusterProblem, refreshClusters, useClusters } from '../lib/clusters'
 import { formatBytes, formatPct, isMetric } from '../lib/format'
 import { formatTimestamp } from '../lib/time'
+import { alertFigure } from '../lib/session'
 
 const frac = (u, t) => (t ? u / t : null)
 
-function Figure({ label, value, sub, testid }) {
+function Figure({ label, value, sub, testid, subWraps = false }) {
   return (
     <div className="min-w-0" data-testid={testid}>
       <dt className={`text-[11px] font-medium uppercase tracking-wide ${muted}`}>{label}</dt>
       <dd className={`truncate text-sm font-semibold tabular-nums ${isMetric(value) ? 'font-mono' : ''}`}>{value}</dd>
-      {sub && <dd className={`truncate text-xs ${muted}`}>{sub}</dd>}
+      {sub && <dd className={`${subWraps ? '[overflow-wrap:anywhere]' : 'truncate'} text-xs ${muted}`}>{sub}</dd>}
     </div>
   )
 }
@@ -57,8 +58,7 @@ function ClusterCard({ c }) {
           <Figure label="CPU" testid="card-cpu" value={formatPct(s.cpu.fraction)} sub={`${s.cpu.cores} cores`} />
           <Figure label="Memory" testid="card-mem" value={formatPct(frac(s.memory.used, s.memory.total))} sub={`${formatBytes(s.memory.used)} of ${formatBytes(s.memory.total)}`} />
           <Figure label="Guests" testid="card-guests" value={`${s.guests.running} running`} sub={`${s.guests.stopped} stopped · ${s.guests.ha} HA${s.guests.ha_errors ? ` · ${s.guests.ha_errors} HA errors` : ''}`} />
-          <Figure label="Alerts" testid="card-alerts" value={s.alerts == null ? 'Unknown' : s.alerts === 0 ? 'None' : `${s.alerts} firing`}
-            sub={s.alerts_error ? 'Alertmanager not reachable' : null} />
+          <Figure label="Alerts" testid="card-alerts" subWraps {...alertFigure({ configured: s.alerts_configured, error: s.alerts_error, count: s.alerts })} />
           <Figure label="Shared storage" testid="card-storage" value={formatPct(frac(s.storage.shared.used, s.storage.shared.total))} sub={`${formatBytes(s.storage.shared.used)} of ${formatBytes(s.storage.shared.total)}`} />
         </dl>
       )}

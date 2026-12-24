@@ -6,8 +6,8 @@
 </h1>
 
 Overvisor is a web console for Proxmox VE clusters. It shows the state of your clusters on one page and lets the people you choose
-change things, with every change checked, limited and written to an audit log. Users sign in with Microsoft Entra ID.
-Nobody needs a Proxmox account.
+change things, with every change checked, limited and written to an audit log. Users sign in with Microsoft Entra ID or any
+OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody needs a Proxmox account.
 
 ![The cluster view of the demonstration cluster](docs/screenshots/clu01-cluster-view-light.png)
 
@@ -18,13 +18,25 @@ Nobody needs a Proxmox account.
 - Virtual machines: start, stop, snapshot, back up, restore, migrate, edit the hardware, open the console.
 - Create VMs and templates, and deploy up to ten VMs from a template with cloud-init.
 - High availability: resources, rules, balancing and maintenance mode.
+- One page for backups: guests that are late, never backed up or in no backup job, the jobs and their last runs, and the
+  backups kept of deleted guests.
 - An optional service, `tierguard`, can hold back the least important guests when a node fails and the others are full. It
   does so only when you switch it to `--enforce`; by default it only logs what it would do.
 
 **What it does not do.** It does not replace the Proxmox UI. It does not manage Proxmox users, permissions, networks,
 firewalls or Ceph, and it does not create containers. The reason is in [`docs/SECURITY.md`](docs/SECURITY.md).
 
-It is tested with Proxmox VE 9.3.
+It is made for Proxmox VE 9.3. What has been tried:
+
+- **Microsoft Entra ID and a real cluster:** this version was installed on a clean machine as an update of the first public version, and used
+  with a real Entra tenant and a real cluster of four nodes. Going back to the first version was tried too.
+- **Sign-in with other providers:** run for real with Keycloak. Google, Authentik and Pocket ID are set up from their documentation and not
+  tried yet.
+- **The Backups page:** compared with Proxmox's own lists on that cluster, whose backups are on one Proxmox Backup Server; every guest
+  agreed. All backup jobs there had succeeded, so a failed run and backups on other kinds of storage were tested with invented data only. If
+  Proxmox's task logs differ from what we expect, a job's last run shows as "Unknown".
+
+Please open an issue if something differs for you.
 
 ## Try it
 
@@ -39,8 +51,8 @@ npm run dev            # http://localhost:5173
 
 ## Install it
 
-You need a Linux host with Docker, a reverse proxy with a certificate, a Microsoft Entra tenant, and root access to one
-Proxmox node to create the API tokens. Follow [`docs/INSTALL.md`](docs/INSTALL.md), step by step.
+You need a Linux host with Docker, a reverse proxy with a certificate, Microsoft Entra ID or any OpenID Connect provider for
+signing in, and root access to one Proxmox node to create the API tokens. Follow [`docs/INSTALL.md`](docs/INSTALL.md), step by step.
 
 **AI agents** start there too, at [For AI agents](docs/INSTALL.md#for-ai-agents).
 

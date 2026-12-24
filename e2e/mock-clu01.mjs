@@ -39,6 +39,15 @@ export function createClu01({ root, fetchedAt }) {
       const o = VIEW[cid]?.()
       return o && { status: 200, body: { ...o, fetched_at: fetchedAt() } }
     }
+    if (rest === '/cluster/backups') {
+      // BKP-01: the generated answer, moved in time so that it was read just now (ages and "late" stay as they are).
+      const b = J(`backups-${cid}`)
+      // The screenshots' clock is the example's own day: nothing to move, and a run of a 20:00 job stays at 20:00.
+      const d = process.env.CLOCK_OFFSET_MS ? 0 : Math.round(fetchedAt() - b.fetched_at)
+      const TIMES = new Set(['ctime', 'started', 'ended', 'next_run'])
+      const moved = JSON.parse(JSON.stringify(b.data), (k, v) => (TIMES.has(k) && typeof v === 'number' ? v + d : v))
+      return { status: 200, body: { ...b, data: moved, fetched_at: fetchedAt() } }
+    }
     if (rest === '/cluster/rrd') {
       const tf = query.get('timeframe') ?? 'hour'
       if (!['hour', 'day', 'week'].includes(tf)) return { status: 422, body: { detail: 'timeframe' } }

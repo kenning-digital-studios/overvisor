@@ -9,6 +9,7 @@ import { useWriteGate } from './Gated'
 import { muted } from './ui'
 
 const PAGES = [
+  { key: 'pbackups', title: 'Backups', sub: 'Page · last backups, backup jobs, deleted guests', to: '/backups', terms: ['backups', 'backup jobs', 'deleted guests'] },
   { key: 'pnodes', title: 'Nodes', sub: 'Page · nodes, maintenance mode', to: '/nodes', terms: ['nodes', 'maintenance'] },
   { key: 'pha', title: 'HA', sub: 'Page · HA resources, rules, arm and disarm', to: '/ha', terms: ['ha', 'high availability', 'rules'] },
   { key: 'pactivity', title: 'Activity', sub: 'Page · audit log and task history', to: '/activity', terms: ['activity', 'audit', 'history', 'log'] },

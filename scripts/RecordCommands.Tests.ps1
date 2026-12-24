@@ -271,7 +271,7 @@ exec(compile(open(reader).read(), "reader", "exec"), {"__name__": "__main__"})
         $after = @(& find $script:Root -printf '%p %y %m %n\n' | Sort-Object)
         # nothing written: the tree is the same, apart from what install -d made (.records, its lab2) when it ran
         # (install -d -m 0755 follows a symlinked record directory and sets its target to 0755 before pwd -P refuses it:
-        # only root can put a symlink in .records (X2), so this is noted in PESTER-01.REPORT.md, not changed)
+        # only root can put a symlink in .records (X2), so this is not changed)
         @($after | Where-Object { $_ -notin $before -and $_ -notmatch '/\.records(/lab2)? d 755 |/elsewhere d 755 ' }) | Should -BeNullOrEmpty
         @($after | Where-Object { $_ -match '/\.cluster-id\.' -and $_ -notin $before }) | Should -BeNullOrEmpty
         if (Test-Path "$($script:Root)/secret") { [IO.File]::ReadAllText("$($script:Root)/secret") | Should -BeExactly $script:Secret }

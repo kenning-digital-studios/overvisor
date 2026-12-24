@@ -1,0 +1,1477 @@
+[
+ {
+  "content": "backup",
+  "ctime": 1791144111,
+  "format": "pbs-vm",
+  "notes": "db1 nightly",
+  "protected": 0,
+  "size": 18000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "none",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 205,
+  "volid": "backup-a:backup/vm/205/2026-10-04T20:01:51Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057711,
+  "format": "pbs-vm",
+  "notes": "db1 nightly",
+  "protected": 0,
+  "size": 18010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 205,
+  "volid": "backup-a:backup/vm/205/2026-10-03T20:01:51Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971311,
+  "format": "pbs-vm",
+  "notes": "db1 nightly",
+  "protected": 0,
+  "size": 18020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 205,
+  "volid": "backup-a:backup/vm/205/2026-10-02T20:01:51Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539311,
+  "format": "pbs-vm",
+  "notes": "db1 nightly",
+  "protected": 1,
+  "size": 18030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 205,
+  "volid": "backup-a:backup/vm/205/2026-09-27T20:01:51Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144136,
+  "format": "pbs-vm",
+  "notes": "erp1 nightly",
+  "protected": 0,
+  "size": 60000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 210,
+  "volid": "backup-a:backup/vm/210/2026-10-04T20:02:16Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057736,
+  "format": "pbs-vm",
+  "notes": "erp1 nightly",
+  "protected": 0,
+  "size": 60010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 210,
+  "volid": "backup-a:backup/vm/210/2026-10-03T20:02:16Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971336,
+  "format": "pbs-vm",
+  "notes": "erp1 nightly",
+  "protected": 0,
+  "size": 60020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 210,
+  "volid": "backup-a:backup/vm/210/2026-10-02T20:02:16Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539336,
+  "format": "pbs-vm",
+  "notes": "erp1 nightly",
+  "protected": 0,
+  "size": 60030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 210,
+  "volid": "backup-a:backup/vm/210/2026-09-27T20:02:16Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144113,
+  "format": "pbs-vm",
+  "notes": "crm1 nightly",
+  "protected": 0,
+  "size": 21000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "none",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 214,
+  "volid": "backup-a:backup/vm/214/2026-10-04T20:01:53Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057713,
+  "format": "pbs-vm",
+  "notes": "crm1 nightly",
+  "protected": 0,
+  "size": 21010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 214,
+  "volid": "backup-a:backup/vm/214/2026-10-03T20:01:53Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971313,
+  "format": "pbs-vm",
+  "notes": "crm1 nightly",
+  "protected": 0,
+  "size": 21020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 214,
+  "volid": "backup-a:backup/vm/214/2026-10-02T20:01:53Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539313,
+  "format": "pbs-vm",
+  "notes": "crm1 nightly",
+  "protected": 1,
+  "size": 21030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 214,
+  "volid": "backup-a:backup/vm/214/2026-09-27T20:01:53Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144109,
+  "format": "pbs-vm",
+  "notes": "shop1 nightly",
+  "protected": 0,
+  "size": 34000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "none",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 218,
+  "volid": "backup-a:backup/vm/218/2026-10-04T20:01:49Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057709,
+  "format": "pbs-vm",
+  "notes": "shop1 nightly",
+  "protected": 0,
+  "size": 34010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 218,
+  "volid": "backup-a:backup/vm/218/2026-10-03T20:01:49Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971309,
+  "format": "pbs-vm",
+  "notes": "shop1 nightly",
+  "protected": 0,
+  "size": 34020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 218,
+  "volid": "backup-a:backup/vm/218/2026-10-02T20:01:49Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539309,
+  "format": "pbs-vm",
+  "notes": "shop1 nightly",
+  "protected": 1,
+  "size": 34030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 218,
+  "volid": "backup-a:backup/vm/218/2026-09-27T20:01:49Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144150,
+  "format": "pbs-vm",
+  "notes": "files1 nightly",
+  "protected": 0,
+  "size": 120000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 224,
+  "volid": "backup-a:backup/vm/224/2026-10-04T20:02:30Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057750,
+  "format": "pbs-vm",
+  "notes": "files1 nightly",
+  "protected": 0,
+  "size": 120010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 224,
+  "volid": "backup-a:backup/vm/224/2026-10-03T20:02:30Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971350,
+  "format": "pbs-vm",
+  "notes": "files1 nightly",
+  "protected": 0,
+  "size": 120020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 224,
+  "volid": "backup-a:backup/vm/224/2026-10-02T20:02:30Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539350,
+  "format": "pbs-vm",
+  "notes": "files1 nightly",
+  "protected": 0,
+  "size": 120030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 224,
+  "volid": "backup-a:backup/vm/224/2026-09-27T20:02:30Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144153,
+  "format": "pbs-vm",
+  "notes": "cms1 nightly",
+  "protected": 0,
+  "size": 10000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 227,
+  "volid": "backup-a:backup/vm/227/2026-10-04T20:02:33Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057753,
+  "format": "pbs-vm",
+  "notes": "cms1 nightly",
+  "protected": 0,
+  "size": 10010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 227,
+  "volid": "backup-a:backup/vm/227/2026-10-03T20:02:33Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971353,
+  "format": "pbs-vm",
+  "notes": "cms1 nightly",
+  "protected": 0,
+  "size": 10020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 227,
+  "volid": "backup-a:backup/vm/227/2026-10-02T20:02:33Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539353,
+  "format": "pbs-vm",
+  "notes": "cms1 nightly",
+  "protected": 0,
+  "size": 10030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 227,
+  "volid": "backup-a:backup/vm/227/2026-09-27T20:02:33Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144103,
+  "format": "pbs-vm",
+  "notes": "demo1 nightly",
+  "protected": 0,
+  "size": 40000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "none",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 231,
+  "volid": "backup-a:backup/vm/231/2026-10-04T20:01:43Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057703,
+  "format": "pbs-vm",
+  "notes": "demo1 nightly",
+  "protected": 0,
+  "size": 40010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 231,
+  "volid": "backup-a:backup/vm/231/2026-10-03T20:01:43Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971303,
+  "format": "pbs-vm",
+  "notes": "demo1 nightly",
+  "protected": 0,
+  "size": 40020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 231,
+  "volid": "backup-a:backup/vm/231/2026-10-02T20:01:43Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539303,
+  "format": "pbs-vm",
+  "notes": "demo1 nightly",
+  "protected": 1,
+  "size": 40030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 231,
+  "volid": "backup-a:backup/vm/231/2026-09-27T20:01:43Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144162,
+  "format": "pbs-vm",
+  "notes": "helpdesk1 nightly",
+  "protected": 0,
+  "size": 12000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "failed",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 236,
+  "volid": "backup-a:backup/vm/236/2026-10-04T20:02:42Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057762,
+  "format": "pbs-vm",
+  "notes": "helpdesk1 nightly",
+  "protected": 0,
+  "size": 12010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 236,
+  "volid": "backup-a:backup/vm/236/2026-10-03T20:02:42Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971362,
+  "format": "pbs-vm",
+  "notes": "helpdesk1 nightly",
+  "protected": 0,
+  "size": 12020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 236,
+  "volid": "backup-a:backup/vm/236/2026-10-02T20:02:42Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539362,
+  "format": "pbs-vm",
+  "notes": "helpdesk1 nightly",
+  "protected": 0,
+  "size": 12030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 236,
+  "volid": "backup-a:backup/vm/236/2026-09-27T20:02:42Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144168,
+  "format": "pbs-vm",
+  "notes": "jobs1 nightly",
+  "protected": 0,
+  "size": 20000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 242,
+  "volid": "backup-a:backup/vm/242/2026-10-04T20:02:48Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057768,
+  "format": "pbs-vm",
+  "notes": "jobs1 nightly",
+  "protected": 0,
+  "size": 20010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 242,
+  "volid": "backup-a:backup/vm/242/2026-10-03T20:02:48Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971368,
+  "format": "pbs-vm",
+  "notes": "jobs1 nightly",
+  "protected": 0,
+  "size": 20020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 242,
+  "volid": "backup-a:backup/vm/242/2026-10-02T20:02:48Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539368,
+  "format": "pbs-vm",
+  "notes": "jobs1 nightly",
+  "protected": 0,
+  "size": 20030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 242,
+  "volid": "backup-a:backup/vm/242/2026-09-27T20:02:48Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144171,
+  "encrypted": "c1:54:e6:7f:e0:ad:99:bb:54:69:f5:b2:9d:17:91:47:4f:d4:0b:01:f0:b3:1d:27:4a:8c:8f:ff:dd:dc:01:6c",
+  "format": "pbs-vm",
+  "notes": "mail1",
+  "protected": 0,
+  "size": 100000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 245,
+  "volid": "backup-a:backup/vm/245/2026-10-04T20:02:51Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057771,
+  "encrypted": "c1:54:e6:7f:e0:ad:99:bb:54:69:f5:b2:9d:17:91:47:4f:d4:0b:01:f0:b3:1d:27:4a:8c:8f:ff:dd:dc:01:6c",
+  "format": "pbs-vm",
+  "notes": "mail1",
+  "protected": 0,
+  "size": 100010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 245,
+  "volid": "backup-a:backup/vm/245/2026-10-03T20:02:51Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971371,
+  "encrypted": "c1:54:e6:7f:e0:ad:99:bb:54:69:f5:b2:9d:17:91:47:4f:d4:0b:01:f0:b3:1d:27:4a:8c:8f:ff:dd:dc:01:6c",
+  "format": "pbs-vm",
+  "notes": "mail1",
+  "protected": 0,
+  "size": 100020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 245,
+  "volid": "backup-a:backup/vm/245/2026-10-02T20:02:51Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539371,
+  "encrypted": "c1:54:e6:7f:e0:ad:99:bb:54:69:f5:b2:9d:17:91:47:4f:d4:0b:01:f0:b3:1d:27:4a:8c:8f:ff:dd:dc:01:6c",
+  "format": "pbs-vm",
+  "notes": "mail1",
+  "protected": 0,
+  "size": 100030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 245,
+  "volid": "backup-a:backup/vm/245/2026-09-27T20:02:51Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144174,
+  "format": "pbs-vm",
+  "notes": "stock1 nightly",
+  "protected": 0,
+  "size": 18000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 248,
+  "volid": "backup-a:backup/vm/248/2026-10-04T20:02:54Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057774,
+  "format": "pbs-vm",
+  "notes": "stock1 nightly",
+  "protected": 0,
+  "size": 18010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 248,
+  "volid": "backup-a:backup/vm/248/2026-10-03T20:02:54Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971374,
+  "format": "pbs-vm",
+  "notes": "stock1 nightly",
+  "protected": 0,
+  "size": 18020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 248,
+  "volid": "backup-a:backup/vm/248/2026-10-02T20:02:54Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539374,
+  "format": "pbs-vm",
+  "notes": "stock1 nightly",
+  "protected": 0,
+  "size": 18030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 248,
+  "volid": "backup-a:backup/vm/248/2026-09-27T20:02:54Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144177,
+  "format": "pbs-vm",
+  "notes": "web1 nightly",
+  "protected": 0,
+  "size": 7000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 251,
+  "volid": "backup-a:backup/vm/251/2026-10-04T20:02:57Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057777,
+  "format": "pbs-vm",
+  "notes": "web1 nightly",
+  "protected": 0,
+  "size": 7010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 251,
+  "volid": "backup-a:backup/vm/251/2026-10-03T20:02:57Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971377,
+  "format": "pbs-vm",
+  "notes": "web1 nightly",
+  "protected": 0,
+  "size": 7020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 251,
+  "volid": "backup-a:backup/vm/251/2026-10-02T20:02:57Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539377,
+  "format": "pbs-vm",
+  "notes": "web1 nightly",
+  "protected": 0,
+  "size": 7030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 251,
+  "volid": "backup-a:backup/vm/251/2026-09-27T20:02:57Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144178,
+  "format": "pbs-vm",
+  "notes": "web2 nightly",
+  "protected": 0,
+  "size": 7000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 252,
+  "volid": "backup-a:backup/vm/252/2026-10-04T20:02:58Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057778,
+  "format": "pbs-vm",
+  "notes": "web2 nightly",
+  "protected": 0,
+  "size": 7010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 252,
+  "volid": "backup-a:backup/vm/252/2026-10-03T20:02:58Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971378,
+  "format": "pbs-vm",
+  "notes": "web2 nightly",
+  "protected": 0,
+  "size": 7020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 252,
+  "volid": "backup-a:backup/vm/252/2026-10-02T20:02:58Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539378,
+  "format": "pbs-vm",
+  "notes": "web2 nightly",
+  "protected": 0,
+  "size": 7030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 252,
+  "volid": "backup-a:backup/vm/252/2026-09-27T20:02:58Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144184,
+  "format": "pbs-vm",
+  "notes": "phone1 nightly",
+  "protected": 0,
+  "size": 6000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 258,
+  "volid": "backup-a:backup/vm/258/2026-10-04T20:03:04Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057784,
+  "format": "pbs-vm",
+  "notes": "phone1 nightly",
+  "protected": 0,
+  "size": 6010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 258,
+  "volid": "backup-a:backup/vm/258/2026-10-03T20:03:04Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971384,
+  "format": "pbs-vm",
+  "notes": "phone1 nightly",
+  "protected": 0,
+  "size": 6020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 258,
+  "volid": "backup-a:backup/vm/258/2026-10-02T20:03:04Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539384,
+  "format": "pbs-vm",
+  "notes": "phone1 nightly",
+  "protected": 0,
+  "size": 6030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 258,
+  "volid": "backup-a:backup/vm/258/2026-09-27T20:03:04Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144187,
+  "format": "pbs-vm",
+  "notes": "cache1 nightly",
+  "protected": 0,
+  "size": 4000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 261,
+  "volid": "backup-a:backup/vm/261/2026-10-04T20:03:07Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057787,
+  "format": "pbs-vm",
+  "notes": "cache1 nightly",
+  "protected": 0,
+  "size": 4010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 261,
+  "volid": "backup-a:backup/vm/261/2026-10-03T20:03:07Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971387,
+  "format": "pbs-vm",
+  "notes": "cache1 nightly",
+  "protected": 0,
+  "size": 4020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 261,
+  "volid": "backup-a:backup/vm/261/2026-10-02T20:03:07Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539387,
+  "format": "pbs-vm",
+  "notes": "cache1 nightly",
+  "protected": 0,
+  "size": 4030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 261,
+  "volid": "backup-a:backup/vm/261/2026-09-27T20:03:07Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144191,
+  "format": "pbs-vm",
+  "notes": "queue1 nightly",
+  "protected": 0,
+  "size": 6000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 265,
+  "volid": "backup-a:backup/vm/265/2026-10-04T20:03:11Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057791,
+  "format": "pbs-vm",
+  "notes": "queue1 nightly",
+  "protected": 0,
+  "size": 6010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 265,
+  "volid": "backup-a:backup/vm/265/2026-10-03T20:03:11Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971391,
+  "format": "pbs-vm",
+  "notes": "queue1 nightly",
+  "protected": 0,
+  "size": 6020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 265,
+  "volid": "backup-a:backup/vm/265/2026-10-02T20:03:11Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539391,
+  "format": "pbs-vm",
+  "notes": "queue1 nightly",
+  "protected": 0,
+  "size": 6030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 265,
+  "volid": "backup-a:backup/vm/265/2026-09-27T20:03:11Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144120,
+  "format": "pbs-vm",
+  "notes": "queue2 nightly",
+  "protected": 0,
+  "size": 9000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "none",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 266,
+  "volid": "backup-a:backup/vm/266/2026-10-04T20:02:00Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057720,
+  "format": "pbs-vm",
+  "notes": "queue2 nightly",
+  "protected": 0,
+  "size": 9010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 266,
+  "volid": "backup-a:backup/vm/266/2026-10-03T20:02:00Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971320,
+  "format": "pbs-vm",
+  "notes": "queue2 nightly",
+  "protected": 0,
+  "size": 9020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 266,
+  "volid": "backup-a:backup/vm/266/2026-10-02T20:02:00Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539320,
+  "format": "pbs-vm",
+  "notes": "queue2 nightly",
+  "protected": 1,
+  "size": 9030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 266,
+  "volid": "backup-a:backup/vm/266/2026-09-27T20:02:00Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144197,
+  "format": "pbs-vm",
+  "notes": "kube1 nightly",
+  "protected": 0,
+  "size": 28000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 271,
+  "volid": "backup-a:backup/vm/271/2026-10-04T20:03:17Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057797,
+  "format": "pbs-vm",
+  "notes": "kube1 nightly",
+  "protected": 0,
+  "size": 28010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 271,
+  "volid": "backup-a:backup/vm/271/2026-10-03T20:03:17Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971397,
+  "format": "pbs-vm",
+  "notes": "kube1 nightly",
+  "protected": 0,
+  "size": 28020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 271,
+  "volid": "backup-a:backup/vm/271/2026-10-02T20:03:17Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539397,
+  "format": "pbs-vm",
+  "notes": "kube1 nightly",
+  "protected": 0,
+  "size": 28030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 271,
+  "volid": "backup-a:backup/vm/271/2026-09-27T20:03:17Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144198,
+  "format": "pbs-vm",
+  "notes": "kube2 nightly",
+  "protected": 0,
+  "size": 28000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 272,
+  "volid": "backup-a:backup/vm/272/2026-10-04T20:03:18Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057798,
+  "format": "pbs-vm",
+  "notes": "kube2 nightly",
+  "protected": 0,
+  "size": 28010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 272,
+  "volid": "backup-a:backup/vm/272/2026-10-03T20:03:18Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971398,
+  "format": "pbs-vm",
+  "notes": "kube2 nightly",
+  "protected": 0,
+  "size": 28020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 272,
+  "volid": "backup-a:backup/vm/272/2026-10-02T20:03:18Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539398,
+  "format": "pbs-vm",
+  "notes": "kube2 nightly",
+  "protected": 0,
+  "size": 28030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 272,
+  "volid": "backup-a:backup/vm/272/2026-09-27T20:03:18Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144199,
+  "format": "pbs-vm",
+  "notes": "kube3 nightly",
+  "protected": 0,
+  "size": 28000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 273,
+  "volid": "backup-a:backup/vm/273/2026-10-04T20:03:19Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057799,
+  "format": "pbs-vm",
+  "notes": "kube3 nightly",
+  "protected": 0,
+  "size": 28010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 273,
+  "volid": "backup-a:backup/vm/273/2026-10-03T20:03:19Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971399,
+  "format": "pbs-vm",
+  "notes": "kube3 nightly",
+  "protected": 0,
+  "size": 28020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 273,
+  "volid": "backup-a:backup/vm/273/2026-10-02T20:03:19Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539399,
+  "format": "pbs-vm",
+  "notes": "kube3 nightly",
+  "protected": 0,
+  "size": 28030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 273,
+  "volid": "backup-a:backup/vm/273/2026-09-27T20:03:19Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144207,
+  "format": "pbs-vm",
+  "notes": "build1 nightly",
+  "protected": 0,
+  "size": 160000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 281,
+  "volid": "backup-a:backup/vm/281/2026-10-04T20:03:27Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057807,
+  "format": "pbs-vm",
+  "notes": "build1 nightly",
+  "protected": 0,
+  "size": 160010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 281,
+  "volid": "backup-a:backup/vm/281/2026-10-03T20:03:27Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971407,
+  "format": "pbs-vm",
+  "notes": "build1 nightly",
+  "protected": 0,
+  "size": 160020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 281,
+  "volid": "backup-a:backup/vm/281/2026-10-02T20:03:27Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539407,
+  "format": "pbs-vm",
+  "notes": "build1 nightly",
+  "protected": 0,
+  "size": 160030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 281,
+  "volid": "backup-a:backup/vm/281/2026-09-27T20:03:27Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971416,
+  "encrypted": "c1:54:e6:7f:e0:ad:99:bb:54:69:f5:b2:9d:17:91:47:4f:d4:0b:01:f0:b3:1d:27:4a:8c:8f:ff:dd:dc:01:6c",
+  "format": "pbs-vm",
+  "notes": "render1",
+  "protected": 0,
+  "size": 100020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 290,
+  "volid": "backup-a:backup/vm/290/2026-10-02T20:03:36Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539416,
+  "encrypted": "c1:54:e6:7f:e0:ad:99:bb:54:69:f5:b2:9d:17:91:47:4f:d4:0b:01:f0:b3:1d:27:4a:8c:8f:ff:dd:dc:01:6c",
+  "format": "pbs-vm",
+  "notes": "render1",
+  "protected": 0,
+  "size": 100030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 290,
+  "volid": "backup-a:backup/vm/290/2026-09-27T20:03:36Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144148,
+  "format": "pbs-vm",
+  "notes": "debian-13-cloud nightly",
+  "protected": 0,
+  "size": 3000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 901,
+  "volid": "backup-a:backup/vm/901/2026-10-04T20:02:28Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057748,
+  "format": "pbs-vm",
+  "notes": "debian-13-cloud nightly",
+  "protected": 0,
+  "size": 3010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 901,
+  "volid": "backup-a:backup/vm/901/2026-10-03T20:02:28Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971348,
+  "format": "pbs-vm",
+  "notes": "debian-13-cloud nightly",
+  "protected": 0,
+  "size": 3020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 901,
+  "volid": "backup-a:backup/vm/901/2026-10-02T20:02:28Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539348,
+  "format": "pbs-vm",
+  "notes": "debian-13-cloud nightly",
+  "protected": 0,
+  "size": 3030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 901,
+  "volid": "backup-a:backup/vm/901/2026-09-27T20:02:28Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144149,
+  "format": "pbs-vm",
+  "notes": "windows-server nightly",
+  "protected": 0,
+  "size": 30000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 902,
+  "volid": "backup-a:backup/vm/902/2026-10-04T20:02:29Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057749,
+  "format": "pbs-vm",
+  "notes": "windows-server nightly",
+  "protected": 0,
+  "size": 30010000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 902,
+  "volid": "backup-a:backup/vm/902/2026-10-03T20:02:29Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971349,
+  "format": "pbs-vm",
+  "notes": "windows-server nightly",
+  "protected": 0,
+  "size": 30020000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 902,
+  "volid": "backup-a:backup/vm/902/2026-10-02T20:02:29Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539349,
+  "format": "pbs-vm",
+  "notes": "windows-server nightly",
+  "protected": 0,
+  "size": 30030000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 902,
+  "volid": "backup-a:backup/vm/902/2026-09-27T20:02:29Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1785960095,
+  "format": "pbs-vm",
+  "notes": "intranet1 nightly",
+  "protected": 0,
+  "size": 12000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 226,
+  "volid": "backup-a:backup/vm/226/2026-08-05T20:01:35Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1785873695,
+  "format": "pbs-vm",
+  "notes": "intranet1 nightly",
+  "protected": 0,
+  "size": 12000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 226,
+  "volid": "backup-a:backup/vm/226/2026-08-04T20:01:35Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1785355295,
+  "format": "pbs-vm",
+  "notes": "intranet1 nightly",
+  "protected": 0,
+  "size": 12000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 226,
+  "volid": "backup-a:backup/vm/226/2026-07-29T20:01:35Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1780603300,
+  "format": "pbs-vm",
+  "protected": 1,
+  "size": 5000000000,
+  "subtype": "qemu",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 239,
+  "volid": "backup-a:backup/vm/239/2026-06-04T20:01:40Z"
+ }
+]

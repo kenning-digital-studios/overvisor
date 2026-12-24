@@ -20,10 +20,11 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from starlette.routing import BaseRoute, Match
 
@@ -31,9 +32,9 @@ from . import balsettings, clusterview, ips, ops01, prov, writes
 from .audit import Auditor, legacy_cluster
 from .state import entry_fingerprint, read_cluster_ids, write_cluster_ids
 from .clusters import ClusterEntry, from_settings, load_registry
-from .auth import AuthError, KeyCache, Verifier, fetch_jwks_from
+from .auth import AuthError, Discovery, KeyCache, OidcVerifier, Verifier, end_session_url, fetch_jwks_from, oidc_key
 from .cache import Cache, Result
-from .config import ConfigError, Settings, load_settings, read_ops_token, read_token, tls_context
+from .config import ConfigError, EmailList, Settings, load_settings, read_ops_token, read_token, tls_context
 from .pve import CallStats, PveClient, PveError, PveHttpError, PveUnauthorized, PveUnreachable, current_stats
 from .pve_ops import PveOpsClient
 from .hardware import BRIDGE_RE, ISO_VOLID_RE, sanitize_pending
@@ -44,6 +45,9 @@ MAX_BODY = 64 * 1024  # ACT-01: 64 KB per request (uploads come in OPS-01 on the
 UPLOAD_PATH_RE = re.compile(r"^/api/v1/(?:clusters/[a-z][a-z0-9-]{1,30}/)?nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/upload\Z")
 UPLOAD_MAX = 16 * 2**30
 ME_PATH_RE = re.compile(r"^/api/v1/(?:clusters/[a-z][a-z0-9-]{1,30}/)?me\Z")  # needs a valid token, no role
+SIGN_OUT = "/api/v1/sign-out"  # the same
+# oauth2-proxy's session cookie (cookie_name in deploy/oauth2-proxy.cfg), which it splits when it is larger than 4 KB
+SESSION_COOKIES = ("_overvisor_oauth2", *(f"_overvisor_oauth2_{i}" for i in range(10)))
 
 NODE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z")  # for node names that come from Proxmox itself
 VMID_RE = re.compile(r"^[0-9]{3,9}\Z")
@@ -273,6 +277,22 @@ def _open_ops(entry: ClusterEntry, s: Settings, clock) -> tuple[PveOpsClient | N
                         clock=clock, token_file=s.ops_token_file), None
 
 
+def _verifier(s: Settings, jwks_fetch, clock, wall) -> Verifier:
+    """Who may call: Entra's tokens, or another OpenID Connect provider's (OIDC-01)."""
+    if s.signin != "oidc":
+        return Verifier(s.tenant_id, s.client_id, s.view_group, s.admin_group,
+                        KeyCache(jwks_fetch or fetch_jwks_from(
+                            f"https://login.microsoftonline.com/{s.tenant_id}/discovery/v2.0/keys"), clock=clock),
+                        wall=wall)
+    discovery = Discovery(s.oidc_issuer, tls_context(s.oidc_ca_file, "OVERVISOR_OIDC_CA_FILE: ") if s.oidc_ca_file else True)
+    return OidcVerifier(s.oidc_issuer, s.client_id,
+                        KeyCache(jwks_fetch or discovery.fetch, clock=clock, provider=s.oidc_name, read_key=oidc_key),
+                        view_group=s.view_group, admin_group=s.admin_group, groups_claim=s.oidc_groups_claim,
+                        emails=EmailList(s.signin_emails_file) if s.signin_emails_file else None,
+                        accept_missing_email_verified=s.accept_missing_email_verified,
+                        discovery=discovery, wall=wall)
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -285,7 +305,7 @@ def create_app(
     env: dict | None = None,
 ) -> FastAPI:
     """`ops`: True builds the write client from settings (None when the ops token file is missing); tests pass a
-    client or None. `jwks_fetch`: Entra's keys (tests pass their own).
+    client or None. `jwks_fetch`: the provider's keys (tests pass their own).
 
     CLU-01: `clusters` is the registry (tests pass one; otherwise app/clusters.py reads clusters.json, or builds the
     one pre-CLU-01 cluster from the environment). `client` and `ops`, when given, are the first (default) cluster's
@@ -300,11 +320,8 @@ def create_app(
     else:
         source = "given"
     default_id = clusters[0].id
-    verifier = Verifier(settings.tenant_id, settings.client_id, settings.view_group, settings.admin_group,
-                        KeyCache(jwks_fetch or fetch_jwks_from(
-                            f"https://login.microsoftonline.com/{settings.tenant_id}/discovery/v2.0/keys"), clock=clock),
-                        wall=wall)
-    root_auditor = Auditor(settings.audit_dir, wall=wall)
+    verifier = _verifier(settings, jwks_fetch, clock, wall)
+    root_auditor = Auditor(settings.audit_dir, wall=wall, issuer=verifier.issuer)
     legacy_id = legacy_cluster(settings.state_dir, default_id, {c.id for c in clusters})  # review L4: old lines stay with their cluster
     runtimes: dict[str, ClusterRuntime] = {}
     for i, entry in enumerate(clusters):
@@ -585,10 +602,12 @@ def create_app(
                         who = await verifier.verify(request.headers.get("authorization"))
                     except AuthError as e:
                         auth_note = e.reason
-                        response = JSONResponse({"error": "unauthenticated", "detail": e.reason}, status_code=401)
+                        # Signing out must work without a valid token too: oauth2-proxy's own sign-out ends our session.
+                        response = (RedirectResponse("/oauth2/sign_out", status_code=302) if request.method == "GET" and path == SIGN_OUT
+                                    else JSONResponse({"error": "unauthenticated", "detail": e.reason}, status_code=401))
                     else:
                         request.state.identity = who
-                        if not who.is_viewer and not ME_PATH_RE.fullmatch(path):
+                        if not who.is_viewer and not ME_PATH_RE.fullmatch(path) and path != SIGN_OUT:
                             auth_note = "no role"
                             response = JSONResponse({"error": "forbidden", "detail": "Needs overvisor-users"},
                                                     status_code=403)
@@ -625,6 +644,20 @@ def create_app(
     @app.get("/healthz")
     async def healthz():
         return {"ok": True}
+
+    @app.get(SIGN_OUT)
+    async def sign_out(request: Request):
+        """OIDC-01: ends our session and the provider's. oauth2-proxy could do it (`/oauth2/sign_out?rd=…{id_token}`), but only
+        by allowing the provider's whole host in links that anybody can write; here the address is the provider's own
+        (review, finding 2). oauth2-proxy keeps the session in its cookies only, so deleting them ends it."""
+        end = request.state.identity.sign_out
+        if not end:
+            return RedirectResponse("/oauth2/sign_out", status_code=302)
+        response = RedirectResponse(end_session_url(end, request.headers["authorization"].partition(" ")[2]), status_code=302)
+        host = urlsplit(settings.origin).hostname
+        for name in SESSION_COOKIES:
+            response.delete_cookie(name, path="/", domain=host, secure=True, httponly=True, samesite="lax")
+        return response
 
     @app.get("/api/v1/site")
     async def site():

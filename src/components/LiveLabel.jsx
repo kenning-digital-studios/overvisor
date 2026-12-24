@@ -25,8 +25,8 @@ export default function LiveLabel() {
     return () => clearInterval(t)
   }, [])
   const d = describeLive(status, now)
-  // ACT-01: the API checks the Entra ID token on every call. When it has expired (about an hour after sign-in, unless
-  // oauth2-proxy refreshed it), /oauth2/start signs in again (silently at Microsoft) and comes back to this page.
+  // ACT-01: the API checks the ID token on every call. When it has expired (about an hour after sign-in, unless
+  // oauth2-proxy refreshed it), /oauth2/start signs in again (silently while its session lasts) and comes back to this page.
   const signIn = status.state === 'signed_out' && typeof window !== 'undefined'
     ? `/oauth2/start?rd=${encodeURIComponent(window.location.pathname + window.location.search)}` : null
   // UI-03 review F1: a state that is not plain "Live" says why and what to do in visible text, not only on hover.

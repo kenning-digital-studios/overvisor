@@ -104,6 +104,7 @@ def generate(settings, tmp_path, clock, jwks, upstream) -> dict[str, object]:
         out["clusters"] = get("/api/v1/clusters")
         for cid in ("acme-lab", "lab2"):
             out[f"overview-{cid}"] = get(f"/api/v1/clusters/{cid}/cluster/overview")
+            out[f"backups-{cid}"] = get(f"/api/v1/clusters/{cid}/cluster/backups")  # BKP-01
             for tf in ("hour", "day", "week"):
                 out[f"rrd-{cid}-{tf}"] = get(f"/api/v1/clusters/{cid}/cluster/rrd?timeframe={tf}")
         # TIER-01, invented (labelled so in the UI's prototype note): as if tierguard had held build1 and demo1

@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from .auth import shown_name
 from .redact import redact
 
 audit_log = logging.getLogger("overvisor.audit")
@@ -117,19 +118,22 @@ def legacy_cluster(directory: str, default_id: str, known=None) -> str:
 
 class Auditor:
     def __init__(self, directory: str, wall: Callable[[], float] = time.time, *, cluster: str | None = None,
-                 default_cluster: str | None = None, seq=None):
+                 default_cluster: str | None = None, seq=None, issuer: str = ""):
         """CLU-01: one Auditor per cluster, all writing the same files. `cluster` goes on every line it writes; lines
         written before CLU-01 have none and belong to `default_cluster` when reading. `seq` is shared between the
-        clusters' auditors so two lines in the same millisecond never get the same id."""
+        clusters' auditors so two lines in the same millisecond never get the same id. `issuer` (OIDC-01): who says so,
+        next to the person's id on every line; a provider's id means nothing without it. Older lines have none: Entra."""
         self.dir = Path(directory)
         self.wall = wall
         self.cluster = cluster
+        self.issuer = issuer
         self.default_cluster = default_cluster or cluster
         self._seq = seq if seq is not None else itertools.count(1)
         _setup()
 
     def for_cluster(self, cluster: str, default_cluster: str) -> "Auditor":
-        return Auditor(str(self.dir), self.wall, cluster=cluster, default_cluster=default_cluster, seq=self._seq)
+        return Auditor(str(self.dir), self.wall, cluster=cluster, default_cluster=default_cluster, seq=self._seq,
+                       issuer=self.issuer)
 
     def owns(self, entry: dict) -> bool:
         """Is this line about this auditor's cluster? (Every line, when it has no cluster: the pre-CLU-01 API.)"""
@@ -159,7 +163,8 @@ class Auditor:
     def begin(self, *, user: str, oid: str, route: str, method: str, target: dict, params: dict | None) -> AuditRecord:
         """Write the "attempt" line. Raises AuditError if it cannot be written."""
         rid = f"{int(self.wall() * 1000):x}-{next(self._seq)}"
-        base = {"id": rid, **({"cluster": self.cluster} if self.cluster else {}), "user": user, "oid": oid, "method": method, "route": route, "target": target,
+        base = {"id": rid, **({"cluster": self.cluster} if self.cluster else {}), "user": user, "oid": oid,
+                **({"iss": self.issuer} if self.issuer else {}), "method": method, "route": route, "target": target,
                 "params": redact(params or {})}
         self._write({**base, "phase": "attempt", "time": self._now_iso()})
         return AuditRecord(self, rid, base)
@@ -196,5 +201,5 @@ class Auditor:
         for e in self.read(limit=5000):
             r = e.get("result") or {}
             if e.get("phase") == "result" and isinstance(r.get("upid"), str):
-                found.setdefault(r["upid"], e.get("user") or "-")
+                found.setdefault(r["upid"], shown_name(e.get("user") or "-", e.get("oid"), e.get("iss")))
         return found

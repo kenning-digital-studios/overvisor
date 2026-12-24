@@ -66,10 +66,18 @@ class Job:
     status: str = "running"  # running | ok | warnings | failed | interrupted
     ended: float | None = None
     source: dict = field(default_factory=dict)  # {"vmid": 901, "node": "node4", "name": …} for deploy
+    shown: str = ""  # OIDC-01: the name for other people (Identity.shown), when it is not `user`
 
     def public(self) -> dict:
         d = asdict(self)
         d.pop("oid", None)
+        d["user"] = d.pop("shown") or d["user"]
+        return d
+
+    def saved(self) -> dict:
+        d = asdict(self)
+        if not self.shown:  # an API from before OIDC-01 (after a rollback) refuses a field it does not know
+            d.pop("shown")
         return d
 
 
@@ -113,9 +121,10 @@ class JobRunner:
 
     # ---- bookkeeping ----
 
-    def new(self, *, kind: str, title: str, user: str, oid: str, chains: list[Chain], source: dict | None = None) -> Job:
+    def new(self, *, kind: str, title: str, user: str, oid: str, chains: list[Chain], source: dict | None = None,
+            shown: str = "") -> Job:
         job = Job(id=secrets.token_hex(8), kind=kind, title=title, user=user, oid=oid, node=chains[0].node if chains else "",
-                  created=self.wall(), chains=chains, source=source or {})
+                  created=self.wall(), chains=chains, source=source or {}, shown=shown if shown != user else "")
         self.jobs[job.id] = job
         self.save()
         return job
@@ -123,7 +132,7 @@ class JobRunner:
     def save(self) -> None:
         rows = sorted(self.jobs.values(), key=lambda j: j.created)
         try:
-            self.store.save_jobs([asdict(j) for j in rows])
+            self.store.save_jobs([j.saved() for j in rows])
         except StateError as e:
             log.warning("jobs not saved to the state volume: %s", e)
         while len(self.jobs) > 200:

@@ -69,7 +69,7 @@ const ME = {
   admin: { user: 'admin@acme.example', name: 'Acme Admin', roles: ['viewer', 'admin'], writes: true, groups_claim: 'present' },
   viewer: { user: 'guest@acme.example', name: 'Guest Viewer', roles: ['viewer'], writes: true, groups_claim: 'present' },
   'admin-nowrites': { user: 'admin@acme.example', name: 'Acme Admin', roles: ['viewer', 'admin'], writes: false, groups_claim: 'present', writes_reason: 'Writes not configured: the ops token is not installed' },
-  none: { user: 'someone@acme.example', name: 'Someone', roles: [], writes: true, groups_claim: 'missing' },
+  none: { user: 'someone@acme.example', name: 'Someone', roles: [], writes: true, groups_claim: 'missing', no_role: 'The sign-in did not say which groups you are in.' },
 }
 
 /** One browser session's world: its mode, calls, guests (status, config, snapshots) and tasks. */

@@ -19,12 +19,43 @@ is missing or wrong, it stops and names it. After a change of `.env` run `docker
 | Setting | Meaning |
 |---|---|
 | `OVERVISOR_PUBLIC_HOST` | the host name people open. The sign-in address, the cookie and the only `Origin` that may make changes come from it |
-| `OVERVISOR_TENANT_ID` | the Entra tenant |
-| `OVERVISOR_OAUTH2_CLIENT_ID` | the app registration's Application (client) ID |
-| `OVERVISOR_OAUTH2_ALLOWED_GROUP` | object id of the group that may sign in and look |
+| `OVERVISOR_OAUTH2_CLIENT_ID` | the application's client id at the sign-in provider |
+| `OVERVISOR_SITE_FILE` | path of `site.json` on the host |
+
+### Sign-in
+
+One provider per installation. A setting that does not belong to the chosen kind stops the API with a message that names it.
+
+| Setting | Meaning |
+|---|---|
+| `OVERVISOR_SIGNIN` | `entra` (default) or `oidc`, for any OpenID Connect provider |
+
+**With `entra`**, all but the last are required:
+
+| Setting | Meaning |
+|---|---|
+| `OVERVISOR_TENANT_ID` | your Entra tenant. Not `common`, `organizations` or `consumers`: they mean everybody |
+| `OVERVISOR_OAUTH2_ALLOWED_GROUP` | object id of the group that may sign in and look. Admins must be in it too |
 | `OVERVISOR_ADMIN_GROUP` | object id of the group that may also change things. Must be another group |
 | `OVERVISOR_SIGNIN_DOMAINS` | e-mail domains that may sign in, separated by commas, no spaces. Real domain names only: `*` or an empty value would let in every address, so it is refused |
-| `OVERVISOR_SITE_FILE` | path of `site.json` on the host |
+| `OVERVISOR_ENTRA_SIGNIN_CLAIM` | where that domain is read: `email` (default), or `preferred_username`, the sign-in name, for accounts without an e-mail address |
+
+**With `oidc`** the issuer is required, and either both groups or the list of addresses:
+
+| Setting | Meaning |
+|---|---|
+| `OVERVISOR_OIDC_ISSUER` | the provider's `https://` address, exactly as its `/.well-known/openid-configuration` writes it under `issuer`, with or without the last `/` |
+| `OVERVISOR_OAUTH2_ALLOWED_GROUP` | name of the group that may look, compared letter by letter |
+| `OVERVISOR_ADMIN_GROUP` | name of the group that may also change things. Must be another group. Being in this one is enough |
+| `OVERVISOR_SIGNIN_EMAILS_DIR` | instead of the groups: a directory on the host (root, 0755) with the list `emails.csv` (root, 0644): `address,viewer` or `address,admin` on each line, `#` for a comment line. A change counts from the next request; [INSTALL.md](INSTALL.md) step 12 says how to make one. While the list has a mistake, nobody gets in |
+| `OVERVISOR_OIDC_ACCEPT_MISSING_EMAIL_VERIFIED` | only with the list. `yes` accepts addresses of a provider that never says whether they are verified. Read [SECURITY.md](SECURITY.md) first. Default: `no` |
+| `OVERVISOR_OIDC_NAME` | the provider's name on the sign-in button. Default: `OpenID Connect` |
+| `OVERVISOR_OIDC_SCOPES` | scopes besides `openid email profile`, separated by a space |
+| `OVERVISOR_OIDC_GROUPS_CLAIM` | the claim with the list of groups in the ID token, or the path to it, such as `realm_access.roles`. Default: `groups` |
+| `OVERVISOR_OIDC_REFRESH` | how often the session is renewed, `1m` to `50m`. Must be shorter than the provider's ID tokens live. Default: `50m` |
+| `OVERVISOR_OIDC_CA_FILE` | path on the host of a CA certificate (PEM, mode 0644) for a provider with a private one. Then only this CA is trusted for it. The certificate must have the `keyUsage` extension; without it oauth2-proxy works, but the API answers everybody with 401, "signing keys unavailable". Default: the public ones |
+
+Where a message or this documentation says `overvisor-users` or `overvisor-admins`, it means your two groups or the two kinds of people on the list.
 
 ### The cluster: one of these
 
@@ -100,7 +131,7 @@ Unknown keys are refused, so a typing mistake cannot pass unnoticed.
 | `primary_ip.skip_ranges` | | the same for IPv4 networks |
 | `deploy.default_template` | | VM id that "Deploy from template" starts with |
 | `alerts_url` | | as `OVERVISOR_ALERTS_URL` |
-| `sign_in`, `origin` | | the Entra ids and `https://<public host>`. **Leave them out with the supplied compose file**: it takes them from `.env`. If both are set they must be equal, or the API does not start |
+| `sign_in`, `origin` | | the sign-in ids and `https://<public host>`. **Leave them out with the supplied compose file**: it takes them from `.env`. If both are set they must be equal, or the API does not start |
 
 The three tags are required because a wrong guess would be silent: write `null` if you have no such tag.
 
@@ -115,7 +146,7 @@ A list; the first cluster is the default one.
 | `endpoints` | yes | list of the nodes' addresses |
 | `ca` | yes | path of the CA file **in the container**: `/run/secrets/pve/<id>/pve-root-ca.pem` |
 | `read_token_id`, `read_token_file` | yes | `overvisor@pve!console`, `/run/secrets/pve/<id>/token` |
-| `ops_token_id`, `ops_token_file` | | the write token, `/run/secrets/pve/<id>/ops-token`. Without them the cluster is read-only |
+| `ops_token_id`, `ops_token_file` | | the write token, `/run/secrets/pve/<id>/ops-token`. Without them the cluster is read-only and its backups cannot be listed |
 | `alerts_url` | | another Alertmanager for this cluster; `""` for none |
 
 The token scripts print a finished entry.

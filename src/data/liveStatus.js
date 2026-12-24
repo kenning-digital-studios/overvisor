@@ -6,7 +6,7 @@
 //   stale         the API serves its last data because the cluster is unreachable (up to 60 s)
 //   unreachable   the API answered 503: the cluster is unreachable and nothing recent is cached
 //   unauthorized  Proxmox refused the token (401/403), or the API refused this caller
-//   signed_out    the sign-in session ended (oauth2-proxy redirected the request to Microsoft)
+//   signed_out    the sign-in session ended (oauth2-proxy redirected the request to the provider)
 //   error         anything else (the message says what)
 
 /** @typedef {'loading'|'live'|'stale'|'unreachable'|'unauthorized'|'signed_out'|'error'} LiveState */

@@ -1048,7 +1048,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                 return status, {**ans, **out, "template_build": plan["template_build"]}
             chain = Chain(vmid=vmid, name=body.name, node=node, steps=[
                 Step("create", f"Create VM {vmid}"), Step("template", "Convert to template")])
-            job = runner.new(kind="create-template", title=f"Create template {body.name}", user=who.user, oid=who.oid,
+            job = runner.new(kind="create-template", title=f"Create template {body.name}", user=who.user, shown=who.shown, oid=who.oid,
                              chains=[chain])
 
             async def work(j):
@@ -1091,10 +1091,10 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                 return status, ans
             chain = Chain(vmid=id_, name=str(cfg.get("name") or f"VM {id_}"), node=node, steps=[
                 Step("template", "Convert to template"), Step("tags", "Tag template-build → template")])
-            job = runner.new(kind="convert-template", title=f"Template build {chain.name}: convert, then retag", user=who.user,
+            job = runner.new(kind="convert-template", title=f"Template build {chain.name}: convert, then retag", user=who.user, shown=who.shown,
                              oid=who.oid, chains=[chain])
             upid = ans["upid"]
-            ctx.upid_users[upid] = who.user
+            ctx.upid_users[upid] = who.shown
 
             async def work(j):
                 c = j.chains[0]
@@ -1493,7 +1493,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                                     steps=[Step(k, labels[k] if not (k == "start" and body.ha) else "Start (through HA)") for k in keys]))
             tname = plan["template"]["name"]
             job = runner.new(kind="deploy", title=f"Deploy {body.count} from {tname}" if body.count > 1 else f"Deploy {plan['vms'][0]['name']} from {tname}",
-                             user=who.user, oid=who.oid, chains=chains, source=plan["template"])
+                             user=who.user, shown=who.shown, oid=who.oid, chains=chains, source=plan["template"])
             rec.base["target"] = {**rec.base["target"], "job": job.id}
             runner.start(job, lambda j: run_deploy(j, node, id_, body, plan))
             return 202, {"job": job.id, "node": plan["vms"][0]["node"], "vms": [{k: v[k] for k in ("vmid", "name", "node")} for v in plan["vms"]],
@@ -1542,7 +1542,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         upid = data if isinstance(data, str) and UPID_RE.fullmatch(data) else None
         rec.finish(202 if upid else 200, upid=upid)
         if upid:
-            ctx.upid_users[upid] = job.user
+            ctx.upid_users[upid] = job.shown or job.user
             step.upid, step.node = upid, upid.split(":")[1]
             runner.save()
             if wait:
@@ -1707,7 +1707,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
     async def keys_list(request: Request):
         who = h.identity(request)
         try:
-            return {"data": store.listed_keys(who.oid)}
+            return {"data": store.listed_keys(who.stored_as)}
         except StateError as e:
             raise WriteRefused(500, "state_failed", str(e)) from None
 
@@ -1715,7 +1715,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
     async def keys_add(request: Request, body: SshKeyBody, who: Identity = Depends(h.write_gate)):
         async def run(rec):
             try:
-                entry = store.add_key(who.oid, body.label, body.sshkey)
+                entry = store.add_key(who.stored_as, body.label, body.sshkey)
             except ValueError as e:
                 raise WriteRefused(400, "bad_request", str(e)) from None
             except StateError as e:
@@ -1731,7 +1731,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
 
         async def run(rec):
             try:
-                gone = store.delete_key(who.oid, key_id)
+                gone = store.delete_key(who.stored_as, key_id)
             except StateError as e:
                 raise WriteRefused(500, "state_failed", str(e)) from None
             if not gone:

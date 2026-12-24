@@ -15,6 +15,8 @@ export function createOps01(ctx) {
   // UI-05: node1's example apt/repositories, served for every node, as api/tests/pvemock.py
   const APT = JSON.parse(readFileSync(join(root, 'fixtures/acme-lab/apt-repositories-node1.json'), 'utf8'))
   const clone = (x) => JSON.parse(JSON.stringify(x))
+  // BKP-01: the example cluster's backup server (a superset of ops01-synthetic's backup-a), as api/tests/pvemock.py
+  const CONTENT = { ...SYN.content, 'backup-a': JSON.parse(readFileSync(join(root, 'fixtures/acme-lab/backup_content.json'), 'utf8')) }
   const ok = (body) => ({ status: 200, body })
   const env = (data) => ok({ data, fetched_at: Date.now() / 1000 - 1, stale: false })
   const refuse = (status, error, detail, extra = {}) => ({ status, body: { error, detail, ...extra } })
@@ -25,7 +27,7 @@ export function createOps01(ctx) {
   function st(S) {
     if (!S.o1) {
       S.o1 = {
-        content: withFiles1(clone(SYN.content)), rules: clone(F('ha_rules') ?? []), haCfg: {}, armed: true, maintenance: new Set(),
+        content: withFiles1(clone(CONTENT)), rules: clone(F('ha_rules') ?? []), haCfg: {}, armed: true, maintenance: new Set(),
         tickets: new Map(), vnc: { connections: 0, keys: [], pointer: 0 }, audit: [], uploads: [],
       }
     }
@@ -62,6 +64,11 @@ export function createOps01(ctx) {
       if (s['encryption-key']) out.get(id).decrypts.push(s.storage)
     }
     return [...out.values()]
+  }
+  /** BKP-01: the backup storages other nodes have for themselves, as content.py local_elsewhere. */
+  function elsewhere(node) {
+    return storages().filter((s) => String(s.content).split(',').includes('backup') && !s.disable && !s.shared && s.type !== 'pbs')
+      .map((s) => ({ storage: s.storage, nodes: (s.nodes ? String(s.nodes).split(',') : NODES).filter((n) => n !== node) })).filter((s) => s.nodes.length)
   }
   function oneBackup(r, loc, prefer = null) {
     const rest = r.volid.split(':').slice(1).join(':')
@@ -136,7 +143,7 @@ export function createOps01(ctx) {
       for (const loc of locs) {  // one read per location, as the API
         for (const r of contentOf(S, loc.storages[0])) if (r.content === 'backup' && r.vmid === vmid) out.push(oneBackup(r, loc))
       }
-      return env({ backups: out.sort((a, b) => b.ctime - a.ctime || a.volid.localeCompare(b.volid)), errors: [], locations: locs, listed_with: 'ops', note: null })
+      return env({ backups: out.sort((a, b) => b.ctime - a.ctime || a.volid.localeCompare(b.volid)), errors: [], locations: locs, elsewhere: elsewhere(m[1]), listed_with: 'ops', note: null })
     }
     if (path === '/activity') return ok(activity(S, query))
     if (path === '/alerts') {

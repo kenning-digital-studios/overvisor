@@ -108,6 +108,35 @@ def test_new_required_env_lines_stop_an_upgrade_before_anything_changes(rig):
     assert not [c for c in res.cmds("docker") if c[:1] == ["compose"]]
 
 
+OIDC = {"OVERVISOR_SIGNIN": "oidc", "OVERVISOR_OIDC_ISSUER": "https://id.acme.example", "OVERVISOR_TENANT_ID": None,
+        "OVERVISOR_SIGNIN_DOMAINS": None}
+NO_GROUPS = {"OVERVISOR_OAUTH2_ALLOWED_GROUP": None, "OVERVISOR_ADMIN_GROUP": None}
+
+
+@pytest.mark.parametrize("change,missing", [
+    (OIDC, None),
+    ({**OIDC, **NO_GROUPS, "OVERVISOR_SIGNIN_EMAILS_DIR": "/etc/overvisor/signin"}, None),
+    ({**OIDC, **NO_GROUPS}, "gen01-env-required"),  # nobody named
+    ({**OIDC, "OVERVISOR_ADMIN_GROUP": None}, "gen01-env-required"),
+    ({**OIDC, "OVERVISOR_OIDC_ISSUER": None}, "gen01-env-required"),
+    ({"OVERVISOR_SIGNIN": "google"}, "gen01-env-required"),
+    ({"OVERVISOR_SIGNIN": "entra"}, None),
+    ({"OVERVISOR_ADMIN_GROUP": None}, "act01-env-admin-group"),  # Entra, as before OIDC-01
+    ({"OVERVISOR_OAUTH2_ALLOWED_GROUP": None}, "dep01-env-oauth2-ids"),
+    ({**OIDC, **NO_GROUPS, "OVERVISOR_SIGNIN_EMAILS_DIR": "/etc/overvisor/none"}, "oidc01-signin-files"),
+])
+def test_each_kind_of_sign_in_has_its_own_required_lines(rig, change, missing):
+    env(rig, **change)
+    rig.scenario["stat"]["/etc/overvisor/signin"] = "directory|0:0|755"
+    rig.scenario["stat"]["/etc/overvisor/none"] = None
+    rig.save_scenario()
+    res = rig.deploy("--check")
+    if missing is None:
+        assert res.last.startswith("CHECK_OK"), res.out[-1500:]
+    else:
+        assert res.last.startswith("CHECK_FAILED") and missing in res.out, res.out[-1500:]
+
+
 def test_an_older_deploy_sh_gets_no_host_files(rig):
     """It calls `host-files` without --env and would install the example with its placeholder host name."""
     r = tool("host-files", str(MANIFEST))

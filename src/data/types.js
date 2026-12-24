@@ -41,7 +41,7 @@
  * Writes (ACT-01): overvisor-api's answers.
  * @typedef {'viewer'|'admin'} Role
  * @typedef {{ user: string|null, name: string, roles: Role[], writes: boolean, writes_reason?: string,
- *   groups_claim?: 'present'|'missing'|'overage' }} Me  GET /api/v1/me
+ *   groups_claim?: 'present'|'missing'|'overage', email_claim?: string, sign_out?: string, no_role?: string }} Me  GET /api/v1/me
  * @typedef {{ upid: string, node: string }} TaskStarted  202 from every route that starts a Proxmox task
  * @typedef {{ upid: string, node: string, type: string, id?: string, user?: string, starttime?: number,
  *   endtime?: number, status?: string, exitstatus?: string, overvisor: boolean, by?: string }} Task

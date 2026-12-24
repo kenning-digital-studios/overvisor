@@ -17,6 +17,14 @@ const mainConf = read('deploy/nginx-main.conf')
 const apiDockerfile = read('api/Dockerfile')
 const buildEnv = read('scripts/build-env.sh')
 const ignore = read('.dockerignore').split('\n')
+// OIDC-01: what depends on the kind of sign-in, one env file per service and kind
+const envFile = (name) => Object.fromEntries(read(`deploy/signin/${name}.env`).split('\n').filter((l) => l && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
+const entraGate = envFile('entra.gate')
+const oidcGate = envFile('oidc.gate')
+const SIGNIN_BINDS = [
+  { type: 'bind', source: '${OVERVISOR_SIGNIN_EMAILS_DIR:-/dev/null}', target: '/etc/overvisor/signin', read_only: true, bind: { create_host_path: false } },
+  { type: 'bind', source: '${OVERVISOR_OIDC_CA_FILE:-/dev/null}', target: '/run/secrets/oidc-ca.pem', read_only: true, bind: { create_host_path: false } },
+]
 
 const OAUTH2_IMAGE = 'quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine@sha256:398b6e2ee5b8c9d61ae8f099236568b9eae9cdc28f5645542bb1e03d57d477ed'
 
@@ -42,9 +50,11 @@ describe('docker-compose.yml', () => {
     expect(proxy).toMatchObject({ container_name: 'overvisor-oauth2', user: '65532:65532', read_only: true, cap_drop: ['ALL'], security_opt: ['no-new-privileges:true'], mem_limit: '128m', depends_on: ['overvisor'] })
     expect(proxy.ports).toEqual(['127.0.0.1:4183:4180'])
     expect(proxy.environment.OAUTH2_PROXY_CLIENT_ID).toMatch(/^\$\{OVERVISOR_OAUTH2_CLIENT_ID:\?/)
-    expect(proxy.environment.OAUTH2_PROXY_ALLOWED_GROUPS).toMatch(/^\$\{OVERVISOR_OAUTH2_ALLOWED_GROUP:\?/)
+    expect(proxy.env_file).toEqual(['./deploy/signin/${OVERVISOR_SIGNIN:-entra}.gate.env'])
+    expect(Object.keys(proxy.environment).sort()).toEqual(['OAUTH2_PROXY_CLIENT_ID', 'OAUTH2_PROXY_COOKIE_DOMAINS', 'OAUTH2_PROXY_REDIRECT_URL', 'OAUTH2_PROXY_TRUSTED_PROXY_IPS']) // nothing here may override the kind's file
+    expect(entraGate.OAUTH2_PROXY_ALLOWED_GROUPS).toMatch(/^\$\{OVERVISOR_OAUTH2_ALLOWED_GROUP:\?/)
     expect(proxy.environment.OAUTH2_PROXY_TRUSTED_PROXY_IPS).toBe('${OVERVISOR_GATE_GATEWAY:-172.31.255.1}')
-    expect(proxy.volumes).toEqual(['./deploy/oauth2-proxy.cfg:/etc/oauth2-proxy/oauth2-proxy.cfg:ro', '${OVERVISOR_OAUTH2_SECRETS_DIR:-/etc/overvisor/oauth2}:/run/secrets/oauth2:ro'])
+    expect(proxy.volumes).toEqual(['./deploy/oauth2-proxy.cfg:/etc/oauth2-proxy/oauth2-proxy.cfg:ro', '${OVERVISOR_OAUTH2_SECRETS_DIR:-/etc/overvisor/oauth2}:/run/secrets/oauth2:ro', './deploy/oauth2-templates:/etc/oauth2-proxy/templates:ro', ...SIGNIN_BINDS])
     expect(Object.keys(proxy.networks)).toEqual(['gate'])
     expect(proxy.networks.gate.ipv4_address).toBe('${OVERVISOR_GATE_PROXY_IP:-172.31.255.2}')
     expect(proxy.healthcheck.test).toEqual(['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:4180/ping'])
@@ -70,17 +80,31 @@ describe('docker-compose.yml', () => {
       expect(api.networks.gate.ipv4_address).toBe('${OVERVISOR_GATE_API_IP:-172.31.255.4}')
     })
     it('the work order config: endpoints, token id, files in /run/secrets, the app address', () => {
+      expect(api.env_file).toEqual(['./deploy/signin/${OVERVISOR_SIGNIN:-entra}.api.env'])
+      expect(envFile('entra.api')).toEqual({
+        OVERVISOR_TENANT_ID: '${OVERVISOR_TENANT_ID:?set OVERVISOR_TENANT_ID in .env (the Entra tenant)}',
+        OVERVISOR_VIEW_GROUP: '${OVERVISOR_OAUTH2_ALLOWED_GROUP:?set OVERVISOR_OAUTH2_ALLOWED_GROUP in .env (DEP-01)}',
+        OVERVISOR_ADMIN_GROUP: '${OVERVISOR_ADMIN_GROUP:?set OVERVISOR_ADMIN_GROUP in .env (ACT-01, the overvisor-admins object id)}',
+        OVERVISOR_SIGNIN_DOMAINS: '${OVERVISOR_SIGNIN_DOMAINS:?set OVERVISOR_SIGNIN_DOMAINS in .env (comma separated e-mail domains)}',
+      })
       expect(api.environment).toEqual({
         PVE_ENDPOINTS: '${PVE_ENDPOINTS:-}',
         PVE_TOKEN_ID: '${PVE_TOKEN_ID:-overvisor@pve!console}',
         PVE_TOKEN_FILE: '/run/secrets/pve_token',
         PVE_CA_FILE: '/run/secrets/pve-root-ca.pem',
         OVERVISOR_GATE_APP_IP: '${OVERVISOR_GATE_APP_IP:-172.31.255.3}',
-        OVERVISOR_TENANT_ID: '${OVERVISOR_TENANT_ID:?set OVERVISOR_TENANT_ID in .env (the Entra tenant)}',
         OVERVISOR_CLIENT_ID: '${OVERVISOR_OAUTH2_CLIENT_ID:?set OVERVISOR_OAUTH2_CLIENT_ID in .env (DEP-01; build-env.sh keeps it)}',
-        OVERVISOR_VIEW_GROUP: '${OVERVISOR_OAUTH2_ALLOWED_GROUP:?set OVERVISOR_OAUTH2_ALLOWED_GROUP in .env (DEP-01)}',
-        OVERVISOR_ADMIN_GROUP: '${OVERVISOR_ADMIN_GROUP:?set OVERVISOR_ADMIN_GROUP in .env (ACT-01, the overvisor-admins object id)}',
-        OVERVISOR_SIGNIN_DOMAINS: '${OVERVISOR_SIGNIN_DOMAINS:?set OVERVISOR_SIGNIN_DOMAINS in .env (comma separated e-mail domains)}',
+        // OIDC-01: from .env when it has the line; the API stops at one that does not fit the kind of sign-in
+        OVERVISOR_SIGNIN: null,
+        OVERVISOR_ENTRA_SIGNIN_CLAIM: null,
+        OVERVISOR_OIDC_ISSUER: null,
+        OVERVISOR_OIDC_NAME: null,
+        OVERVISOR_OIDC_SCOPES: null,
+        OVERVISOR_OIDC_GROUPS_CLAIM: null,
+        OVERVISOR_OIDC_REFRESH: null,
+        OVERVISOR_OIDC_ACCEPT_MISSING_EMAIL_VERIFIED: null,
+        OVERVISOR_OIDC_CA_FILE: '${OVERVISOR_OIDC_CA_FILE:+/run/secrets/oidc-ca.pem}',
+        OVERVISOR_SIGNIN_EMAILS_FILE: '${OVERVISOR_SIGNIN_EMAILS_DIR:+/etc/overvisor/signin/emails.csv}',
         OVERVISOR_ORIGIN: 'https://${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env}',
         PVE_OPS_TOKEN_ID: '${PVE_OPS_TOKEN_ID:-overvisor-ops@pve!console}',
         PVE_OPS_TOKEN_FILE: '/run/secrets/pve_ops_token',
@@ -106,6 +130,7 @@ describe('docker-compose.yml', () => {
         // GEN-01: site.json, required (compose stops without it)
         { type: 'bind', source: "${OVERVISOR_SITE_FILE:?set OVERVISOR_SITE_FILE in .env (this deployment's site.json; start from deploy/examples/site.json)}", target: '/etc/overvisor/site.json', read_only: true, bind: { create_host_path: false } },
         { type: 'bind', source: '${OVERVISOR_PVE_SECRETS_DIR:-/etc/overvisor/pve}', target: '/run/secrets/pve', read_only: true, bind: { create_host_path: false } },
+        ...SIGNIN_BINDS,
         { type: 'bind', source: '${OVERVISOR_STATE_HOST_DIR:-/var/lib/overvisor/state}', target: '/var/lib/overvisor-api/state', read_only: false, bind: { create_host_path: false } },
       ])
     })
@@ -142,11 +167,54 @@ describe('deploy/oauth2-proxy.cfg', () => {
 
   it('GEN-01: the tenant, the public host and the sign-in domains come from .env, each required, and are not in the file', () => {
     const env = compose.services['oauth2-proxy'].environment
-    expect(env.OAUTH2_PROXY_OIDC_ISSUER_URL).toMatch(/^https:\/\/login\.microsoftonline\.com\/\$\{OVERVISOR_TENANT_ID:\?[^}]+\}\/v2\.0$/)
+    expect(entraGate.OAUTH2_PROXY_OIDC_ISSUER_URL).toMatch(/^https:\/\/login\.microsoftonline\.com\/\$\{OVERVISOR_TENANT_ID:\?[^}]+\}\/v2\.0$/)
     expect(env.OAUTH2_PROXY_REDIRECT_URL).toMatch(/^https:\/\/\$\{OVERVISOR_PUBLIC_HOST:\?[^}]+\}\/oauth2\/callback$/)
     expect(env.OAUTH2_PROXY_COOKIE_DOMAINS).toMatch(/^\$\{OVERVISOR_PUBLIC_HOST:\?/)
-    expect(env.OAUTH2_PROXY_EMAIL_DOMAINS).toMatch(/^\$\{OVERVISOR_SIGNIN_DOMAINS:\?/)
+    expect(entraGate.OAUTH2_PROXY_EMAIL_DOMAINS).toMatch(/^\$\{OVERVISOR_SIGNIN_DOMAINS:\?/)
     for (const k of ['oidc_issuer_url', 'redirect_url', 'cookie_domains', 'email_domains']) expect(cfg).not.toHaveProperty(k)
+  })
+
+  it('OIDC-01: the Entra gate file sets nothing else', () => {
+    expect(Object.keys(entraGate).sort()).toEqual(['OAUTH2_PROXY_ALLOWED_GROUPS', 'OAUTH2_PROXY_EMAIL_DOMAINS', 'OAUTH2_PROXY_OIDC_EMAIL_CLAIM', 'OAUTH2_PROXY_OIDC_ISSUER_URL'])
+    expect(entraGate.OAUTH2_PROXY_OIDC_EMAIL_CLAIM).toBe('${OVERVISOR_ENTRA_SIGNIN_CLAIM:-email}') // oauth2-proxy's own default
+  })
+
+  it('OIDC-01: the oidc gate lets in only the two groups or the list of addresses', () => {
+    // no group, no list: everything that lets people in is empty, and oauth2-proxy refuses to start
+    expect(oidcGate.OAUTH2_PROXY_ALLOWED_GROUPS).toMatch(/^\$\{OVERVISOR_OAUTH2_ALLOWED_GROUP:\+\$\{OVERVISOR_OAUTH2_ALLOWED_GROUP\},\$\{OVERVISOR_ADMIN_GROUP:\?[^}]+\}\}$/)
+    expect(oidcGate.OAUTH2_PROXY_EMAIL_DOMAINS).toBe('${OVERVISOR_OAUTH2_ALLOWED_GROUP:+*}')
+    expect(oidcGate.OAUTH2_PROXY_OIDC_EMAIL_CLAIM).toBe('${OVERVISOR_OAUTH2_ALLOWED_GROUP:+sub}')
+    expect(oidcGate.OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE).toBe('${OVERVISOR_SIGNIN_EMAILS_DIR:+/etc/overvisor/signin/emails.csv}')
+    expect(oidcGate).toMatchObject({ OAUTH2_PROXY_PROVIDER: 'oidc', OAUTH2_PROXY_SKIP_CLAIMS_FROM_PROFILE_URL: 'true', OAUTH2_PROXY_INSECURE_OIDC_SKIP_NONCE: 'false', OAUTH2_PROXY_OIDC_ENABLED_SIGNING_ALGS: 'RS256,PS256,ES256' })
+    expect(oidcGate).not.toHaveProperty('OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL')
+    expect(read('deploy/signin/oidc.gate.env')).not.toMatch(/SKIP_ISSUER|INSECURE_SKIP_VERIFY/)
+  })
+
+  it('OIDC-01 review 2: oauth2-proxy may send nobody to another host, or it would put the ID token into a link that anybody can write', () => {
+    expect(cfg).not.toHaveProperty('whitelist_domains')
+    for (const f of ['docker-compose.yml', 'deploy/signin/entra.gate.env', 'deploy/signin/oidc.gate.env']) expect(read(f)).not.toMatch(/WHITELIST_DOMAINS/)
+  })
+
+  it('OIDC-01 review 2: the reverse proxy passes sign-out only without parameters', () => {
+    expect(site).toContain('map $uri$is_args $overvisor_sign_out_args { "/oauth2/sign_out?" 1; default 0; }')
+    expect(site).toContain('if ($overvisor_sign_out_args) { return 302 /oauth2/sign_out; }')
+  })
+
+  it('OIDC-01 review 8: oauth2-proxy\'s own pages get a policy from the reverse proxy, the app keeps its own', () => {
+    expect(site).toMatch(/map \$upstream_http_content_security_policy \$overvisor_csp \{\s+""\s+"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";\s+default "";\s+\}/)
+    for (const h of ['Content-Security-Policy $overvisor_csp', 'X-Content-Type-Options $overvisor_nosniff', 'Referrer-Policy $overvisor_referrer']) expect(site).toContain(`add_header ${h} always;`)
+    // an add_header in a location would switch all of these off there
+    expect(site.slice(site.indexOf('location = /ping'))).not.toContain('add_header')
+  })
+
+  it('OIDC-01: our own error and sign-in pages load nothing, and keep where the person was going', () => {
+    expect(cfg.custom_templates_dir).toBe('/etc/oauth2-proxy/templates')
+    for (const f of ['error', 'sign_in']) {
+      const html = read(`deploy/oauth2-templates/${f}.html`)
+      expect(html.startsWith(`{{define "${f}.html"}}`)).toBe(true)
+      expect(html).not.toMatch(/https?:|<script|<link|src=/)
+    }
+    expect(read('deploy/oauth2-templates/sign_in.html')).toContain('name="rd" value="{{.Redirect}}"')
   })
 
   it('holds no ids or secrets (they come from .env and the secrets directory)', () => {
@@ -177,7 +245,7 @@ describe('nginx', () => {
 
   it('container: every location includes the security headers (add_header in a location drops the server ones)', () => {
     const locations = container.split(/\n\s*location /).slice(1)
-    expect(locations).toHaveLength(7)
+    expect(locations).toHaveLength(10)
     for (const l of locations) expect(l).toContain('include /etc/nginx/snippets/overvisor-security-headers.conf;')
     expect(container).toContain('server_tokens off;')
     expect(container).toContain('listen 8080;')
@@ -216,8 +284,8 @@ describe('/api/ in the app container (LIVE-01, ACT-01)', () => {
       'proxy_set_header Origin $http_origin;',
       'proxy_set_header X-Overvisor-Intent $http_x_overvisor_intent;',
     ])
-    // the ID token goes to the API and nowhere else (/api/, and OPS-01's console websocket and upload locations)
-    expect(container.split('$http_authorization').length).toBe(4)
+    // the ID token goes to the API and nowhere else (/api/, its sign-out, and OPS-01's console websocket and upload locations)
+    expect(container.split('$http_authorization').length).toBe(5)
     expect(directives).toContain('proxy_read_timeout 45s;')
     expect(directives).toContain('proxy_buffering on;')
   })
@@ -228,8 +296,34 @@ describe('/api/ in the app container (LIVE-01, ACT-01)', () => {
   })
   it('static locations stay as they were; the CSP stays connect-src self', () => {
     expect(CSP).toContain("connect-src 'self'")
-    expect(container.match(/location [^{]+\{/g)).toEqual(['location = /healthz {', 'location /assets/ {', 'location = /index.html {', 'location /api/ {',
+    expect(container.match(/location [^{]+\{/g)).toEqual(['location = /healthz {', 'location /assets/ {', 'location = /index.html {', 'location /api/ {', 'location = /api/v1/sign-out {', 'location @own_sign_out {', 'location = /oauth2/sign_out {',
       'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?vms/[A-Za-z0-9-]+/[0-9]+/console/ws$ {', 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?nodes/[A-Za-z0-9-]+/storage/[A-Za-z0-9._-]+/upload$ {', 'location / {'])
+  })
+})
+
+describe('OIDC-01, second review: signing out', () => {
+  const blockOf = (f, start) => f.slice(f.indexOf(start), f.indexOf('\n    }\n', f.indexOf(start)))
+  it('the API down: the app sends people to oauth2-proxy\'s own sign-out, with a relative address, on that path only', () => {
+    const out = blockOf(container, 'location = /api/v1/sign-out {')
+    expect(out).toMatch(/allow __OVERVISOR_GATE_PROXY_IP__;\s*deny all;/)
+    expect(out).toContain('proxy_pass_request_headers off;')
+    expect(out).toContain('proxy_intercept_errors on;')
+    expect(container.match(/error_page.*/g)).toEqual(['error_page 502 503 504 = @own_sign_out;'])
+    const own = blockOf(container, 'location @own_sign_out {')
+    expect(own).toContain('absolute_redirect off;')
+    expect(own).toContain('return 302 /oauth2/sign_out;')
+  })
+  it('/oauth2/sign_out: GET only in both files', () => {
+    expect(blockOf(container, 'location = /oauth2/sign_out {')).toMatch(/if \(\$request_method != GET\) \{\s*return 405;/)
+    expect(site).toContain('map "$request_method:$uri" $overvisor_sign_out_method { "GET:/oauth2/sign_out" 0; "~:/oauth2/sign_out$" 1; default 0; }')
+    expect(site.indexOf('if ($overvisor_sign_out_method) { return 405; }')).toBeGreaterThan(0)
+    expect(site.indexOf('if ($overvisor_sign_out_method)')).toBeLessThan(site.indexOf('if ($overvisor_sign_out_args)'))
+  })
+  it('the client cannot choose oauth2-proxy\'s redirect with a header; the app passes none of the client\'s headers on', () => {
+    const passes = site.split(/\n\s*location /).filter((l) => l.includes('proxy_pass '))
+    expect(passes).toHaveLength(3)
+    for (const l of passes) for (const h of ['X-Auth-Request-Redirect', 'X-Forwarded-Uri']) expect(l).toContain(`proxy_set_header ${h} "";`)
+    for (const l of container.split(/\n\s*location /).filter((x) => x.includes('proxy_pass '))) expect(l).toContain('proxy_pass_request_headers off;')
   })
 })
 

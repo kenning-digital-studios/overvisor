@@ -1,0 +1,128 @@
+[
+ {
+  "endtime": 1791144420,
+  "id": "",
+  "log": [
+   "INFO: starting new backup job: vzdump --notes-template '{{guestname}} nightly' --all 1 --exclude 245,290,291 --quiet 1 --storage backup-a --mode snapshot --prune-backups 'keep-daily=7,keep-weekly=4'",
+   "INFO: skip external VMs: (others)",
+   "INFO: Backup job finished successfully",
+   "TASK OK"
+  ],
+  "node": "node1",
+  "saved": "1",
+  "starttime": 1791144000,
+  "status": "OK",
+  "type": "vzdump",
+  "upid": "UPID:node1:00006000:00A06000:6AC2B040:vzdump::root@pam:",
+  "user": "root@pam"
+ },
+ {
+  "endtime": 1791144480,
+  "id": "",
+  "log": [
+   "INFO: starting new backup job: vzdump --notes-template '{{guestname}} nightly' --all 1 --exclude 245,290,291 --quiet 1 --storage backup-a --mode snapshot --prune-backups 'keep-daily=7,keep-weekly=4'",
+   "INFO: skip external VMs: (others)",
+   "INFO: Backup job finished successfully",
+   "TASK OK"
+  ],
+  "node": "node2",
+  "saved": "1",
+  "starttime": 1791144000,
+  "status": "OK",
+  "type": "vzdump",
+  "upid": "UPID:node2:00006001:00A06001:6AC2B040:vzdump::root@pam:",
+  "user": "root@pam"
+ },
+ {
+  "endtime": 1791144540,
+  "id": "",
+  "log": [
+   "INFO: starting new backup job: vzdump --notes-template '{{guestname}} nightly' --all 1 --exclude 245,290,291 --quiet 1 --storage backup-a --mode snapshot --prune-backups 'keep-daily=7,keep-weekly=4'",
+   "INFO: skip external VMs: (others)",
+   "INFO: Backup job finished successfully",
+   "TASK OK"
+  ],
+  "node": "node3",
+  "saved": "1",
+  "starttime": 1791144000,
+  "status": "OK",
+  "type": "vzdump",
+  "upid": "UPID:node3:00006002:00A06002:6AC2B040:vzdump::root@pam:",
+  "user": "root@pam"
+ },
+ {
+  "endtime": 1791144600,
+  "id": "",
+  "log": [
+   "INFO: starting new backup job: vzdump --notes-template '{{guestname}} nightly' --all 1 --exclude 245,290,291 --quiet 1 --storage backup-a --mode snapshot --prune-backups 'keep-daily=7,keep-weekly=4'",
+   "INFO: skip external VMs: (others)",
+   "INFO: Backup job finished successfully",
+   "TASK OK"
+  ],
+  "node": "node4",
+  "saved": "1",
+  "starttime": 1791144000,
+  "status": "OK",
+  "type": "vzdump",
+  "upid": "UPID:node4:00006003:00A06003:6AC2B040:vzdump::root@pam:",
+  "user": "root@pam"
+ },
+ {
+  "endtime": 1791144660,
+  "id": "",
+  "log": [
+   "INFO: starting new backup job: vzdump --notes-template '{{guestname}} nightly' --all 1 --exclude 245,290,291 --quiet 1 --storage backup-a --mode snapshot --prune-backups 'keep-daily=7,keep-weekly=4'",
+   "INFO: skip external VMs: (others)",
+   "INFO: Backup job finished successfully",
+   "TASK OK"
+  ],
+  "node": "node5",
+  "saved": "1",
+  "starttime": 1791144000,
+  "status": "OK",
+  "type": "vzdump",
+  "upid": "UPID:node5:00006004:00A06004:6AC2B040:vzdump::root@pam:",
+  "user": "root@pam"
+ },
+ {
+  "endtime": 1791144700,
+  "id": "245",
+  "log": [
+   "INFO: trying to get global lock - waiting...",
+   "INFO: got global lock",
+   "INFO: starting new backup job: vzdump 245 290 --mode snapshot --storage backup-a-enc --quiet 1 --notes-template '{{guestname}}'",
+   "INFO: skip external VMs: 290",
+   "INFO: Starting Backup of VM 245 (qemu)",
+   "INFO: Backup job finished successfully",
+   "TASK OK"
+  ],
+  "node": "node2",
+  "saved": "1",
+  "starttime": 1791144000,
+  "status": "OK",
+  "type": "vzdump",
+  "upid": "UPID:node2:00006005:00A06005:6AC2B040:vzdump:245:root@pam:",
+  "user": "root@pam"
+ },
+ {
+  "endtime": 1791144560,
+  "id": "290",
+  "log": [
+   "INFO: trying to get global lock - waiting...",
+   "INFO: got global lock",
+   "INFO: starting new backup job: vzdump 245 290 --mode snapshot --storage backup-a-enc --quiet 1 --notes-template '{{guestname}}'",
+   "INFO: skip external VMs: 245",
+   "INFO: Starting Backup of VM 290 (qemu)",
+   "ERROR: Backup of VM 290 failed - job failed with err -5 - Input/output error",
+   "INFO: Backup job finished with errors",
+   "TASK ERROR: job errors"
+  ],
+  "node": "node1",
+  "saved": "1",
+  "starttime": 1791144000,
+  "status": "job errors",
+  "type": "vzdump",
+  "upid": "UPID:node1:00006006:00A06006:6AC2B040:vzdump:290:root@pam:",
+  "user": "root@pam"
+ }
+]

@@ -2,6 +2,7 @@
 // Who is signed in and what they may do (ACT-01), from GET /api/v1/me. Fetched once per page load and every 5 min.
 import { useSyncExternalStore } from 'react'
 import { IS_LIVE, opsFor } from '../data'
+import { SIGN_OUT } from '../data/ops'
 import { currentCluster, getDefaultCluster, onClusterChange } from './cluster'
 
 /** @typedef {import('../data/types').Me} Me */
@@ -57,10 +58,34 @@ export function writeGate(m) {
   return { allowed: true, reason: null }
 }
 
+/** Why the forms behind "New" do not open, or null. Without an ops token nothing can be created by anyone. A viewer of a
+ * cluster that can be changed may look at the forms (PROV-01), which then say "Needs overvisor-admins" themselves. */
+export function newReason(m) {
+  const gate = writeGate(m)
+  if (gate.allowed || (m && m.user !== null && m.writes)) return null
+  return m?.writes_reason ?? gate.reason
+}
+
+/** What the figures say about alerts: { value, sub }. Without an Alertmanager, or when it did not answer, nobody knows
+ * whether something fires. */
+export function alertFigure({ configured, error, count }) {
+  if (configured === false) return { value: 'Not set up', sub: 'Set OVERVISOR_ALERTS_URL' }
+  if (error || count == null) return { value: 'Unknown', sub: error ? 'Alertmanager not reachable' : null }
+  return { value: count === 0 ? 'None' : `${count} firing`, sub: null }
+}
+
 /** "Admin", "Viewer", or "No role" for the header. */
 export function roleLabel(m) {
   if (!m || m.user === null) return null
   return m.roles.includes('admin') ? 'Admin' : m.roles.includes('viewer') ? 'Viewer' : 'No role'
+}
+
+/**
+ * OIDC-01: where "Sign out" goes. The API's own address also ends the provider's session; nothing else is taken.
+ * @param {Me|null} m
+ */
+export function signOutHref(m) {
+  return m?.sign_out === SIGN_OUT ? SIGN_OUT : '/oauth2/sign_out'
 }
 
 /** For tests: forget the cached answer. */
