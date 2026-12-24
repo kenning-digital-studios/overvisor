@@ -74,3 +74,24 @@ test('running tasks add no width to the top bar: still one row at 1920 px, and t
   expect(await width()).toBe(idle)
   expect(await page.getByRole('banner').evaluate((el) => el.offsetHeight)).toBeLessThan(60)
 })
+
+test('the timer never changes the top bar: same pill width and bar height at every age and window width', async ({ page }) => {
+  // Date.now can be moved forward, so that the label shows any age while the page itself keeps running.
+  await page.addInitScript(() => { const real = Date.now.bind(Date); window.__ahead = 0; Date.now = () => real() + window.__ahead * 1000 })
+  await page.goto('/__mock/session?role=admin') // a session of its own: other tests make the shared one stale
+  await page.setViewportSize({ width: 1920, height: 800 })
+  await page.goto('/guests')
+  const pill = page.getByTestId('live-status')
+  await expect(pill).toHaveText(/^Live · \d+s ago$/)
+  const seen = {}
+  for (const [ahead, text] of [[0, /^Live · \ds ago$/], [25, /^Live · [23]\ds ago$/], [80, /^Live · [89]\ds ago$/], [240, /^Live · 4m ago$/]]) {
+    await page.evaluate((s) => { window.__ahead = s }, ahead)
+    await expect(pill).toHaveText(text, { timeout: 15_000 })
+    seen[ahead] = { pill: await pill.evaluate((el) => el.getBoundingClientRect().width) }
+    for (let width = 1280; width <= 2200; width += 40) {
+      await page.setViewportSize({ width, height: 800 })
+      seen[ahead][width] = await page.getByRole('banner').evaluate((el) => el.offsetHeight)
+    }
+  }
+  for (const ahead of [25, 80, 240]) expect(seen[ahead]).toEqual(seen[0])
+})

@@ -75,7 +75,7 @@ describe('routes', () => {
     expect(live.resources).toEqual(capture.cluster_resources)
   })
 
-  it('getMeta reports fetched_at for the "updated N s ago" label', async () => {
+  it('getMeta reports fetched_at for the "N s ago" label', async () => {
     expect((await pve.getMeta()).pve_version).toBe('9.3.1')
     expect(getLiveStatus()).toEqual({ state: 'live', fetchedAt: 1765584000.5, message: null })
   })

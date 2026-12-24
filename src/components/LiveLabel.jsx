@@ -36,7 +36,8 @@ export default function LiveLabel() {
     <span tabIndex={0} role="status" data-testid="live-status" data-state={status.state} aria-describedby={why}
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ring-1 ring-inset ${TONES[d.tone]} ${focusRing}`}>
       <span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOTS[d.tone]}`} />
-      {d.text}
+      {/* The age has a fixed width: the bar must not move when it goes from 9 to 10 seconds. */}
+      {d.age ? <span>{d.lead} · <span data-testid="live-age" className="inline-block min-w-[3.25rem]">{d.age}</span></span> : d.text}
     </span>
   )
   return (

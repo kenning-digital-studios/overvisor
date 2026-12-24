@@ -14,7 +14,7 @@ test.beforeEach(async ({ request }) => {
 
 test('guests page on live data: table, tiles, "Live · updated" label, no capture wording', async ({ page, request }) => {
   await page.goto('/guests')
-  await expect(page.getByTestId('live-status')).toHaveText(/^Live · updated \d+s ago$/)
+  await expect(page.getByTestId('live-status')).toHaveText(/^Live · \d+s ago$/)
   await expect(page.getByTestId('live-status')).toHaveAttribute('data-state', 'live')
   await expect(page.getByTestId('tile-running')).toContainText('23')
   await expect(page.getByTestId('tile-templates')).toContainText('2')
@@ -45,7 +45,7 @@ test('a VM page on live data: header, charts, snapshots, day and week charts', a
   await expect(page.getByText(/^One-minute averages, /)).toBeVisible()
   await expect(page.getByTestId('fact-snapshots')).toContainText('0')
   await expect(page.getByTestId('disk-list')).toBeVisible()
-  await expect(page.getByTestId('live-status')).toHaveText(/^Live · updated \d+s ago$/)
+  await expect(page.getByTestId('live-status')).toHaveText(/^Live · \d+s ago$/)
   await expect(page.getByTestId('as-of')).toContainText('Live metrics (uptime, health, charts) as of')
   // A guest with no example config still opens (the mock answers with a minimal one), and nothing says "prototype".
   // (UI-02 gave erp1, 210, a synthetic config for its Overview; 236 still has none.)
@@ -84,7 +84,7 @@ test('fetches /live every 30 s, not on every 10 s poll', async ({ page, request 
 test('stale: amber "Stale" label, data still shown', async ({ page, request }) => {
   await setMode(request, 'stale')
   await page.goto('/guests')
-  await expect(page.getByTestId('live-status')).toHaveText(/^Stale · updated \d+s ago$/)
+  await expect(page.getByTestId('live-status')).toHaveText(/^Stale · \d+s ago$/)
   await expect(page.getByTestId('live-status')).toHaveAttribute('data-state', 'stale')
   await expect(page.locator('tr[data-vmid]')).toHaveCount(23)
 })
@@ -125,7 +125,7 @@ test.describe('screenshots', () => {
   test('live header, guests and VM 218 (dark)', async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.setItem('pm:theme', 'dark') } catch { /* ignore */ } })
     await page.goto('/guests')
-    await expect(page.getByTestId('live-status')).toHaveText(/^Live · updated \d+s ago$/)
+    await expect(page.getByTestId('live-status')).toHaveText(/^Live · \d+s ago$/)
     await expect(page.locator('tr[data-vmid]')).toHaveCount(23)
     await page.mouse.move(0, 0)
     await page.screenshot({ path: 'docs/screenshots/live-guests-dark.png' })
