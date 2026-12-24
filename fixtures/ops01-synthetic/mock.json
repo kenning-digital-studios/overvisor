@@ -1,0 +1,3112 @@
+{
+ "_about": "Made-up test data for OPS-01 in the shapes of the Proxmox VE 9.3.1 apidoc and the Alertmanager v2 API: what fixtures/acme-lab/ does not have.",
+ "content": {
+  "local": [
+   {
+    "volid": "local:iso/ubuntu-26.04-live-server-amd64.iso",
+    "format": "iso",
+    "size": 3221225472,
+    "ctime": 1789074400,
+    "content": "iso"
+   },
+   {
+    "volid": "local:iso/debian-13.2.0-amd64-netinst.iso",
+    "format": "iso",
+    "size": 754974720,
+    "ctime": 1788074400,
+    "content": "iso"
+   },
+   {
+    "volid": "local:iso/virtio-win-0.1.285.iso",
+    "format": "iso",
+    "size": 754974720,
+    "ctime": 1787074400,
+    "content": "iso"
+   },
+   {
+    "volid": "local:iso/Win2025_STD_EN.iso",
+    "format": "iso",
+    "size": 6442450944,
+    "ctime": 1784074400,
+    "content": "iso"
+   },
+   {
+    "volid": "local:vztmpl/debian-13-standard_13.1-1_amd64.tar.zst",
+    "format": "tzst",
+    "size": 131000000,
+    "ctime": 1788595200,
+    "content": "vztmpl"
+   },
+   {
+    "volid": "local:vztmpl/ubuntu-26.04-standard_26.04-1_amd64.tar.zst",
+    "format": "tzst",
+    "size": 150000000,
+    "ctime": 1790323200,
+    "content": "vztmpl"
+   },
+   {
+    "volid": "local:backup/vzdump-qemu-218-2026_10_02-08_01_49.vma.zst",
+    "format": "vma.zst",
+    "size": 11333333333,
+    "ctime": 1790928109,
+    "content": "backup",
+    "vmid": 218,
+    "subtype": "qemu",
+    "notes": "by hand before upgrade"
+   },
+   {
+    "volid": "local:backup/vzdump-qemu-214-2026_10_02-08_01_53.vma.zst",
+    "format": "vma.zst",
+    "size": 7000000000,
+    "ctime": 1790928113,
+    "content": "backup",
+    "vmid": 214,
+    "subtype": "qemu",
+    "notes": "by hand before upgrade"
+   },
+   {
+    "volid": "local:backup/vzdump-qemu-205-2026_10_02-08_01_51.vma.zst",
+    "format": "vma.zst",
+    "size": 6000000000,
+    "ctime": 1790928111,
+    "content": "backup",
+    "vmid": 205,
+    "subtype": "qemu",
+    "notes": "by hand before upgrade"
+   },
+   {
+    "volid": "local:backup/vzdump-qemu-231-2026_10_02-08_01_43.vma.zst",
+    "format": "vma.zst",
+    "size": 13333333333,
+    "ctime": 1790928103,
+    "content": "backup",
+    "vmid": 231,
+    "subtype": "qemu",
+    "notes": "by hand before upgrade"
+   },
+   {
+    "volid": "local:backup/vzdump-qemu-266-2026_10_02-08_02_00.vma.zst",
+    "format": "vma.zst",
+    "size": 3000000000,
+    "ctime": 1790928120,
+    "content": "backup",
+    "vmid": 266,
+    "subtype": "qemu",
+    "notes": "by hand before upgrade"
+   }
+  ],
+  "backup-a": [
+   {
+    "volid": "backup-a:backup/vm/218/2026-10-04T20:01:49Z",
+    "format": "pbs-vm",
+    "size": 34000000000,
+    "ctime": 1791144109,
+    "content": "backup",
+    "vmid": 218,
+    "subtype": "qemu",
+    "notes": "shop1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "none",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/218/2026-10-03T20:01:49Z",
+    "format": "pbs-vm",
+    "size": 34010000000,
+    "ctime": 1791057709,
+    "content": "backup",
+    "vmid": 218,
+    "subtype": "qemu",
+    "notes": "shop1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/218/2026-10-02T20:01:49Z",
+    "format": "pbs-vm",
+    "size": 34020000000,
+    "ctime": 1790971309,
+    "content": "backup",
+    "vmid": 218,
+    "subtype": "qemu",
+    "notes": "shop1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/218/2026-09-27T20:01:49Z",
+    "format": "pbs-vm",
+    "size": 34030000000,
+    "ctime": 1790539309,
+    "content": "backup",
+    "vmid": 218,
+    "subtype": "qemu",
+    "notes": "shop1 nightly",
+    "protected": 1,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/214/2026-10-04T20:01:53Z",
+    "format": "pbs-vm",
+    "size": 21000000000,
+    "ctime": 1791144113,
+    "content": "backup",
+    "vmid": 214,
+    "subtype": "qemu",
+    "notes": "crm1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "none",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/214/2026-10-03T20:01:53Z",
+    "format": "pbs-vm",
+    "size": 21010000000,
+    "ctime": 1791057713,
+    "content": "backup",
+    "vmid": 214,
+    "subtype": "qemu",
+    "notes": "crm1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/214/2026-10-02T20:01:53Z",
+    "format": "pbs-vm",
+    "size": 21020000000,
+    "ctime": 1790971313,
+    "content": "backup",
+    "vmid": 214,
+    "subtype": "qemu",
+    "notes": "crm1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/214/2026-09-27T20:01:53Z",
+    "format": "pbs-vm",
+    "size": 21030000000,
+    "ctime": 1790539313,
+    "content": "backup",
+    "vmid": 214,
+    "subtype": "qemu",
+    "notes": "crm1 nightly",
+    "protected": 1,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/205/2026-10-04T20:01:51Z",
+    "format": "pbs-vm",
+    "size": 18000000000,
+    "ctime": 1791144111,
+    "content": "backup",
+    "vmid": 205,
+    "subtype": "qemu",
+    "notes": "db1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "none",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/205/2026-10-03T20:01:51Z",
+    "format": "pbs-vm",
+    "size": 18010000000,
+    "ctime": 1791057711,
+    "content": "backup",
+    "vmid": 205,
+    "subtype": "qemu",
+    "notes": "db1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/205/2026-10-02T20:01:51Z",
+    "format": "pbs-vm",
+    "size": 18020000000,
+    "ctime": 1790971311,
+    "content": "backup",
+    "vmid": 205,
+    "subtype": "qemu",
+    "notes": "db1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/205/2026-09-27T20:01:51Z",
+    "format": "pbs-vm",
+    "size": 18030000000,
+    "ctime": 1790539311,
+    "content": "backup",
+    "vmid": 205,
+    "subtype": "qemu",
+    "notes": "db1 nightly",
+    "protected": 1,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/231/2026-10-04T20:01:43Z",
+    "format": "pbs-vm",
+    "size": 40000000000,
+    "ctime": 1791144103,
+    "content": "backup",
+    "vmid": 231,
+    "subtype": "qemu",
+    "notes": "demo1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "none",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/231/2026-10-03T20:01:43Z",
+    "format": "pbs-vm",
+    "size": 40010000000,
+    "ctime": 1791057703,
+    "content": "backup",
+    "vmid": 231,
+    "subtype": "qemu",
+    "notes": "demo1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/231/2026-10-02T20:01:43Z",
+    "format": "pbs-vm",
+    "size": 40020000000,
+    "ctime": 1790971303,
+    "content": "backup",
+    "vmid": 231,
+    "subtype": "qemu",
+    "notes": "demo1 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/231/2026-09-27T20:01:43Z",
+    "format": "pbs-vm",
+    "size": 40030000000,
+    "ctime": 1790539303,
+    "content": "backup",
+    "vmid": 231,
+    "subtype": "qemu",
+    "notes": "demo1 nightly",
+    "protected": 1,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/266/2026-10-04T20:02:00Z",
+    "format": "pbs-vm",
+    "size": 9000000000,
+    "ctime": 1791144120,
+    "content": "backup",
+    "vmid": 266,
+    "subtype": "qemu",
+    "notes": "queue2 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "none",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/266/2026-10-03T20:02:00Z",
+    "format": "pbs-vm",
+    "size": 9010000000,
+    "ctime": 1791057720,
+    "content": "backup",
+    "vmid": 266,
+    "subtype": "qemu",
+    "notes": "queue2 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/266/2026-10-02T20:02:00Z",
+    "format": "pbs-vm",
+    "size": 9020000000,
+    "ctime": 1790971320,
+    "content": "backup",
+    "vmid": 266,
+    "subtype": "qemu",
+    "notes": "queue2 nightly",
+    "protected": 0,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   },
+   {
+    "volid": "backup-a:backup/vm/266/2026-09-27T20:02:00Z",
+    "format": "pbs-vm",
+    "size": 9030000000,
+    "ctime": 1790539320,
+    "content": "backup",
+    "vmid": 266,
+    "subtype": "qemu",
+    "notes": "queue2 nightly",
+    "protected": 1,
+    "verification": {
+     "state": "ok",
+     "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+    }
+   }
+  ],
+  "backup-a-enc": [],
+  "backup-b-enc": []
+ },
+ "disks": {
+  "node2": [
+   {
+    "devpath": "/dev/nvme0n1",
+    "model": "Samsung SSD 990 PRO 2TB",
+    "serial": "SMOCK00000001",
+    "size": 2000398934016,
+    "type": "nvme",
+    "health": "PASSED",
+    "wearout": 97,
+    "used": "LVM",
+    "gpt": 1,
+    "mounted": 0
+   },
+   {
+    "devpath": "/dev/sda",
+    "model": "Samsung SSD 870 EVO 1TB",
+    "serial": "SMOCK00000002",
+    "size": 1000204886016,
+    "type": "ssd",
+    "health": "PASSED",
+    "wearout": 88,
+    "used": "lvmthin",
+    "gpt": 1,
+    "mounted": 0
+   }
+  ],
+  "node4": [
+   {
+    "devpath": "/dev/nvme0n1",
+    "model": "WD Red SN700 1TB",
+    "serial": "SMOCK00000003",
+    "size": 1000204886016,
+    "type": "nvme",
+    "health": "PASSED",
+    "wearout": 61,
+    "used": "LVM",
+    "gpt": 1,
+    "mounted": 0
+   }
+  ],
+  "node5": [
+   {
+    "devpath": "/dev/nvme0n1",
+    "model": "Crucial T500 2TB",
+    "serial": "SMOCK00000004",
+    "size": 2000398934016,
+    "type": "nvme",
+    "health": "PASSED",
+    "wearout": 97,
+    "used": "LVM",
+    "gpt": 1,
+    "mounted": 0
+   }
+  ],
+  "node1": [
+   {
+    "devpath": "/dev/nvme0n1",
+    "model": "Samsung SSD 990 PRO 4TB",
+    "serial": "SMOCK00000005",
+    "size": 4000787030016,
+    "type": "nvme",
+    "health": "PASSED",
+    "wearout": 97,
+    "used": "LVM",
+    "gpt": 1,
+    "mounted": 0
+   },
+   {
+    "devpath": "/dev/nvme1n1",
+    "model": "Samsung SSD 990 PRO 4TB",
+    "serial": "SMOCK00000006",
+    "size": 4000787030016,
+    "type": "nvme",
+    "health": "PASSED",
+    "wearout": 88,
+    "used": "lvmthin",
+    "gpt": 1,
+    "mounted": 0
+   }
+  ]
+ },
+ "updates": {
+  "node2": [],
+  "node4": [
+   {
+    "Package": "pve-manager",
+    "OldVersion": "9.3.1",
+    "Version": "9.3.2",
+    "Origin": "Proxmox",
+    "Priority": "important",
+    "Section": "admin"
+   },
+   {
+    "Package": "proxmox-kernel-7.0",
+    "OldVersion": "7.0.0-1",
+    "Version": "7.0.0-2",
+    "Origin": "Proxmox",
+    "Priority": "optional",
+    "Section": "kernel"
+   }
+  ],
+  "node5": [],
+  "node1": []
+ },
+ "subscription": {
+  "status": "notfound",
+  "message": "There is no subscription key",
+  "checktime": 1791169200
+ },
+ "tasks": {
+  "node2": [
+   {
+    "upid": "UPID:node2:00005000:00905000:6AC356A8:vzdump::root@pam:",
+    "node": "node2",
+    "pid": 20480,
+    "pstart": 9457664,
+    "starttime": 1791186600,
+    "endtime": 1791186637,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005001:00905001:6AC32C78:qmstart:214:root@pam:",
+    "node": "node2",
+    "pid": 20481,
+    "pstart": 9457665,
+    "starttime": 1791175800,
+    "endtime": 1791175837,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005002:00905002:6AC30248:qmshutdown:248:admin@pve:",
+    "node": "node2",
+    "pid": 20482,
+    "pstart": 9457666,
+    "starttime": 1791165000,
+    "endtime": 1791165037,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005003:00905003:6AC2D818:vncproxy:218:admin@pve:",
+    "node": "node2",
+    "pid": 20483,
+    "pstart": 9457667,
+    "starttime": 1791154200,
+    "endtime": 1791154237,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005004:00905004:6AC2ADE8:qmigrate:231:root@pam:",
+    "node": "node2",
+    "pid": 20484,
+    "pstart": 9457668,
+    "starttime": 1791143400,
+    "endtime": 1791143437,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005005:00905005:6AC283B8:vzdump:205:root@pam:",
+    "node": "node2",
+    "pid": 20485,
+    "pstart": 9457669,
+    "starttime": 1791132600,
+    "endtime": 1791132637,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node2:00005006:00905006:6AC25988:aptupdate::root@pam:",
+    "node": "node2",
+    "pid": 20486,
+    "pstart": 9457670,
+    "starttime": 1791121800,
+    "endtime": 1791121837,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005007:00905007:6AC22F58:qmsnapshot:214:admin@pve:",
+    "node": "node2",
+    "pid": 20487,
+    "pstart": 9457671,
+    "starttime": 1791111000,
+    "endtime": 1791111037,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005008:00905008:6AC20528:vzdump::root@pam:",
+    "node": "node2",
+    "pid": 20488,
+    "pstart": 9457672,
+    "starttime": 1791100200,
+    "endtime": 1791100237,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005009:00905009:6AC1DAF8:qmstart:214:root@pam:",
+    "node": "node2",
+    "pid": 20489,
+    "pstart": 9457673,
+    "starttime": 1791089400,
+    "endtime": 1791089437,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000500A:0090500A:6AC1B0C8:qmshutdown:248:admin@pve:",
+    "node": "node2",
+    "pid": 20490,
+    "pstart": 9457674,
+    "starttime": 1791078600,
+    "endtime": 1791078637,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:0000500B:0090500B:6AC18698:vncproxy:218:admin@pve:",
+    "node": "node2",
+    "pid": 20491,
+    "pstart": 9457675,
+    "starttime": 1791067800,
+    "endtime": 1791067837,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000500C:0090500C:6AC15C68:qmigrate:231:root@pam:",
+    "node": "node2",
+    "pid": 20492,
+    "pstart": 9457676,
+    "starttime": 1791057000,
+    "endtime": 1791057037,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000500D:0090500D:6AC13238:vzdump:205:root@pam:",
+    "node": "node2",
+    "pid": 20493,
+    "pstart": 9457677,
+    "starttime": 1791046200,
+    "endtime": 1791046237,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node2:0000500E:0090500E:6AC10808:aptupdate::root@pam:",
+    "node": "node2",
+    "pid": 20494,
+    "pstart": 9457678,
+    "starttime": 1791035400,
+    "endtime": 1791035437,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:0000500F:0090500F:6AC0DDD8:qmsnapshot:214:admin@pve:",
+    "node": "node2",
+    "pid": 20495,
+    "pstart": 9457679,
+    "starttime": 1791024600,
+    "endtime": 1791024637,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005010:00905010:6AC0B3A8:vzdump::root@pam:",
+    "node": "node2",
+    "pid": 20496,
+    "pstart": 9457680,
+    "starttime": 1791013800,
+    "endtime": 1791013837,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005011:00905011:6AC08978:qmstart:214:root@pam:",
+    "node": "node2",
+    "pid": 20497,
+    "pstart": 9457681,
+    "starttime": 1791003000,
+    "endtime": 1791003037,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005012:00905012:6AC05F48:qmshutdown:248:admin@pve:",
+    "node": "node2",
+    "pid": 20498,
+    "pstart": 9457682,
+    "starttime": 1790992200,
+    "endtime": 1790992237,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005013:00905013:6AC03518:vncproxy:218:admin@pve:",
+    "node": "node2",
+    "pid": 20499,
+    "pstart": 9457683,
+    "starttime": 1790981400,
+    "endtime": 1790981437,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005014:00905014:6AC00AE8:qmigrate:231:root@pam:",
+    "node": "node2",
+    "pid": 20500,
+    "pstart": 9457684,
+    "starttime": 1790970600,
+    "endtime": 1790970637,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005015:00905015:6ABFE0B8:vzdump:205:root@pam:",
+    "node": "node2",
+    "pid": 20501,
+    "pstart": 9457685,
+    "starttime": 1790959800,
+    "endtime": 1790959837,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node2:00005016:00905016:6ABFB688:aptupdate::root@pam:",
+    "node": "node2",
+    "pid": 20502,
+    "pstart": 9457686,
+    "starttime": 1790949000,
+    "endtime": 1790949037,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005017:00905017:6ABF8C58:qmsnapshot:214:admin@pve:",
+    "node": "node2",
+    "pid": 20503,
+    "pstart": 9457687,
+    "starttime": 1790938200,
+    "endtime": 1790938237,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005018:00905018:6ABF6228:vzdump::root@pam:",
+    "node": "node2",
+    "pid": 20504,
+    "pstart": 9457688,
+    "starttime": 1790927400,
+    "endtime": 1790927437,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:00005019:00905019:6ABF37F8:qmstart:214:root@pam:",
+    "node": "node2",
+    "pid": 20505,
+    "pstart": 9457689,
+    "starttime": 1790916600,
+    "endtime": 1790916637,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000501A:0090501A:6ABF0DC8:qmshutdown:248:admin@pve:",
+    "node": "node2",
+    "pid": 20506,
+    "pstart": 9457690,
+    "starttime": 1790905800,
+    "endtime": 1790905837,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node2:0000501B:0090501B:6ABEE398:vncproxy:218:admin@pve:",
+    "node": "node2",
+    "pid": 20507,
+    "pstart": 9457691,
+    "starttime": 1790895000,
+    "endtime": 1790895037,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000501C:0090501C:6ABEB968:qmigrate:231:root@pam:",
+    "node": "node2",
+    "pid": 20508,
+    "pstart": 9457692,
+    "starttime": 1790884200,
+    "endtime": 1790884237,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000501D:0090501D:6ABE8F38:vzdump:205:root@pam:",
+    "node": "node2",
+    "pid": 20509,
+    "pstart": 9457693,
+    "starttime": 1790873400,
+    "endtime": 1790873437,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   }
+  ],
+  "node4": [
+   {
+    "upid": "UPID:node4:00005064:00905064:6AC34898:qmstart:214:root@pam:",
+    "node": "node4",
+    "pid": 20580,
+    "pstart": 9457764,
+    "starttime": 1791183000,
+    "endtime": 1791183037,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005065:00905065:6AC31E68:qmshutdown:248:admin@pve:",
+    "node": "node4",
+    "pid": 20581,
+    "pstart": 9457765,
+    "starttime": 1791172200,
+    "endtime": 1791172237,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:00005066:00905066:6AC2F438:vncproxy:218:admin@pve:",
+    "node": "node4",
+    "pid": 20582,
+    "pstart": 9457766,
+    "starttime": 1791161400,
+    "endtime": 1791161437,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005067:00905067:6AC2CA08:qmigrate:231:root@pam:",
+    "node": "node4",
+    "pid": 20583,
+    "pstart": 9457767,
+    "starttime": 1791150600,
+    "endtime": 1791150637,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005068:00905068:6AC29FD8:vzdump:205:root@pam:",
+    "node": "node4",
+    "pid": 20584,
+    "pstart": 9457768,
+    "starttime": 1791139800,
+    "endtime": 1791139837,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node4:00005069:00905069:6AC275A8:aptupdate::root@pam:",
+    "node": "node4",
+    "pid": 20585,
+    "pstart": 9457769,
+    "starttime": 1791129000,
+    "endtime": 1791129037,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:0000506A:0090506A:6AC24B78:qmsnapshot:214:admin@pve:",
+    "node": "node4",
+    "pid": 20586,
+    "pstart": 9457770,
+    "starttime": 1791118200,
+    "endtime": 1791118237,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:0000506B:0090506B:6AC22148:vzdump::root@pam:",
+    "node": "node4",
+    "pid": 20587,
+    "pstart": 9457771,
+    "starttime": 1791107400,
+    "endtime": 1791107437,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:0000506C:0090506C:6AC1F718:qmstart:214:root@pam:",
+    "node": "node4",
+    "pid": 20588,
+    "pstart": 9457772,
+    "starttime": 1791096600,
+    "endtime": 1791096637,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000506D:0090506D:6AC1CCE8:qmshutdown:248:admin@pve:",
+    "node": "node4",
+    "pid": 20589,
+    "pstart": 9457773,
+    "starttime": 1791085800,
+    "endtime": 1791085837,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:0000506E:0090506E:6AC1A2B8:vncproxy:218:admin@pve:",
+    "node": "node4",
+    "pid": 20590,
+    "pstart": 9457774,
+    "starttime": 1791075000,
+    "endtime": 1791075037,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000506F:0090506F:6AC17888:qmigrate:231:root@pam:",
+    "node": "node4",
+    "pid": 20591,
+    "pstart": 9457775,
+    "starttime": 1791064200,
+    "endtime": 1791064237,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005070:00905070:6AC14E58:vzdump:205:root@pam:",
+    "node": "node4",
+    "pid": 20592,
+    "pstart": 9457776,
+    "starttime": 1791053400,
+    "endtime": 1791053437,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node4:00005071:00905071:6AC12428:aptupdate::root@pam:",
+    "node": "node4",
+    "pid": 20593,
+    "pstart": 9457777,
+    "starttime": 1791042600,
+    "endtime": 1791042637,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:00005072:00905072:6AC0F9F8:qmsnapshot:214:admin@pve:",
+    "node": "node4",
+    "pid": 20594,
+    "pstart": 9457778,
+    "starttime": 1791031800,
+    "endtime": 1791031837,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:00005073:00905073:6AC0CFC8:vzdump::root@pam:",
+    "node": "node4",
+    "pid": 20595,
+    "pstart": 9457779,
+    "starttime": 1791021000,
+    "endtime": 1791021037,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:00005074:00905074:6AC0A598:qmstart:214:root@pam:",
+    "node": "node4",
+    "pid": 20596,
+    "pstart": 9457780,
+    "starttime": 1791010200,
+    "endtime": 1791010237,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005075:00905075:6AC07B68:qmshutdown:248:admin@pve:",
+    "node": "node4",
+    "pid": 20597,
+    "pstart": 9457781,
+    "starttime": 1790999400,
+    "endtime": 1790999437,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:00005076:00905076:6AC05138:vncproxy:218:admin@pve:",
+    "node": "node4",
+    "pid": 20598,
+    "pstart": 9457782,
+    "starttime": 1790988600,
+    "endtime": 1790988637,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005077:00905077:6AC02708:qmigrate:231:root@pam:",
+    "node": "node4",
+    "pid": 20599,
+    "pstart": 9457783,
+    "starttime": 1790977800,
+    "endtime": 1790977837,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005078:00905078:6ABFFCD8:vzdump:205:root@pam:",
+    "node": "node4",
+    "pid": 20600,
+    "pstart": 9457784,
+    "starttime": 1790967000,
+    "endtime": 1790967037,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node4:00005079:00905079:6ABFD2A8:aptupdate::root@pam:",
+    "node": "node4",
+    "pid": 20601,
+    "pstart": 9457785,
+    "starttime": 1790956200,
+    "endtime": 1790956237,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:0000507A:0090507A:6ABFA878:qmsnapshot:214:admin@pve:",
+    "node": "node4",
+    "pid": 20602,
+    "pstart": 9457786,
+    "starttime": 1790945400,
+    "endtime": 1790945437,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:0000507B:0090507B:6ABF7E48:vzdump::root@pam:",
+    "node": "node4",
+    "pid": 20603,
+    "pstart": 9457787,
+    "starttime": 1790934600,
+    "endtime": 1790934637,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:0000507C:0090507C:6ABF5418:qmstart:214:root@pam:",
+    "node": "node4",
+    "pid": 20604,
+    "pstart": 9457788,
+    "starttime": 1790923800,
+    "endtime": 1790923837,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000507D:0090507D:6ABF29E8:qmshutdown:248:admin@pve:",
+    "node": "node4",
+    "pid": 20605,
+    "pstart": 9457789,
+    "starttime": 1790913000,
+    "endtime": 1790913037,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node4:0000507E:0090507E:6ABEFFB8:vncproxy:218:admin@pve:",
+    "node": "node4",
+    "pid": 20606,
+    "pstart": 9457790,
+    "starttime": 1790902200,
+    "endtime": 1790902237,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000507F:0090507F:6ABED588:qmigrate:231:root@pam:",
+    "node": "node4",
+    "pid": 20607,
+    "pstart": 9457791,
+    "starttime": 1790891400,
+    "endtime": 1790891437,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005080:00905080:6ABEAB58:vzdump:205:root@pam:",
+    "node": "node4",
+    "pid": 20608,
+    "pstart": 9457792,
+    "starttime": 1790880600,
+    "endtime": 1790880637,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node4:00005081:00905081:6ABE8128:aptupdate::root@pam:",
+    "node": "node4",
+    "pid": 20609,
+    "pstart": 9457793,
+    "starttime": 1790869800,
+    "endtime": 1790869837,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   }
+  ],
+  "node5": [
+   {
+    "upid": "UPID:node3:000050C8:009050C8:6AC33A88:qmshutdown:248:admin@pve:",
+    "node": "node5",
+    "pid": 20680,
+    "pstart": 9457864,
+    "starttime": 1791179400,
+    "endtime": 1791179437,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050C9:009050C9:6AC31058:vncproxy:218:admin@pve:",
+    "node": "node5",
+    "pid": 20681,
+    "pstart": 9457865,
+    "starttime": 1791168600,
+    "endtime": 1791168637,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050CA:009050CA:6AC2E628:qmigrate:231:root@pam:",
+    "node": "node5",
+    "pid": 20682,
+    "pstart": 9457866,
+    "starttime": 1791157800,
+    "endtime": 1791157837,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050CB:009050CB:6AC2BBF8:vzdump:205:root@pam:",
+    "node": "node5",
+    "pid": 20683,
+    "pstart": 9457867,
+    "starttime": 1791147000,
+    "endtime": 1791147037,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node5:000050CC:009050CC:6AC291C8:aptupdate::root@pam:",
+    "node": "node5",
+    "pid": 20684,
+    "pstart": 9457868,
+    "starttime": 1791136200,
+    "endtime": 1791136237,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050CD:009050CD:6AC26798:qmsnapshot:214:admin@pve:",
+    "node": "node5",
+    "pid": 20685,
+    "pstart": 9457869,
+    "starttime": 1791125400,
+    "endtime": 1791125437,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050CE:009050CE:6AC23D68:vzdump::root@pam:",
+    "node": "node5",
+    "pid": 20686,
+    "pstart": 9457870,
+    "starttime": 1791114600,
+    "endtime": 1791114637,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050CF:009050CF:6AC21338:qmstart:214:root@pam:",
+    "node": "node5",
+    "pid": 20687,
+    "pstart": 9457871,
+    "starttime": 1791103800,
+    "endtime": 1791103837,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050D0:009050D0:6AC1E908:qmshutdown:248:admin@pve:",
+    "node": "node5",
+    "pid": 20688,
+    "pstart": 9457872,
+    "starttime": 1791093000,
+    "endtime": 1791093037,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050D1:009050D1:6AC1BED8:vncproxy:218:admin@pve:",
+    "node": "node5",
+    "pid": 20689,
+    "pstart": 9457873,
+    "starttime": 1791082200,
+    "endtime": 1791082237,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050D2:009050D2:6AC194A8:qmigrate:231:root@pam:",
+    "node": "node5",
+    "pid": 20690,
+    "pstart": 9457874,
+    "starttime": 1791071400,
+    "endtime": 1791071437,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050D3:009050D3:6AC16A78:vzdump:205:root@pam:",
+    "node": "node5",
+    "pid": 20691,
+    "pstart": 9457875,
+    "starttime": 1791060600,
+    "endtime": 1791060637,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node5:000050D4:009050D4:6AC14048:aptupdate::root@pam:",
+    "node": "node5",
+    "pid": 20692,
+    "pstart": 9457876,
+    "starttime": 1791049800,
+    "endtime": 1791049837,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050D5:009050D5:6AC11618:qmsnapshot:214:admin@pve:",
+    "node": "node5",
+    "pid": 20693,
+    "pstart": 9457877,
+    "starttime": 1791039000,
+    "endtime": 1791039037,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050D6:009050D6:6AC0EBE8:vzdump::root@pam:",
+    "node": "node5",
+    "pid": 20694,
+    "pstart": 9457878,
+    "starttime": 1791028200,
+    "endtime": 1791028237,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050D7:009050D7:6AC0C1B8:qmstart:214:root@pam:",
+    "node": "node5",
+    "pid": 20695,
+    "pstart": 9457879,
+    "starttime": 1791017400,
+    "endtime": 1791017437,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050D8:009050D8:6AC09788:qmshutdown:248:admin@pve:",
+    "node": "node5",
+    "pid": 20696,
+    "pstart": 9457880,
+    "starttime": 1791006600,
+    "endtime": 1791006637,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050D9:009050D9:6AC06D58:vncproxy:218:admin@pve:",
+    "node": "node5",
+    "pid": 20697,
+    "pstart": 9457881,
+    "starttime": 1790995800,
+    "endtime": 1790995837,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050DA:009050DA:6AC04328:qmigrate:231:root@pam:",
+    "node": "node5",
+    "pid": 20698,
+    "pstart": 9457882,
+    "starttime": 1790985000,
+    "endtime": 1790985037,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050DB:009050DB:6AC018F8:vzdump:205:root@pam:",
+    "node": "node5",
+    "pid": 20699,
+    "pstart": 9457883,
+    "starttime": 1790974200,
+    "endtime": 1790974237,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node5:000050DC:009050DC:6ABFEEC8:aptupdate::root@pam:",
+    "node": "node5",
+    "pid": 20700,
+    "pstart": 9457884,
+    "starttime": 1790963400,
+    "endtime": 1790963437,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050DD:009050DD:6ABFC498:qmsnapshot:214:admin@pve:",
+    "node": "node5",
+    "pid": 20701,
+    "pstart": 9457885,
+    "starttime": 1790952600,
+    "endtime": 1790952637,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050DE:009050DE:6ABF9A68:vzdump::root@pam:",
+    "node": "node5",
+    "pid": 20702,
+    "pstart": 9457886,
+    "starttime": 1790941800,
+    "endtime": 1790941837,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050DF:009050DF:6ABF7038:qmstart:214:root@pam:",
+    "node": "node5",
+    "pid": 20703,
+    "pstart": 9457887,
+    "starttime": 1790931000,
+    "endtime": 1790931037,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050E0:009050E0:6ABF4608:qmshutdown:248:admin@pve:",
+    "node": "node5",
+    "pid": 20704,
+    "pstart": 9457888,
+    "starttime": 1790920200,
+    "endtime": 1790920237,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050E1:009050E1:6ABF1BD8:vncproxy:218:admin@pve:",
+    "node": "node5",
+    "pid": 20705,
+    "pstart": 9457889,
+    "starttime": 1790909400,
+    "endtime": 1790909437,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050E2:009050E2:6ABEF1A8:qmigrate:231:root@pam:",
+    "node": "node5",
+    "pid": 20706,
+    "pstart": 9457890,
+    "starttime": 1790898600,
+    "endtime": 1790898637,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:000050E3:009050E3:6ABEC778:vzdump:205:root@pam:",
+    "node": "node5",
+    "pid": 20707,
+    "pstart": 9457891,
+    "starttime": 1790887800,
+    "endtime": 1790887837,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node5:000050E4:009050E4:6ABE9D48:aptupdate::root@pam:",
+    "node": "node5",
+    "pid": 20708,
+    "pstart": 9457892,
+    "starttime": 1790877000,
+    "endtime": 1790877037,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node5:000050E5:009050E5:6ABE7318:qmsnapshot:214:admin@pve:",
+    "node": "node5",
+    "pid": 20709,
+    "pstart": 9457893,
+    "starttime": 1790866200,
+    "endtime": 1790866237,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   }
+  ],
+  "node1": [
+   {
+    "upid": "UPID:node1:0000512C:0090512C:6AC32C78:vncproxy:218:admin@pve:",
+    "node": "node1",
+    "pid": 20780,
+    "pstart": 9457964,
+    "starttime": 1791175800,
+    "endtime": 1791175837,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000512D:0090512D:6AC30248:qmigrate:231:root@pam:",
+    "node": "node1",
+    "pid": 20781,
+    "pstart": 9457965,
+    "starttime": 1791165000,
+    "endtime": 1791165037,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000512E:0090512E:6AC2D818:vzdump:205:root@pam:",
+    "node": "node1",
+    "pid": 20782,
+    "pstart": 9457966,
+    "starttime": 1791154200,
+    "endtime": 1791154237,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node1:0000512F:0090512F:6AC2ADE8:aptupdate::root@pam:",
+    "node": "node1",
+    "pid": 20783,
+    "pstart": 9457967,
+    "starttime": 1791143400,
+    "endtime": 1791143437,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005130:00905130:6AC283B8:qmsnapshot:214:admin@pve:",
+    "node": "node1",
+    "pid": 20784,
+    "pstart": 9457968,
+    "starttime": 1791132600,
+    "endtime": 1791132637,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005131:00905131:6AC25988:vzdump::root@pam:",
+    "node": "node1",
+    "pid": 20785,
+    "pstart": 9457969,
+    "starttime": 1791121800,
+    "endtime": 1791121837,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005132:00905132:6AC22F58:qmstart:214:root@pam:",
+    "node": "node1",
+    "pid": 20786,
+    "pstart": 9457970,
+    "starttime": 1791111000,
+    "endtime": 1791111037,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005133:00905133:6AC20528:qmshutdown:248:admin@pve:",
+    "node": "node1",
+    "pid": 20787,
+    "pstart": 9457971,
+    "starttime": 1791100200,
+    "endtime": 1791100237,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005134:00905134:6AC1DAF8:vncproxy:218:admin@pve:",
+    "node": "node1",
+    "pid": 20788,
+    "pstart": 9457972,
+    "starttime": 1791089400,
+    "endtime": 1791089437,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005135:00905135:6AC1B0C8:qmigrate:231:root@pam:",
+    "node": "node1",
+    "pid": 20789,
+    "pstart": 9457973,
+    "starttime": 1791078600,
+    "endtime": 1791078637,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005136:00905136:6AC18698:vzdump:205:root@pam:",
+    "node": "node1",
+    "pid": 20790,
+    "pstart": 9457974,
+    "starttime": 1791067800,
+    "endtime": 1791067837,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node1:00005137:00905137:6AC15C68:aptupdate::root@pam:",
+    "node": "node1",
+    "pid": 20791,
+    "pstart": 9457975,
+    "starttime": 1791057000,
+    "endtime": 1791057037,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005138:00905138:6AC13238:qmsnapshot:214:admin@pve:",
+    "node": "node1",
+    "pid": 20792,
+    "pstart": 9457976,
+    "starttime": 1791046200,
+    "endtime": 1791046237,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005139:00905139:6AC10808:vzdump::root@pam:",
+    "node": "node1",
+    "pid": 20793,
+    "pstart": 9457977,
+    "starttime": 1791035400,
+    "endtime": 1791035437,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:0000513A:0090513A:6AC0DDD8:qmstart:214:root@pam:",
+    "node": "node1",
+    "pid": 20794,
+    "pstart": 9457978,
+    "starttime": 1791024600,
+    "endtime": 1791024637,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000513B:0090513B:6AC0B3A8:qmshutdown:248:admin@pve:",
+    "node": "node1",
+    "pid": 20795,
+    "pstart": 9457979,
+    "starttime": 1791013800,
+    "endtime": 1791013837,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:0000513C:0090513C:6AC08978:vncproxy:218:admin@pve:",
+    "node": "node1",
+    "pid": 20796,
+    "pstart": 9457980,
+    "starttime": 1791003000,
+    "endtime": 1791003037,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000513D:0090513D:6AC05F48:qmigrate:231:root@pam:",
+    "node": "node1",
+    "pid": 20797,
+    "pstart": 9457981,
+    "starttime": 1790992200,
+    "endtime": 1790992237,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:0000513E:0090513E:6AC03518:vzdump:205:root@pam:",
+    "node": "node1",
+    "pid": 20798,
+    "pstart": 9457982,
+    "starttime": 1790981400,
+    "endtime": 1790981437,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node1:0000513F:0090513F:6AC00AE8:aptupdate::root@pam:",
+    "node": "node1",
+    "pid": 20799,
+    "pstart": 9457983,
+    "starttime": 1790970600,
+    "endtime": 1790970637,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005140:00905140:6ABFE0B8:qmsnapshot:214:admin@pve:",
+    "node": "node1",
+    "pid": 20800,
+    "pstart": 9457984,
+    "starttime": 1790959800,
+    "endtime": 1790959837,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005141:00905141:6ABFB688:vzdump::root@pam:",
+    "node": "node1",
+    "pid": 20801,
+    "pstart": 9457985,
+    "starttime": 1790949000,
+    "endtime": 1790949037,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005142:00905142:6ABF8C58:qmstart:214:root@pam:",
+    "node": "node1",
+    "pid": 20802,
+    "pstart": 9457986,
+    "starttime": 1790938200,
+    "endtime": 1790938237,
+    "type": "qmstart",
+    "id": "214",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005143:00905143:6ABF6228:qmshutdown:248:admin@pve:",
+    "node": "node1",
+    "pid": 20803,
+    "pstart": 9457987,
+    "starttime": 1790927400,
+    "endtime": 1790927437,
+    "type": "qmshutdown",
+    "id": "248",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005144:00905144:6ABF37F8:vncproxy:218:admin@pve:",
+    "node": "node1",
+    "pid": 20804,
+    "pstart": 9457988,
+    "starttime": 1790916600,
+    "endtime": 1790916637,
+    "type": "vncproxy",
+    "id": "218",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005145:00905145:6ABF0DC8:qmigrate:231:root@pam:",
+    "node": "node1",
+    "pid": 20805,
+    "pstart": 9457989,
+    "starttime": 1790905800,
+    "endtime": 1790905837,
+    "type": "qmigrate",
+    "id": "231",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node3:00005146:00905146:6ABEE398:vzdump:205:root@pam:",
+    "node": "node1",
+    "pid": 20806,
+    "pstart": 9457990,
+    "starttime": 1790895000,
+    "endtime": 1790895037,
+    "type": "vzdump",
+    "id": "205",
+    "user": "root@pam",
+    "status": "job errors"
+   },
+   {
+    "upid": "UPID:node1:00005147:00905147:6ABEB968:aptupdate::root@pam:",
+    "node": "node1",
+    "pid": 20807,
+    "pstart": 9457991,
+    "starttime": 1790884200,
+    "endtime": 1790884237,
+    "type": "aptupdate",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005148:00905148:6ABE8F38:qmsnapshot:214:admin@pve:",
+    "node": "node1",
+    "pid": 20808,
+    "pstart": 9457992,
+    "starttime": 1790873400,
+    "endtime": 1790873437,
+    "type": "qmsnapshot",
+    "id": "214",
+    "user": "admin@pve",
+    "status": "OK"
+   },
+   {
+    "upid": "UPID:node1:00005149:00905149:6ABE6508:vzdump::root@pam:",
+    "node": "node1",
+    "pid": 20809,
+    "pstart": 9457993,
+    "starttime": 1790862600,
+    "endtime": 1790862637,
+    "type": "vzdump",
+    "id": "",
+    "user": "root@pam",
+    "status": "OK"
+   }
+  ]
+ },
+ "alerts_alertmanager": [
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in ghcr.io/example/app-web:2.14.1 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001000",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/app-web:2.14.1"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T10:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in docker.io/library/nginx:1.27.3 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001001",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/nginx:1.27.3",
+    "tier": "internet-facing"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T11:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in docker.io/library/postgres:16.4 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001002",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/postgres:16.4",
+    "fix_version": "1.2.2"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T12:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in quay.io/example/proxy:0.9.2 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001003",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image quay.io/example/proxy:0.9.2"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T13:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in docker.io/library/mariadb:11.4.3 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001004",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/mariadb:11.4.3",
+    "fix_version": "1.4.4"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T14:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "Always firing, to show the alerting pipeline works"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "00000000000000ff",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "meta",
+    "alertname": "Watchdog",
+    "severity": "none"
+   },
+   "receivers": [
+    {
+     "name": "null"
+    }
+   ],
+   "startsAt": "2026-09-23T10:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in ghcr.io/example/worker:5.0.0 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001005",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/worker:5.0.0",
+    "tier": "internal"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T15:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in docker.io/library/redis:7.4.1 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001006",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/redis:7.4.1"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T16:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in docker.io/library/rabbitmq:4.0.2 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001007",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/rabbitmq:4.0.2"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T17:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in ghcr.io/example/api:3.1.7 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001008",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/api:3.1.7",
+    "fix_version": "1.8.3"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T18:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in docker.io/library/python:3.12-slim (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001009",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/python:3.12-slim",
+    "tier": "internet-facing"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T19:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in docker.io/library/memcached:1.6.31 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000100a",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/memcached:1.6.31",
+    "fix_version": "1.10.0"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T10:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in ghcr.io/example/sync:1.2.0 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000100b",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/sync:1.2.0"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T11:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in docker.io/library/alpine:3.20.3 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000100c",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/alpine:3.20.3"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T12:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in ghcr.io/example/app-web:2.14.1 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000100d",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/app-web:2.14.1",
+    "tier": "internal"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T13:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in docker.io/library/nginx:1.27.3 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000100e",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/nginx:1.27.3",
+    "fix_version": "1.14.4"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T14:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in docker.io/library/postgres:16.4 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000100f",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/postgres:16.4"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T15:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in quay.io/example/proxy:0.9.2 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001010",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image quay.io/example/proxy:0.9.2",
+    "fix_version": "1.16.1"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T16:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in docker.io/library/mariadb:11.4.3 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001011",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/mariadb:11.4.3",
+    "tier": "internet-facing"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T17:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in ghcr.io/example/worker:5.0.0 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001012",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/worker:5.0.0"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T18:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "If node2 fails, shop1 (tier 1, 72 GiB) has nowhere to restart (no room)",
+    "description": "Invented text in the shape of a per-guest N+1 rule; the class, job and site values are invented."
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000000abc",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "rightsize",
+    "alertname": "ClusterNPlusOneNotMet",
+    "class": "capacity",
+    "failed_node": "node2",
+    "guest": "shop1",
+    "instance": "jobs1",
+    "job": "vm-rightsize",
+    "reason": "no room",
+    "severity": "warning",
+    "site": "acme-lab",
+    "tier": "1",
+    "vmid": "218"
+   },
+   "receivers": [
+    {
+     "name": "default"
+    }
+   ],
+   "startsAt": "2026-10-06T04:02:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in docker.io/library/redis:7.4.1 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001013",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/redis:7.4.1"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T19:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in docker.io/library/rabbitmq:4.0.2 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001014",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/rabbitmq:4.0.2",
+    "fix_version": "1.20.0"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T10:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in ghcr.io/example/api:3.1.7 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001015",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/api:3.1.7",
+    "tier": "internal"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T11:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in docker.io/library/python:3.12-slim (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001016",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/python:3.12-slim",
+    "fix_version": "1.22.2"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T12:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in docker.io/library/memcached:1.6.31 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001017",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/memcached:1.6.31"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T13:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in ghcr.io/example/sync:1.2.0 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001018",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/sync:1.2.0"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T14:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in docker.io/library/alpine:3.20.3 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001019",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/alpine:3.20.3",
+    "tier": "internet-facing"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T15:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in ghcr.io/example/app-web:2.14.1 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000101a",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/app-web:2.14.1",
+    "fix_version": "1.26.1"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T16:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in docker.io/library/nginx:1.27.3 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000101b",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/nginx:1.27.3"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T17:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in docker.io/library/postgres:16.4 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000101c",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/postgres:16.4",
+    "fix_version": "1.28.3"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T18:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in quay.io/example/proxy:0.9.2 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000101d",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image quay.io/example/proxy:0.9.2",
+    "tier": "internal"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T19:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in docker.io/library/mariadb:11.4.3 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000101e",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/mariadb:11.4.3"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T10:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in ghcr.io/example/worker:5.0.0 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "000000000000101f",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/worker:5.0.0"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T11:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in docker.io/library/redis:7.4.1 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001020",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/redis:7.4.1",
+    "fix_version": "1.32.2"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T12:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in docker.io/library/rabbitmq:4.0.2 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001021",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/rabbitmq:4.0.2",
+    "tier": "internet-facing"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T13:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in ghcr.io/example/api:3.1.7 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001022",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/api:3.1.7",
+    "fix_version": "1.34.4"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T14:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0003 in docker.io/library/python:3.12-slim (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001023",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/python:3.12-slim"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-04T15:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0001 in docker.io/library/memcached:1.6.31 (no fix yet)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001024",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnInternetFacingNoFix",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image docker.io/library/memcached:1.6.31"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-02T16:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  },
+  {
+   "annotations": {
+    "summary": "CVE-2026-0002 in ghcr.io/example/sync:1.2.0 (fix available)"
+   },
+   "endsAt": "2026-10-06T12:39:00.000Z",
+   "fingerprint": "0000000000001025",
+   "generatorURL": "http://db1.example.invalid:8880/vmalert/alert?group_id=1&alert_id=1",
+   "labels": {
+    "alertgroup": "vulns",
+    "alertname": "VulnFixAvailable",
+    "severity": "info",
+    "digest": "vuln",
+    "unit": "image ghcr.io/example/sync:1.2.0",
+    "tier": "internal"
+   },
+   "receivers": [
+    {
+     "name": "vulns"
+    }
+   ],
+   "startsAt": "2026-10-03T17:00:00.000Z",
+   "status": {
+    "inhibitedBy": [],
+    "silencedBy": [],
+    "state": "active"
+   },
+   "updatedAt": "2026-10-06T12:35:00.000Z"
+  }
+ ],
+ "ha_manager": {
+  "manager_status": {
+   "master_node": "node2",
+   "node_status": {
+    "node2": "online",
+    "node4": "online",
+    "node5": "online",
+    "node1": "online"
+   },
+   "service_status": {},
+   "timestamp": 1791187200
+  },
+  "lrm_status": {
+   "node2": {
+    "mode": "active",
+    "state": "active",
+    "timestamp": 1791187200
+   },
+   "node4": {
+    "mode": "active",
+    "state": "active",
+    "timestamp": 1791187200
+   },
+   "node5": {
+    "mode": "active",
+    "state": "active",
+    "timestamp": 1791187200
+   },
+   "node1": {
+    "mode": "active",
+    "state": "active",
+    "timestamp": 1791187200
+   }
+  },
+  "quorum": {
+   "node": "node2",
+   "quorate": "1"
+  }
+ }
+}

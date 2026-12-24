@@ -1,0 +1,30 @@
+{
+ "final_requested": {
+  "vm:503": "started",
+  "vm:504": "started"
+ },
+ "final_running": {
+  "vm:503": true,
+  "vm:504": true
+ },
+ "moved_off": [
+  "vm:503",
+  "vm:504"
+ ],
+ "final_comment": {
+  "vm:503": "orig"
+ },
+ "log_contains": [
+  "node 'node3': state changed from 'unknown' => 'fence'",
+  "pvesh on node1 is slow",
+  "pvesh on node1 answers now",
+  "node1/tierguard: skip: vm:503 (vm503) not held: it is no longer in fence/recovery from node3",
+  "node1/tierguard: late: vm:503"
+ ],
+ "log_absent": [
+  "ha-manager set",
+  "tierguard: hold:",
+  "stopping service vm:503",
+  "request_stop"
+ ]
+}

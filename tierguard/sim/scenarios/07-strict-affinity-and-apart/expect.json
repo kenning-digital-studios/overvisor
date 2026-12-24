@@ -1,0 +1,23 @@
+{
+ "final_requested": {
+  "vm:502": "started",
+  "vm:522": "started",
+  "vm:530": "stopped"
+ },
+ "final_running": {
+  "vm:530": false
+ },
+ "log_contains": [
+  "decide: vm:502 (vm502, tier 0, 4 GiB) node node3 fenced: restart, fits on node1",
+  "decide: vm:522 (vm522, tier 0, 2 GiB) node node3 fenced: restart, fits on node2",
+  "hold: vm:530 (vm530, tier 1, 12 GiB) node node3 fenced: tier 1 does not fit: needs 12 GiB, the most free is 8 GiB"
+ ],
+ "not_on": {
+  "vm:502": [
+   "node4"
+  ],
+  "vm:522": [
+   "node1"
+  ]
+ }
+}

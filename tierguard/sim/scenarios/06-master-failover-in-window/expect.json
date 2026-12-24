@@ -1,0 +1,26 @@
+{
+ "final_requested": {
+  "vm:505": "stopped",
+  "vm:506": "started"
+ },
+ "final_running": {
+  "vm:505": false,
+  "vm:506": true
+ },
+ "moved_off": [
+  "vm:505",
+  "vm:506"
+ ],
+ "never_started_after": {
+  "vm:505": "network node5 off"
+ },
+ "log_contains": [
+  "node5': state changed from 'unknown' => 'fence'",
+  "node1/tierguard: hold: vm:505",
+  "sim_actions: execute power node1 off"
+ ],
+ "log_absent": [
+  "late:",
+  "ha-manager set vm:506"
+ ]
+}

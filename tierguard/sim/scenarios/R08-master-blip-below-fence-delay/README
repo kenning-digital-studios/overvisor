@@ -1,0 +1,2 @@
+The CRM MASTER (node1) loses its network for 40 s (below the 60 s fence delay) and comes back. Its tier-3 guest vm:501
+must keep running on node1 and no copy of tierguard may write anything.

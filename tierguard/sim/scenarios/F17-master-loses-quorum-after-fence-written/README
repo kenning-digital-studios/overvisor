@@ -1,0 +1,4 @@
+F10 (skip-quorum-check). Five nodes. node5 is fenced at t=160 by the master node1. At t=161, before node1's
+tierguard polls, node1 loses its network: its copy has no quorum, while the manager_status it would read is fresh,
+names node1 as master and has vm:505 in fence. A copy without quorum must not decide or write (pmxcfs is read-only
+there). The new master recovers node5's guests later in one round (no window), so vm:505 starts (`late:`).

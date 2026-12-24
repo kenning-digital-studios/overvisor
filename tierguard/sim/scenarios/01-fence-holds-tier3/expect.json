@@ -1,0 +1,29 @@
+{
+ "final_requested": {
+  "vm:503": "stopped",
+  "vm:504": "started"
+ },
+ "final_running": {
+  "vm:503": false,
+  "vm:504": true
+ },
+ "moved_off": [
+  "vm:503",
+  "vm:504"
+ ],
+ "never_started_after": {
+  "vm:503": "network node3 off"
+ },
+ "held_while": {
+  "vm:503": "fence"
+ },
+ "log_contains": [
+  "node1/tierguard: hold: vm:503",
+  "node1/tierguard: ha-manager set vm:503 --state stopped"
+ ],
+ "log_absent": [
+  "node2/tierguard: hold",
+  "node3/tierguard: hold",
+  "ha-manager set vm:504"
+ ]
+}

@@ -1,0 +1,1008 @@
+{
+ "_about": "Cases for the planning functions of PROV-01 (PROV-02: template-build, the drivers CD, the boot order), checked by api/tests/test_prov.py (app/prov.py) and src/lib/prov.test.js (src/lib/prov.js), so the UI's preview, the e2e mock and the API agree. Generated from the Python functions, then read by hand. Volumes and NICs name their config slot 'slot', not 'key': the redaction rule drops any field named like 'key'.",
+ "create_params": [
+  {
+   "name": "linux with ISO, start after",
+   "vmid": 100,
+   "body": {
+    "name": "lab-web1",
+    "ostype": "l26",
+    "iso": "local:iso/ubuntu-26.04-live-server-amd64.iso",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": 4096,
+    "disks": [
+     {
+      "bus": "scsi",
+      "storage": "san-vm",
+      "size_gb": 32,
+      "iothread": true
+     }
+    ],
+    "nets": [
+     {
+      "model": "virtio",
+      "bridge": "vmbr0"
+     }
+    ],
+    "bios": "seabios",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "agent": true,
+    "start_after": true,
+    "as_template": false
+   },
+   "params": {
+    "vmid": 100,
+    "name": "lab-web1",
+    "ostype": "l26",
+    "ide2": "local:iso/ubuntu-26.04-live-server-amd64.iso,media=cdrom",
+    "bios": "seabios",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "scsi0": "san-vm:32,iothread=1",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": "4096",
+    "net0": "virtio,bridge=vmbr0",
+    "boot": "order=scsi0;ide2;net0",
+    "agent": "enabled=1",
+    "start": 1
+   }
+  },
+  {
+   "name": "windows: OVMF, EFI with keys, TPM 2.0, two disks",
+   "vmid": 4242,
+   "body": {
+    "name": "win-srv1",
+    "ostype": "win11",
+    "iso": "local:iso/Win2025_Server_EVAL_x64FRE_en-us.iso",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": 4096,
+    "disks": [
+     {
+      "bus": "scsi",
+      "storage": "local-lvm",
+      "size_gb": 80,
+      "discard": "on",
+      "iothread": true,
+      "ssd": true
+     },
+     {
+      "bus": "virtio",
+      "storage": "san-vm",
+      "size_gb": 200,
+      "cache": "writeback",
+      "backup": false
+     }
+    ],
+    "nets": [
+     {
+      "model": "virtio",
+      "bridge": "vmbr0",
+      "tag": 20,
+      "firewall": true
+     }
+    ],
+    "bios": "ovmf",
+    "machine": "pc-q35-10.1",
+    "scsihw": "virtio-scsi-single",
+    "agent": true,
+    "start_after": false,
+    "as_template": false,
+    "efidisk": {
+     "storage": "local-lvm",
+     "efitype": "4m",
+     "pre_enrolled_keys": true
+    },
+    "tpm": {
+     "storage": "local-lvm",
+     "version": "v2.0"
+    },
+    "balloon": 2048
+   },
+   "params": {
+    "vmid": 4242,
+    "name": "win-srv1",
+    "ostype": "win11",
+    "ide2": "local:iso/Win2025_Server_EVAL_x64FRE_en-us.iso,media=cdrom",
+    "bios": "ovmf",
+    "machine": "pc-q35-10.1",
+    "scsihw": "virtio-scsi-single",
+    "efidisk0": "local-lvm:1,efitype=4m,pre-enrolled-keys=1",
+    "tpmstate0": "local-lvm:1,version=v2.0",
+    "scsi0": "local-lvm:80,discard=on,iothread=1,ssd=1",
+    "virtio0": "san-vm:200,cache=writeback,backup=0",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": "4096",
+    "balloon": 2048,
+    "net0": "virtio,bridge=vmbr0,firewall=1,tag=20",
+    "boot": "order=scsi0;ide2;net0",
+    "agent": "enabled=1"
+   }
+  },
+  {
+   "name": "IDE disks step over ide2 when an ISO is attached",
+   "vmid": 555,
+   "body": {
+    "name": "lab-web1",
+    "ostype": "l26",
+    "iso": "local:iso/ubuntu-26.04-live-server-amd64.iso",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": 4096,
+    "disks": [
+     {
+      "bus": "ide",
+      "storage": "local-lvm",
+      "size_gb": 8
+     },
+     {
+      "bus": "ide",
+      "storage": "local-lvm",
+      "size_gb": 8
+     },
+     {
+      "bus": "ide",
+      "storage": "local-lvm",
+      "size_gb": 8
+     }
+    ],
+    "nets": [],
+    "bios": "seabios",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "agent": false,
+    "start_after": false,
+    "as_template": false
+   },
+   "params": {
+    "vmid": 555,
+    "name": "lab-web1",
+    "ostype": "l26",
+    "ide2": "local:iso/ubuntu-26.04-live-server-amd64.iso,media=cdrom",
+    "bios": "seabios",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "ide0": "local-lvm:8",
+    "ide1": "local-lvm:8",
+    "ide3": "local-lvm:8",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": "4096",
+    "boot": "order=ide0;ide2"
+   }
+  },
+  {
+   "name": "template converted at once (convert_now): no ISO, no NIC, tags, pool, notes",
+   "vmid": 9002,
+   "body": {
+    "name": "lab-web1",
+    "ostype": "l26",
+    "iso": null,
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": 4096,
+    "disks": [
+     {
+      "bus": "scsi",
+      "storage": "san-vm",
+      "size_gb": 12,
+      "format": "raw"
+     }
+    ],
+    "nets": [],
+    "bios": "seabios",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "agent": true,
+    "start_after": false,
+    "as_template": true,
+    "tags": [
+     "template",
+     "ubuntu"
+    ],
+    "pool": "lab",
+    "description": "Built by overvisor\nline two",
+    "convert_now": true
+   },
+   "params": {
+    "vmid": 9002,
+    "name": "lab-web1",
+    "ostype": "l26",
+    "bios": "seabios",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "scsi0": "san-vm:12,format=raw",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": "4096",
+    "boot": "order=scsi0",
+    "agent": "enabled=1",
+    "pool": "lab",
+    "tags": "template;ubuntu",
+    "description": "Built by overvisor\nline two"
+   }
+  },
+  {
+   "name": "EFI 2m: no pre-enrolled keys (they need 4m)",
+   "vmid": 101,
+   "body": {
+    "name": "lab-web1",
+    "ostype": "l26",
+    "iso": null,
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": 4096,
+    "disks": [],
+    "nets": [
+     {
+      "model": "virtio",
+      "bridge": "vmbr1",
+      "mtu": 1500
+     }
+    ],
+    "bios": "ovmf",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "agent": true,
+    "start_after": false,
+    "as_template": false,
+    "efidisk": {
+     "storage": "local-lvm",
+     "efitype": "2m",
+     "pre_enrolled_keys": false
+    }
+   },
+   "params": {
+    "vmid": 101,
+    "name": "lab-web1",
+    "ostype": "l26",
+    "bios": "ovmf",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "efidisk0": "local-lvm:1,efitype=2m,pre-enrolled-keys=0",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": "4096",
+    "net0": "virtio,bridge=vmbr1,mtu=1500",
+    "boot": "order=net0",
+    "agent": "enabled=1"
+   }
+  },
+  {
+   "name": "template-build (PROV-02): Windows, the virtio-win drivers CD on ide0, tag template becomes template-build; no ms-cert is sent (re-review RR1: Proxmox sets it, 903 got ms-cert=2023k by itself)",
+   "vmid": 903,
+   "body": {
+    "name": "win11-template",
+    "ostype": "win11",
+    "iso": "local:iso/Win11_26H2_English_x64.iso",
+    "virtio_iso": "local:iso/virtio-win-0.1.285.iso",
+    "cores": 4,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": 8192,
+    "disks": [
+     {
+      "bus": "scsi",
+      "storage": "san-vm",
+      "size_gb": 80,
+      "iothread": true
+     },
+     {
+      "bus": "ide",
+      "storage": "san-vm",
+      "size_gb": 1
+     }
+    ],
+    "nets": [
+     {
+      "model": "virtio",
+      "bridge": "vmbr0"
+     }
+    ],
+    "bios": "ovmf",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "agent": true,
+    "start_after": false,
+    "as_template": true,
+    "efidisk": {
+     "storage": "san-vm",
+     "efitype": "4m",
+     "pre_enrolled_keys": true
+    },
+    "tpm": {
+     "storage": "san-vm",
+     "version": "v2.0"
+    },
+    "tags": [
+     "template",
+     "windows"
+    ]
+   },
+   "params": {
+    "vmid": 903,
+    "name": "win11-template",
+    "ostype": "win11",
+    "ide2": "local:iso/Win11_26H2_English_x64.iso,media=cdrom",
+    "ide0": "local:iso/virtio-win-0.1.285.iso,media=cdrom",
+    "bios": "ovmf",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "efidisk0": "san-vm:1,efitype=4m,pre-enrolled-keys=1",
+    "tpmstate0": "san-vm:1,version=v2.0",
+    "scsi0": "san-vm:80,iothread=1",
+    "ide1": "san-vm:1",
+    "cores": 4,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": "8192",
+    "net0": "virtio,bridge=vmbr0",
+    "boot": "order=scsi0;ide2;net0",
+    "agent": "enabled=1",
+    "tags": "windows;template-build"
+   }
+  },
+  {
+   "name": "template-build without tags: only template-build",
+   "vmid": 9102,
+   "body": {
+    "name": "deb13-template",
+    "ostype": "l26",
+    "iso": "local:iso/debian-13.2.0-amd64-netinst.iso",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": 2048,
+    "disks": [
+     {
+      "bus": "scsi",
+      "storage": "local-lvm",
+      "size_gb": 16
+     }
+    ],
+    "nets": [
+     {
+      "model": "virtio",
+      "bridge": "vmbr0"
+     }
+    ],
+    "bios": "seabios",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "agent": true,
+    "start_after": false,
+    "as_template": true
+   },
+   "params": {
+    "vmid": 9102,
+    "name": "deb13-template",
+    "ostype": "l26",
+    "ide2": "local:iso/debian-13.2.0-amd64-netinst.iso,media=cdrom",
+    "bios": "seabios",
+    "machine": "q35",
+    "scsihw": "virtio-scsi-single",
+    "scsi0": "local-lvm:16",
+    "cores": 2,
+    "sockets": 1,
+    "cpu": "x86-64-v2-AES",
+    "memory": "2048",
+    "net0": "virtio,bridge=vmbr0",
+    "boot": "order=scsi0;ide2;net0",
+    "agent": "enabled=1",
+    "tags": "template-build"
+   }
+  }
+ ],
+ "choose_node": [
+  {
+   "name": "auto: most free memory, skipping maintenance and offline",
+   "args": {
+    "nodes": [
+     {
+      "node": "node2",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 42949672960,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node4",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 21474836480,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node5",
+      "online": true,
+      "maxmem": 34359738368,
+      "mem": 2147483648,
+      "storages": [
+       "local",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": true
+     },
+     {
+      "node": "node1",
+      "online": false,
+      "maxmem": 137438953472,
+      "mem": 0,
+      "storages": [
+       "local",
+       "scratch",
+       "san-vm"
+      ],
+      "bridges": null,
+      "maintenance": false
+     }
+    ],
+    "storages": [
+     "san-vm"
+    ],
+    "bridges": [
+     "vmbr0"
+    ],
+    "memory": 4096
+   },
+   "result": {
+    "chosen": "node4",
+    "auto": true,
+    "why": "node4 has the most free memory (44.0 GiB) of the 2 nodes with san-vm and vmbr0"
+   }
+  },
+  {
+   "name": "auto: two nodes have both storages",
+   "args": {
+    "nodes": [
+     {
+      "node": "node2",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 42949672960,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node4",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 21474836480,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node5",
+      "online": true,
+      "maxmem": 34359738368,
+      "mem": 2147483648,
+      "storages": [
+       "local",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": true
+     },
+     {
+      "node": "node1",
+      "online": false,
+      "maxmem": 137438953472,
+      "mem": 0,
+      "storages": [
+       "local",
+       "scratch",
+       "san-vm"
+      ],
+      "bridges": null,
+      "maintenance": false
+     }
+    ],
+    "storages": [
+     "local-lvm",
+     "san-vm"
+    ],
+    "bridges": [
+     "vmbr0"
+    ],
+    "memory": 50000
+   },
+   "result": {
+    "chosen": "node4",
+    "auto": true,
+    "why": "node4 has the most free memory (44.0 GiB) of the 2 nodes with local-lvm, san-vm and vmbr0"
+   }
+  },
+  {
+   "name": "fixed node that fits",
+   "args": {
+    "nodes": [
+     {
+      "node": "node2",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 42949672960,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node4",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 21474836480,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node5",
+      "online": true,
+      "maxmem": 34359738368,
+      "mem": 2147483648,
+      "storages": [
+       "local",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": true
+     },
+     {
+      "node": "node1",
+      "online": false,
+      "maxmem": 137438953472,
+      "mem": 0,
+      "storages": [
+       "local",
+       "scratch",
+       "san-vm"
+      ],
+      "bridges": null,
+      "maintenance": false
+     }
+    ],
+    "storages": [
+     "san-vm"
+    ],
+    "bridges": [
+     "vmbr0"
+    ],
+    "memory": 4096,
+    "fixed": "node2"
+   },
+   "result": {
+    "chosen": "node2",
+    "auto": false,
+    "why": "node2, as chosen"
+   }
+  },
+  {
+   "name": "fixed node in maintenance",
+   "args": {
+    "nodes": [
+     {
+      "node": "node2",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 42949672960,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node4",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 21474836480,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node5",
+      "online": true,
+      "maxmem": 34359738368,
+      "mem": 2147483648,
+      "storages": [
+       "local",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": true
+     },
+     {
+      "node": "node1",
+      "online": false,
+      "maxmem": 137438953472,
+      "mem": 0,
+      "storages": [
+       "local",
+       "scratch",
+       "san-vm"
+      ],
+      "bridges": null,
+      "maintenance": false
+     }
+    ],
+    "storages": [
+     "san-vm"
+    ],
+    "bridges": [
+     "vmbr0"
+    ],
+    "memory": 4096,
+    "fixed": "node5"
+   },
+   "error": "node5 cannot take it: in maintenance mode"
+  },
+  {
+   "name": "nothing fits",
+   "args": {
+    "nodes": [
+     {
+      "node": "node2",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 42949672960,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node4",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 21474836480,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node5",
+      "online": true,
+      "maxmem": 34359738368,
+      "mem": 2147483648,
+      "storages": [
+       "local",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": true
+     },
+     {
+      "node": "node1",
+      "online": false,
+      "maxmem": 137438953472,
+      "mem": 0,
+      "storages": [
+       "local",
+       "scratch",
+       "san-vm"
+      ],
+      "bridges": null,
+      "maintenance": false
+     }
+    ],
+    "storages": [
+     "scratch"
+    ],
+    "bridges": [
+     "vmbr0"
+    ],
+    "memory": 4096
+   },
+   "error": "No node has scratch and vmbr0: node1: offline, bridges unknown; node2: no storage scratch; node4: no storage scratch; node5: in maintenance mode, no storage scratch"
+  },
+  {
+   "name": "only the template's node",
+   "args": {
+    "nodes": [
+     {
+      "node": "node2",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 42949672960,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node4",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 21474836480,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node5",
+      "online": true,
+      "maxmem": 34359738368,
+      "mem": 2147483648,
+      "storages": [
+       "local",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": true
+     },
+     {
+      "node": "node1",
+      "online": false,
+      "maxmem": 137438953472,
+      "mem": 0,
+      "storages": [
+       "local",
+       "scratch",
+       "san-vm"
+      ],
+      "bridges": null,
+      "maintenance": false
+     }
+    ],
+    "storages": [
+     "san-vm"
+    ],
+    "bridges": [
+     "vmbr0"
+    ],
+    "memory": 4096,
+    "only": {
+     "node2": "the template's disks are on local-lvm, local to node2"
+    }
+   },
+   "result": {
+    "chosen": "node2",
+    "auto": true,
+    "why": "node2 is the only node it can go to: the template's disks are on local-lvm, local to node2 (24.0 GiB free)"
+   }
+  },
+  {
+   "name": "no bridges needed",
+   "args": {
+    "nodes": [
+     {
+      "node": "node2",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 42949672960,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node4",
+      "online": true,
+      "maxmem": 68719476736,
+      "mem": 21474836480,
+      "storages": [
+       "local",
+       "local-lvm",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": false
+     },
+     {
+      "node": "node5",
+      "online": true,
+      "maxmem": 34359738368,
+      "mem": 2147483648,
+      "storages": [
+       "local",
+       "san-vm"
+      ],
+      "bridges": [
+       "vmbr0"
+      ],
+      "maintenance": true
+     },
+     {
+      "node": "node1",
+      "online": false,
+      "maxmem": 137438953472,
+      "mem": 0,
+      "storages": [
+       "local",
+       "scratch",
+       "san-vm"
+      ],
+      "bridges": null,
+      "maintenance": false
+     }
+    ],
+    "storages": [],
+    "bridges": [],
+    "memory": 4096
+   },
+   "result": {
+    "chosen": "node4",
+    "auto": true,
+    "why": "node4 has the most free memory (44.0 GiB) of the 2 nodes with what it needs"
+   }
+  }
+ ],
+ "linked": [
+  {
+   "name": "lvm-thin raw: possible",
+   "volumes": [
+    {
+     "storage": "local-lvm",
+     "volume": "base-902-disk-1",
+     "kind": "disk",
+     "slot": "scsi0"
+    },
+    {
+     "storage": "local-lvm",
+     "volume": "base-902-disk-0",
+     "kind": "efi",
+     "slot": "efidisk0"
+    }
+   ],
+   "types": {
+    "local-lvm": "lvmthin"
+   },
+   "blockers": []
+  },
+  {
+   "name": "thick LVM: not possible; the cloud-init drive does not count",
+   "volumes": [
+    {
+     "storage": "san-vm",
+     "volume": "base-901-disk-0",
+     "kind": "disk",
+     "slot": "scsi0"
+    },
+    {
+     "storage": "san-vm",
+     "volume": "vm-901-cloudinit",
+     "kind": "cloudinit",
+     "slot": "ide2"
+    }
+   ],
+   "types": {
+    "san-vm": "lvm"
+   },
+   "blockers": [
+    "scsi0 is on san-vm (lvm), which cannot hold linked clones"
+   ]
+  },
+  {
+   "name": "directory: qcow2 yes, raw no",
+   "volumes": [
+    {
+     "storage": "local",
+     "volume": "901/base-901-disk-0.qcow2",
+     "kind": "disk",
+     "slot": "scsi0"
+    },
+    {
+     "storage": "files-smb",
+     "volume": "901/base-901-disk-1.raw",
+     "kind": "disk",
+     "slot": "scsi1"
+    }
+   ],
+   "types": {
+    "local": "dir",
+    "files-smb": "cifs"
+   },
+   "blockers": [
+    "scsi1 is on files-smb (cifs, raw), which cannot hold linked clones"
+   ]
+  }
+ ]
+}

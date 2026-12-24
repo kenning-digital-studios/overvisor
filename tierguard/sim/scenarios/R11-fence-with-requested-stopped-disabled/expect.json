@@ -1,0 +1,22 @@
+{
+ "final_requested": {
+  "vm:503": "stopped",
+  "vm:504": "disabled",
+  "vm:505": "ignored",
+  "vm:506": "stopped"
+ },
+ "final_comment": {
+  "vm:503": "op stop",
+  "vm:504": null,
+  "vm:505": "ign"
+ },
+ "log_contains": [
+  "=> 'fence'",
+  "node1/tierguard: ha-manager set vm:506 --state stopped"
+ ],
+ "log_absent": [
+  "ha-manager set vm:503",
+  "ha-manager set vm:504",
+  "ha-manager set vm:505"
+ ]
+}

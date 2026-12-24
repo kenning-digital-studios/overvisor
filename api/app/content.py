@@ -1,0 +1,498 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""OPS-01 §4 and §5: storage content (ISOs, container templates, backups) and restore.
+
+Reads (read token; backups with the ops token, see below):
+    GET /api/v1/nodes/{node}/storage/{storage}/content?content=iso|vztmpl|backup[&vmid=]
+    GET /api/v1/vms/{node}/{vmid}/backups              the VM's backups on every backup location the node can see
+
+Backups (UI-02b): Proxmox lists a backup volume only to a token with VM.Backup and
+Datastore.AllocateSpace, which PVEAuditor (the read token) lacks: it sees none. So the content=backup GETs, and only
+they, are made with the ops token: read only, never audited as writes, cached 60 s and single-flight. Without an ops
+token they fall back to the read token and say why the list is empty.
+Storages of the same type, server, datastore and namespace (say one with and one without an
+encryption key) are one backup location: each snapshot is listed once, "via" each of them. An encrypted snapshot is
+restored through a storage of its location that has an encryption key configured (the storage config's
+`encryption-key` is present: read with the read token, only its presence is used, the key is never shown).
+Writes (admin, audited, ops token):
+    POST   /api/v1/nodes/{node}/storage/{storage}/upload?content=&filename=[&checksum=&checksum_algorithm=]
+           the request body is the file itself (Content-Length required, 16 GiB at most). It is streamed to
+           storage/{s}/upload as multipart, chunk by chunk: the API holds a few hundred KB at a time, never the file.
+    POST   /api/v1/nodes/{node}/storage/{storage}/download-url   https only; a checksum is required for ISOs
+    DELETE /api/v1/nodes/{node}/storage/{storage}/content        {volume, confirm}: ISOs and templates only, the file
+           name typed to confirm (Datastore.Allocate, which the script grants only on ISO/template storages)
+    POST   /api/v1/vms/{node}/restore                            POST nodes/{node}/qemu with `archive`
+
+Restore: to a new VM id (the default) or over an existing VM (`overwrite`, force=1), which needs the VM's name typed
+and is refused while the VM runs or is protected. `unique` is on by default (new MAC addresses).
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from typing import Literal
+from urllib.parse import quote, urlsplit
+
+from fastapi import Depends, FastAPI, Request
+from pydantic import Field, field_validator, model_validator
+from starlette.requests import ClientDisconnect
+
+from .auth import Identity
+from .cache import Result
+from .pve import PveError
+from .pve_ops import UploadIncomplete
+from .writes import STORAGE_ID_RE, Strict, WriteRefused
+
+UPLOAD_MAX = 16 * 2**30
+CONTENT_TYPES = ("iso", "vztmpl", "backup")
+FILE_RE = {
+    "iso": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\.(iso|img)\Z"),
+    "vztmpl": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\.(tar\.gz|tar\.xz|tar\.zst|tgz)\Z"),
+}
+CHECKSUM_LEN = {"md5": 32, "sha1": 40, "sha224": 56, "sha256": 64, "sha384": 96, "sha512": 128}
+HEX_RE = re.compile(r"^[0-9a-fA-F]{32,128}\Z")
+# A backup volume: file backups (vzdump-qemu-…) or PBS snapshots (backup/vm/<id>/<time>).
+BACKUP_VOLID_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]):backup/([A-Za-z0-9._:+/-]{1,240})\Z")
+TEMPLATE_VOLID_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]):(iso|vztmpl)/([A-Za-z0-9][A-Za-z0-9._+-]{0,250})\Z")
+CONTENT_KEYS = ("volid", "format", "size", "ctime", "content", "vmid", "notes", "protected", "subtype", "encrypted")
+URL_HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+\Z")
+URL_RE = re.compile(r"^https://[!#-~]{1,2040}\Z")  # printable ASCII, no space, quote or control character
+LOCAL_SUFFIXES = (".local", ".lan", ".internal", ".home.arpa", ".localdomain", ".localhost", ".invalid", ".test")
+
+
+NUMERIC_LABEL_RE = re.compile(r"^(?:[0-9]+|0[xX][0-9A-Fa-f]*)\Z")  # a part inet_aton reads as a number
+
+
+def inet_aton(host: str) -> ipaddress.IPv4Address | None:
+    """The IPv4 address glibc's inet_aton (and so getaddrinfo, which wget, curl and LWP use on the node) reads in
+    `host`, or None. Like glibc: 1 to 4 dot-separated parts; each decimal, octal with a leading 0, or hex with 0x
+    (0x needs a digit); the last part fills the remaining bytes (a.b.c.d, a.b.c with c ≤ 0xffff, a.b with b ≤ 0xffffff,
+    a ≤ 0xffffffff). So 127.1, 10.1, 10.20.22, 0x7f.0.0.1, 10.024.0.026 and 169082902 are all addresses."""
+    parts = host.split(".")
+    if not 1 <= len(parts) <= 4:
+        return None
+    nums = []
+    for p in parts:
+        if not NUMERIC_LABEL_RE.fullmatch(p):
+            return None
+        if p[:2] in ("0x", "0X"):
+            if len(p) == 2:
+                return None
+            n = int(p[2:], 16)
+        elif len(p) > 1 and p[0] == "0":
+            if not set(p) <= set("01234567"):
+                return None
+            n = int(p, 8)
+        else:
+            n = int(p)
+        nums.append(n)
+    *head, last = nums
+    if any(n > 255 for n in head) or last >= 1 << (8 * (4 - len(head))):
+        return None
+    value = 0
+    for n in head:
+        value = value << 8 | n
+    return ipaddress.IPv4Address(value << (8 * (4 - len(head))) | last)
+
+
+def _refuse_address(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+    mapped = getattr(addr, "ipv4_mapped", None)
+    for a in (addr, mapped) if mapped else (addr,):
+        if (not a.is_global or a.is_private or a.is_loopback or a.is_link_local or a.is_multicast or a.is_reserved
+                or a.is_unspecified or a in ipaddress.ip_network("100.64.0.0/10")):
+            raise ValueError("a private, loopback, link-local, shared (CGNAT), multicast or reserved address is not allowed")
+
+
+def check_url(url: str) -> str:
+    """download-url's `url`: https only, a public-looking host name or address, no credentials. Proxmox fetches it
+    from the node (apidoc: it "allows one to probe the (local!) host network"), so LAN addresses and names are refused.
+
+    The host is read the way the node's resolver will read it (review M1): any host made only of numeric parts
+    (decimal, octal, 0x hex) is an IPv4 address to glibc, so it must be a canonical dotted quad (192.0.2.1, not 127.1,
+    0x7f.0.0.1, 10.024.0.026 or 169082902) and a public one. A name whose last label is numeric is refused too
+    (no top-level domain is). A public name that resolves to a LAN address cannot be caught here; see the report."""
+    if not URL_RE.fullmatch(url):
+        raise ValueError("an https:// URL of printable characters, without spaces")
+    u = urlsplit(url)
+    if u.scheme != "https" or not u.hostname or u.username is not None or u.password is not None or "@" in u.netloc:
+        raise ValueError("https://host/path only, no user name or password")
+    host = u.hostname.rstrip(".").lower()
+    if host.startswith("[") or ":" in host:
+        try:
+            addr6 = ipaddress.IPv6Address(host.strip("[]"))
+        except ValueError:
+            raise ValueError("not a valid IPv6 address") from None
+        _refuse_address(addr6)
+    elif all(NUMERIC_LABEL_RE.fullmatch(p) for p in host.split(".")):
+        addr4 = inet_aton(host)
+        if addr4 is None or str(addr4) != host:
+            raise ValueError("a numeric host must be a plain dotted-quad IPv4 address (like 192.0.2.10)")
+        _refuse_address(addr4)
+    elif (not URL_HOST_RE.fullmatch(host) or host == "localhost" or host.endswith(LOCAL_SUFFIXES)
+          or NUMERIC_LABEL_RE.fullmatch(host.rsplit(".", 1)[-1])):
+        raise ValueError("the host must be a public DNS name")
+    if u.port is not None and u.port != 443 and not 1024 <= u.port <= 65535:
+        raise ValueError("port 443 or a port above 1023")
+    return url
+
+
+def check_checksum(algorithm: str | None, checksum: str | None, required: bool) -> None:
+    if (algorithm is None) != (checksum is None):
+        raise ValueError("checksum and checksum_algorithm go together")
+    if algorithm is None:
+        if required:
+            raise ValueError("an ISO downloaded from a URL needs its checksum")
+        return
+    if algorithm not in CHECKSUM_LEN:
+        raise ValueError("checksum_algorithm is md5, sha1, sha224, sha256, sha384 or sha512")
+    if not HEX_RE.fullmatch(checksum) or len(checksum) != CHECKSUM_LEN[algorithm]:
+        raise ValueError(f"a {algorithm} checksum is {CHECKSUM_LEN[algorithm]} hex digits")
+
+
+class DownloadBody(Strict):
+    """POST storage/{s}/download-url: url (https), filename, content iso|vztmpl, checksum + checksum-algorithm.
+    verify-certificates is never sent (Proxmox's default, 1) and compression is not offered."""
+    url: str = Field(min_length=12, max_length=2048)
+    filename: str = Field(min_length=5, max_length=255)
+    content: Literal["iso", "vztmpl"]
+    checksum: str | None = Field(default=None, max_length=128)
+    checksum_algorithm: Literal["md5", "sha1", "sha224", "sha256", "sha384", "sha512"] | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, v):
+        return check_url(v)
+
+    @model_validator(mode="after")
+    def _rest(self):
+        if not FILE_RE[self.content].fullmatch(self.filename):
+            raise ValueError(f"filename: letters, digits, . _ + -, ending in {'.iso or .img' if self.content == 'iso' else '.tar.gz, .tar.xz, .tar.zst or .tgz'}")
+        check_checksum(self.checksum_algorithm, self.checksum, required=self.content == "iso")
+        return self
+
+
+class DeleteContentBody(Strict):
+    """DELETE storage/{s}/content/{volume}: an ISO or a template, with its file name typed to confirm."""
+    volume: str = Field(min_length=5, max_length=320)
+    confirm: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+class RestoreBody(Strict):
+    """POST nodes/{node}/qemu with archive (maxLength 255), vmid (pve-vmid), storage, unique, start, force."""
+    archive: str = Field(min_length=10, max_length=255)
+    vmid: int = Field(ge=100, le=999_999_999)
+    storage: str | None = Field(default=None, min_length=2, max_length=64)
+    unique: bool = True
+    start: bool = False
+    overwrite: bool = False
+    confirm: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("archive")
+    @classmethod
+    def _archive(cls, v):
+        m = BACKUP_VOLID_RE.fullmatch(v)
+        if not m or ".." in v:
+            raise ValueError("a backup volume ID (storage:backup/…)")
+        rest = m[2]
+        if rest.startswith("ct/") or "vzdump-lxc-" in rest:
+            raise ValueError("container backups are out of scope")
+        return v
+
+    @field_validator("storage")
+    @classmethod
+    def _storage(cls, v):
+        if v is not None and not STORAGE_ID_RE.fullmatch(v):
+            raise ValueError("not a storage ID")
+        return v
+
+
+def shape_content(rows) -> list[dict]:
+    out = []
+    for x in rows or []:
+        if not isinstance(x, dict):
+            continue
+        row = {k: x.get(k) for k in CONTENT_KEYS if k in x}
+        if isinstance(x.get("verification"), dict):
+            row["verification"] = x["verification"].get("state")
+        if "encrypted" in row:
+            row["encrypted"] = bool(row["encrypted"])
+        if "size" not in row and isinstance(x.get("approximate-size"), int):
+            row["size"] = x["approximate-size"]
+        out.append(row)
+    return sorted(out, key=lambda r: (-(r.get("ctime") or 0), str(r.get("volid"))))
+
+
+def backup_location_id(st: dict) -> tuple:
+    """Storages that reach the same backups: PBS by server, port, datastore and namespace; anything else is itself."""
+    if st.get("type") == "pbs":
+        return ("pbs", str(st.get("server", "")).lower(), str(st.get("port") or 8007), str(st.get("datastore", "")),
+                str(st.get("namespace") or ""))
+    return ("storage", st.get("storage"))
+
+
+def backup_locations(storages: list[dict], named: tuple[tuple[str, tuple[str, ...]], ...] = ()) -> list[dict]:
+    """The backup storages grouped by location, in config order. `decrypts`: the location's storages with an
+    encryption key configured (only whether the config has `encryption-key`; its value is never read out).
+    `named` is site.json's backup_locations: PBS storages the site says reach the same datastore although their config
+    spells the server differently (a name and an address, say). It never groups anything but PBS storages."""
+    site_of = {sid: name for name, sids in named for sid in sids}
+    out: dict[tuple, dict] = {}
+    for st in storages:
+        name = site_of.get(st.get("storage")) if st.get("type") == "pbs" else None
+        lid = ("site", name) if name else backup_location_id(st)
+        loc = out.setdefault(lid, {"id": lid, "type": st.get("type"), "storages": [], "decrypts": [],
+                                   **({"server": st.get("server"), "datastore": st.get("datastore"),
+                                       "namespace": st.get("namespace") or None} if st.get("type") == "pbs" else {})})
+        loc["storages"].append(st["storage"])
+        if st.get("encryption-key"):
+            loc["decrypts"].append(st["storage"])
+    return list(out.values())
+
+
+def one_backup(r: dict, loc: dict, prefer: str | None = None) -> dict:
+    """One snapshot of a location: the storage to restore through (an encrypted one: a storage with the key; else
+    `prefer` or the first), with every storage it is reachable via."""
+    rest = str(r.get("volid", "")).split(":", 1)[1]
+    names = loc["storages"]
+    enc = bool(r.get("encrypted"))
+    if enc and loc["decrypts"]:
+        via = prefer if prefer in loc["decrypts"] else loc["decrypts"][0]
+    else:
+        via = prefer if prefer in names else names[0]
+    return {**r, "encrypted": enc, "volid": f"{via}:{rest}", "storage": via, "storages": list(names),
+            "decrypts": list(loc["decrypts"]) if enc else [], "volids": {n: f"{n}:{rest}" for n in names},
+            "pbs": loc.get("type") == "pbs"}
+
+
+def backup_vmid(volid: str) -> int | None:
+    m = re.search(r"(?:backup/vm/|vzdump-qemu-)([0-9]{3,9})(?:[/-]|\Z)", volid)
+    return int(m[1]) if m else None
+
+
+def register(app: FastAPI, o) -> None:
+    kit = o.kit
+    client = o.client
+
+    async def check_node(node: str) -> str:
+        await o.ensure_nodes()
+        return o.node(node)
+
+    async def list_content(node: str, storage: str, content: str, vmid: int | None = None) -> list[dict]:
+        params = {"content": content}
+        if vmid is not None:
+            params["vmid"] = str(vmid)
+        rows = await client.get(f"/nodes/{node}/storage/{storage}/content", params) or []
+        # only volumes of this storage (as VM-01's isos route since PROV-01's L2)
+        return shape_content([r for r in rows if isinstance(r, dict) and str(r.get("volid", "")).startswith(f"{storage}:")])
+
+    @app.get("/api/v1/nodes/{node}/storage/{storage}/content")
+    async def content_list(node: str, storage: str, content: str = "iso", vmid: str | None = None):
+        node = await check_node(node)
+        if content not in CONTENT_TYPES:
+            raise WriteRefused(400, "bad_request", "content is iso, vztmpl or backup")
+        id_ = kit.ctx.check_vmid(vmid) if vmid is not None else None
+        await o.storage_on(node, storage, content)
+        if content == "backup":
+            # with the ops token (see the module docstring); the other storages of its location are named on each row
+            loc = next((x for x in backup_locations(await backup_storages(node), o.settings.site.backup_locations) if storage in x["storages"]), None)
+            r = await cached_backups(node, storage, id_)
+            # each row stays this storage's volume; `restore_via` is where a restore of it would read it through
+            rows = [{**(b := one_backup(x, loc, prefer=storage)), "volid": x["volid"], "storage": storage,
+                     "restore_via": b["storage"]} for x in r.value] if loc else r.value
+            return o.envelope(Result(rows, r.fetched_at, r.stale, r.hit))
+        key = f"content:{node}:{storage}:{content}:{id_ or ''}"
+        return o.envelope(await o.cached(key, 15, lambda: list_content(node, storage, content, id_)))
+
+    async def backup_storages(node: str) -> list[dict]:
+        return [s for s in await o.storages() if "backup" in str(s.get("content", "")).split(",") and not s.get("disable")
+                and (not s.get("nodes") or node in str(s["nodes"]).split(","))]
+
+    async def read_backups(node: str, storage: str, vmid: int | None = None) -> list[dict]:
+        """content=backup of one storage, with the ops token (read only, not audited); the read token without one."""
+        if o.ops is not None:
+            rows = await o.ops.backup_content(node, storage, vmid) or []
+        else:
+            params = {"content": "backup", **({"vmid": str(vmid)} if vmid is not None else {})}
+            rows = await client.get(f"/nodes/{node}/storage/{storage}/content", params) or []
+        return shape_content([r for r in rows if isinstance(r, dict) and str(r.get("volid", "")).startswith(f"{storage}:")])
+
+    async def cached_backups(node: str, storage: str, vmid: int | None = None) -> Result:
+        return await o.cached(f"backups:{node}:{storage}:{vmid or ''}", 60, lambda: read_backups(node, storage, vmid))
+
+    def listed_with() -> dict:
+        if o.ops is not None:
+            return {"listed_with": "ops", "note": None}
+        return {"listed_with": "read", "note": "Backups are listed with the ops token, which is not installed: Proxmox "
+                                              "shows backup volumes only to a token with VM.Backup and "
+                                              "Datastore.AllocateSpace, which the read token (PVEAuditor) lacks."}
+
+    @app.get("/api/v1/vms/{node}/{vmid}/backups")
+    async def vm_backups(node: str, vmid: str):
+        node, id_ = await check_node(node), kit.ctx.check_vmid(vmid)
+        out, errors, oldest, stale, hit = [], [], None, False, True
+        locs = backup_locations(await backup_storages(node), o.settings.site.backup_locations)
+        for loc in locs:
+            got = None
+            for name in loc["storages"]:  # one read per location: the same snapshots are behind each storage
+                try:
+                    got = await cached_backups(node, name, id_)
+                    break
+                except PveError as e:
+                    errors.append({"storage": name, "error": type(e).__name__})
+            if got is None:
+                continue
+            oldest = got.fetched_at if oldest is None else min(oldest, got.fetched_at)
+            stale, hit = stale or got.stale, hit and got.hit
+            out += [one_backup(r, loc) for r in got.value if backup_vmid(str(r.get("volid"))) == id_]
+        body = {"backups": sorted(out, key=lambda r: (-(r.get("ctime") or 0), r["volid"])), "errors": errors,
+                "locations": [{k: v for k, v in loc.items() if k != "id"} for loc in locs], **listed_with()}
+        return o.envelope(Result(body, oldest if oldest is not None else kit.ctx.wall(), stale, hit))
+
+    def done(node: str | None = None) -> None:
+        o.invalidate("content", "backups", "storage_cfg", "live")
+        kit.ctx.cache.invalidate(lambda k: k.startswith("storage:"))
+
+    async def exists(node: str, storage: str, content: str, name: str) -> bool:
+        return any(str(r.get("volid")) == f"{storage}:{content}/{name}" for r in await list_content(node, storage, content))
+
+    # ---- upload: the body is the file ----
+
+    @app.post("/api/v1/nodes/{node}/storage/{storage}/upload")
+    async def upload(request: Request, node: str, storage: str, content: str = "", filename: str = "",
+                     checksum: str | None = None, checksum_algorithm: str | None = None,
+                     who: Identity = Depends(kit.write_gate)):
+        node = await check_node(node)
+        if content not in FILE_RE:
+            raise WriteRefused(400, "bad_request", "content is iso or vztmpl")
+        if not FILE_RE[content].fullmatch(filename):
+            raise WriteRefused(400, "bad_request", "filename: letters, digits, . _ + -, with the right extension")
+        try:
+            check_checksum(checksum_algorithm, checksum, required=False)
+        except ValueError as e:
+            raise WriteRefused(400, "bad_request", str(e)) from None
+        if "transfer-encoding" in request.headers:
+            raise WriteRefused(411, "length_required", "Send the file with a Content-Length")
+        try:
+            length = int(request.headers.get("content-length") or "0")
+        except ValueError:
+            length = 0
+        if not 0 < length <= UPLOAD_MAX:
+            raise WriteRefused(413 if length > UPLOAD_MAX else 400, "bad_request", "An upload is 1 byte to 16 GiB")
+        if not STORAGE_ID_RE.fullmatch(storage):
+            raise WriteRefused(400, "bad_request", "not a storage ID")
+        params = {"content": content, "filename": filename, "size": length}
+        if checksum:
+            params.update(checksum=checksum.lower(), checksum_algorithm=checksum_algorithm)
+
+        async def source():
+            try:
+                async for chunk in request.stream():
+                    if chunk:
+                        yield chunk
+            except ClientDisconnect:
+                raise ValueError("the browser went away") from None
+
+        async def run(rec):
+            await o.storage_on(node, storage, content)
+            if await exists(node, storage, content, filename):
+                raise WriteRefused(409, "exists", f"{storage} already has {filename}: delete it first or pick another name")
+            fields = {"content": content}
+            if checksum:
+                fields.update({"checksum-algorithm": checksum_algorithm, "checksum": checksum.lower()})
+            prefer = await o.node_endpoint(node, required=False)
+            try:
+                upid = await o.ops.upload(rec, f"/nodes/{node}/storage/{storage}/upload", fields, filename, length,
+                                          source(), prefer=prefer)
+            except UploadIncomplete:
+                raise WriteRefused(400, "upload_incomplete", "The upload ended before the last byte; Proxmox keeps "
+                                                             "nothing of a partial upload") from None
+            return kit.task_answer(upid, node)
+        out = await kit.audited(request, who, {"node": node, "storage": storage}, params, run)
+        done()
+        return out
+
+    @app.post("/api/v1/nodes/{node}/storage/{storage}/download-url")
+    async def download_url(request: Request, node: str, storage: str, body: DownloadBody,
+                           who: Identity = Depends(kit.write_gate)):
+        node = await check_node(node)
+
+        async def run(rec):
+            await o.storage_on(node, storage, body.content)
+            if await exists(node, storage, body.content, body.filename):
+                raise WriteRefused(409, "exists", f"{storage} already has {body.filename}")
+            p = {"url": body.url, "filename": body.filename, "content": body.content}
+            if body.checksum:
+                p.update({"checksum": body.checksum.lower(), "checksum-algorithm": body.checksum_algorithm})
+            return kit.task_answer(await o.ops.call(rec, "POST", f"/nodes/{node}/storage/{storage}/download-url", p), node)
+        out = await kit.audited(request, who, {"node": node, "storage": storage}, body.model_dump(exclude_none=True), run)
+        done()
+        return out
+
+    @app.delete("/api/v1/nodes/{node}/storage/{storage}/content")
+    async def delete_content(request: Request, node: str, storage: str, body: DeleteContentBody,
+                             who: Identity = Depends(kit.write_gate)):
+        node = await check_node(node)
+        m = TEMPLATE_VOLID_RE.fullmatch(body.volume)
+        if not m or m[1] != storage or ".." in body.volume:
+            raise WriteRefused(400, "bad_request", f"Only ISOs and templates on {storage} can be deleted here "
+                                                   f"({storage}:iso/… or {storage}:vztmpl/…)")
+        kind, name = m[2], m[3]
+
+        async def run(rec):
+            await o.storage_on(node, storage, kind)
+            if not await exists(node, storage, kind, name):
+                raise WriteRefused(404, "not_found", f"No {body.volume}")
+            if body.confirm != name:
+                raise WriteRefused(409, "confirm_mismatch", f"Type the file name ({name}) to confirm")
+            path = f"/nodes/{node}/storage/{storage}/content/{quote(body.volume, safe='')}"
+            return kit.task_answer(await o.ops.call(rec, "DELETE", path), node)
+        out = await kit.audited(request, who, {"node": node, "storage": storage, "volume": body.volume},
+                                body.model_dump(exclude_none=True), run)
+        done()
+        return out
+
+    # ---- restore ----
+
+    @app.post("/api/v1/vms/{node}/restore")
+    async def restore(request: Request, node: str, body: RestoreBody, who: Identity = Depends(kit.write_gate)):
+        node = await check_node(node)
+        src_storage = BACKUP_VOLID_RE.fullmatch(body.archive)[1]
+
+        async def run(rec):
+            await o.storage_on(node, src_storage, "backup")
+            vmid_of_archive = backup_vmid(body.archive)
+            rows = await read_backups(node, src_storage, vmid_of_archive)  # fresh, with the ops token (read only)
+            row = next((r for r in rows if r.get("volid") == body.archive), None)
+            if row is None:
+                raise WriteRefused(404, "not_found", f"No backup {body.archive} on {src_storage} (seen from {node})")
+            if row.get("encrypted"):
+                loc = next((x for x in backup_locations(await backup_storages(node), o.settings.site.backup_locations) if src_storage in x["storages"]), None)
+                if loc and src_storage not in loc["decrypts"]:
+                    via = ", ".join(loc["decrypts"]) or "none of them: add the key to one in Datacenter → Storage"
+                    raise WriteRefused(409, "no_encryption_key", f"This backup is encrypted and {src_storage} has no "
+                                                                 f"encryption key configured. Restore through {via}")
+            if body.storage is not None:
+                await o.storage_on(node, body.storage, "images")
+            existing = next((r for r in await kit.fresh_resources()
+                             if r.get("vmid") == body.vmid and r.get("type") in ("qemu", "lxc")), None)
+            params = {"vmid": body.vmid, "archive": body.archive, "storage": body.storage, "unique": body.unique,
+                      "start": body.start}
+            if body.overwrite:
+                if existing is None:
+                    raise WriteRefused(404, "not_found", f"No VM {body.vmid} to restore over")
+                g = await kit.guest(node, body.vmid)  # a VM on this node, else 409 moved / 400 container
+                if g.get("status") != "stopped":
+                    raise WriteRefused(409, "running", f"VM {body.vmid} is {g.get('status')}: shut it down before "
+                                                       "restoring over it")
+                cfg = await kit.confirm_name(node, body.vmid, body.confirm)
+                if str(cfg.get("protection", "0")) == "1":
+                    raise WriteRefused(409, "protected", "Protection is on: turn it off in Options first")
+                params["force"] = True
+            elif existing is not None:
+                raise WriteRefused(409, "exists", f"VM id {body.vmid} is taken ({existing.get('name')}); pick a free "
+                                                  "id, or restore over it on purpose")
+            return kit.task_answer(await o.ops.call(rec, "POST", f"/nodes/{node}/qemu", params), node)
+        out = await kit.audited(request, who, {"node": node, "vmid": body.vmid, "archive": body.archive},
+                                body.model_dump(exclude_none=True), run, vmid=body.vmid)
+        done()
+        return out

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+*.log
+
+# a deploy key for this checkout, if you use one; never committed
+.deploy-key/
+dist-pve/
+api/.venv/
+__pycache__/
+.pytest_cache/

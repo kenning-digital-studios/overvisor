@@ -1,0 +1,27 @@
+{
+ "final_requested": {
+  "vm:501": "started",
+  "vm:502": "started",
+  "vm:503": "started",
+  "vm:504": "started"
+ },
+ "final_running": {
+  "vm:501": true,
+  "vm:502": true,
+  "vm:503": true,
+  "vm:504": true
+ },
+ "final_comment": {
+  "vm:503": "keep"
+ },
+ "log_contains": [
+  "to 'freeze'",
+  "=> 'maintenance'"
+ ],
+ "log_absent": [
+  "ha-manager set",
+  "tierguard: hold",
+  "late:",
+  "=> 'fence'"
+ ]
+}

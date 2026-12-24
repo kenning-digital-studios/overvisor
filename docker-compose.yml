@@ -1,0 +1,217 @@
+# overvisor: the app, its sign-in gate and its API. Any Docker host, behind any TLS reverse proxy (docs/DEPLOY.md).
+# Every deployment setting comes from .env (.env.example) and site.json; a required one that is missing stops compose.
+# Reverse proxy (443, TLS) -> oauth2-proxy 127.0.0.1:4183 (Entra sign-in) -> overvisor:8080
+#                          and for /api/, only from oauth2-proxy: overvisor:8080 -> overvisor-api:8000 -> Proxmox (GET)
+# Deploy: scripts/deploy.sh (docs/DEPLOY.md §10).
+services:
+  overvisor:
+    build:
+      context: .
+      args:
+        # written to .env by the deploy step: scripts/build-env.sh > .env (keeps the OVERVISOR_* lines)
+        # APP_VERSION = CalVer YYYY.MM.DD-N (the footer's rule), GIT_REF = full commit
+        APP_VERSION: ${APP_VERSION:-}
+        GIT_REF: ${GIT_REF:-}
+        # pve: live data through /api/ (LIVE-01). The image's nginx allows /api/ only from oauth2-proxy's address.
+        VITE_ADAPTER: pve
+        OVERVISOR_GATE_PROXY_IP: ${OVERVISOR_GATE_PROXY_IP:-172.31.255.2}
+        # DEPLOY-01: scripts/deploy.sh exports a run id; the image's deploy-run label proves this run built it.
+        DEPLOY_RUN_ID: ${DEPLOY_RUN_ID:-}
+    image: overvisor:latest
+    container_name: overvisor
+    restart: unless-stopped
+    ports:
+      # loopback only: for checks on the Docker host itself (no sign-in here, so the app's nginx refuses /api/ from it).
+      # Everyone else goes through oauth2-proxy.
+      - "127.0.0.1:8098:8080"
+    # Static files and the /api/ proxy: nothing writes except nginx's pid and temp files (deploy/nginx-main.conf: /tmp).
+    # /var/cache/nginx is the image's compiled-in temp root, mounted too in case a default path is ever used.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,uid=101,gid=101
+      - /var/cache/nginx:size=16m,mode=0700,uid=101,gid=101
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    networks:
+      default: {}
+      gate:  # fixed, so it never takes oauth2-proxy's address (the app starts first)
+        ipv4_address: ${OVERVISOR_GATE_APP_IP:-172.31.255.3}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Entra sign-in in front of the app. Host nginx -> 127.0.0.1:4183 -> here -> overvisor:8080.
+  # Settings: deploy/oauth2-proxy.cfg. Secrets: two files in OVERVISOR_OAUTH2_SECRETS_DIR (docs/DEPLOY.md).
+  oauth2-proxy:
+    # v7.15.6, the -alpine build (the distroless one has no shell or wget for the healthcheck). Runs as the distroless image's uid 65532.
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6-alpine@sha256:398b6e2ee5b8c9d61ae8f099236568b9eae9cdc28f5645542bb1e03d57d477ed
+    container_name: overvisor-oauth2
+    restart: unless-stopped
+    command: ["--config=/etc/oauth2-proxy/oauth2-proxy.cfg"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    ports:
+      # loopback only: the TLS reverse proxy sends the public host name here
+      - "127.0.0.1:4183:4180"
+    environment:
+      OAUTH2_PROXY_CLIENT_ID: ${OVERVISOR_OAUTH2_CLIENT_ID:?set OVERVISOR_OAUTH2_CLIENT_ID in .env (DEP-01; build-env.sh keeps it)}
+      OAUTH2_PROXY_ALLOWED_GROUPS: ${OVERVISOR_OAUTH2_ALLOWED_GROUP:?set OVERVISOR_OAUTH2_ALLOWED_GROUP in .env (DEP-01)}
+      OAUTH2_PROXY_TRUSTED_PROXY_IPS: ${OVERVISOR_GATE_GATEWAY:-172.31.255.1}
+      # The deployment's tenant, public name and sign-in domain(s): never in the .cfg file (GEN-01).
+      OAUTH2_PROXY_OIDC_ISSUER_URL: https://login.microsoftonline.com/${OVERVISOR_TENANT_ID:?set OVERVISOR_TENANT_ID in .env (the Entra tenant)}/v2.0
+      OAUTH2_PROXY_REDIRECT_URL: https://${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env (the host name people open)}/oauth2/callback
+      OAUTH2_PROXY_COOKIE_DOMAINS: ${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env}
+      OAUTH2_PROXY_EMAIL_DOMAINS: ${OVERVISOR_SIGNIN_DOMAINS:?set OVERVISOR_SIGNIN_DOMAINS in .env (comma separated e-mail domains)}
+    volumes:
+      - ./deploy/oauth2-proxy.cfg:/etc/oauth2-proxy/oauth2-proxy.cfg:ro
+      - ${OVERVISOR_OAUTH2_SECRETS_DIR:-/etc/overvisor/oauth2}:/run/secrets/oauth2:ro
+    networks:
+      gate:
+        ipv4_address: ${OVERVISOR_GATE_PROXY_IP:-172.31.255.2}
+    depends_on: [overvisor]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4180/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # The Proxmox API for the app (LIVE-01 reads, ACT-01 writes; api/README.md). No published port: it is on the gate
+  # network only and answers only the app container's address. Holds the PVEAuditor token and the ops token; the
+  # browser never sees either. Every request needs a valid Entra ID token; writes need overvisor-admins.
+  overvisor-api:
+    build:
+      context: ./api
+      additional_contexts:
+        root: .  # only for the licence files
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        GIT_REF: ${GIT_REF:-}
+        DEPLOY_RUN_ID: ${DEPLOY_RUN_ID:-}  # DEPLOY-01, as above
+    image: overvisor-api:latest
+    container_name: overvisor-api
+    restart: unless-stopped
+    # uid/gid 10098 owns /etc/overvisor/pve/token (0400) on the host.
+    user: "10098:10098"
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,mode=1777,uid=10098,gid=10098
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    environment:
+      PVE_ENDPOINTS: ${PVE_ENDPOINTS:-}  # one cluster without clusters.json: required then (the API says so at start)
+      PVE_TOKEN_ID: ${PVE_TOKEN_ID:-overvisor@pve!console}
+      PVE_TOKEN_FILE: /run/secrets/pve_token
+      PVE_CA_FILE: /run/secrets/pve-root-ca.pem
+      OVERVISOR_GATE_APP_IP: ${OVERVISOR_GATE_APP_IP:-172.31.255.3}
+      # ACT-01: who may call (Entra ID token from oauth2-proxy) and who may change things.
+      OVERVISOR_TENANT_ID: ${OVERVISOR_TENANT_ID:?set OVERVISOR_TENANT_ID in .env (the Entra tenant)}
+      OVERVISOR_CLIENT_ID: ${OVERVISOR_OAUTH2_CLIENT_ID:?set OVERVISOR_OAUTH2_CLIENT_ID in .env (DEP-01; build-env.sh keeps it)}
+      OVERVISOR_VIEW_GROUP: ${OVERVISOR_OAUTH2_ALLOWED_GROUP:?set OVERVISOR_OAUTH2_ALLOWED_GROUP in .env (DEP-01)}
+      OVERVISOR_ADMIN_GROUP: ${OVERVISOR_ADMIN_GROUP:?set OVERVISOR_ADMIN_GROUP in .env (ACT-01, the overvisor-admins object id)}
+      OVERVISOR_ORIGIN: https://${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env}
+      # Only checked at start: "*" or a value without a domain would let every address in (oauth2-proxy uses it, above).
+      OVERVISOR_SIGNIN_DOMAINS: ${OVERVISOR_SIGNIN_DOMAINS:?set OVERVISOR_SIGNIN_DOMAINS in .env (comma separated e-mail domains)}
+      # ACT-01: the write token (a second Proxmox identity) and the audit log.
+      PVE_OPS_TOKEN_ID: ${PVE_OPS_TOKEN_ID:-overvisor-ops@pve!console}
+      PVE_OPS_TOKEN_FILE: /run/secrets/pve_ops_token
+      OVERVISOR_AUDIT_DIR: /var/lib/overvisor-api/audit
+      # PROV-01: saved SSH public keys (one file per person) and the jobs of the last runs (create-as-template, deploy).
+      OVERVISOR_STATE_DIR: /var/lib/overvisor-api/state
+      # OPS-01: an Alertmanager's http(s)://host:9093/api/v2/alerts, passed on only when .env has the line (empty there:
+      # no alerts); otherwise site.json's alerts_url, or none.
+      OVERVISOR_ALERTS_URL:
+      # GEN-01: this deployment's policy (tag meanings, time zone, display name, source link; mounted below).
+      OVERVISOR_SITE_FILE: /etc/overvisor/site.json
+      # CLU-01: the registry (mounted below; empty means the one cluster from the PVE_* lines), and that one cluster's
+      # id (required without a registry), display name and place.
+      OVERVISOR_CLUSTERS_FILE: /etc/overvisor/clusters.json
+      OVERVISOR_CLUSTER_ID: ${OVERVISOR_CLUSTER_ID:-}
+      OVERVISOR_CLUSTER_NAME: ${OVERVISOR_CLUSTER_NAME:-}
+      OVERVISOR_SITE: ${OVERVISOR_SITE:-}
+    volumes:
+      # The two files, read-only; never created on the host if missing (the container then fails at start, loudly).
+      - type: bind
+        source: ${OVERVISOR_PVE_READ_TOKEN:-${OVERVISOR_PVE_SECRETS_DIR:-/etc/overvisor/pve}/token}
+        target: /run/secrets/pve_token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OVERVISOR_PVE_CA:-${OVERVISOR_PVE_SECRETS_DIR:-/etc/overvisor/pve}/pve-root-ca.pem}
+        target: /run/secrets/pve-root-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      # ACT-01: the ops token (scripts/Set-OvervisorOpsToken.ps1 writes it). To run without writes, set
+      # OVERVISOR_PVE_OPS_TOKEN=/dev/null in .env: the API starts, reads work, writes answer 503.
+      - type: bind
+        source: ${OVERVISOR_PVE_OPS_TOKEN:-/etc/overvisor/pve/ops-token}
+        target: /run/secrets/pve_ops_token
+        read_only: true
+        bind:
+          create_host_path: false
+      # ACT-01: the audit log, one JSON line per write attempt and result (owner 10098, 0750, created by hand).
+      - type: bind
+        source: ${OVERVISOR_AUDIT_HOST_DIR:-/var/lib/overvisor/audit}
+        target: /var/lib/overvisor-api/audit
+        read_only: false
+        bind:
+          create_host_path: false
+      # CLU-01: the cluster registry. Default /dev/null: empty, so the API serves the one cluster the
+      # PVE_* and OVERVISOR_CLUSTER_* lines above describe. To serve several clusters, set OVERVISOR_CLUSTERS_FILE=
+      # /etc/overvisor/clusters.json in .env (docs/DEPLOY.md §18).
+      - type: bind
+        source: ${OVERVISOR_CLUSTERS_FILE:-/dev/null}
+        target: /etc/overvisor/clusters.json
+        read_only: true
+        bind:
+          create_host_path: false
+      # GEN-01: site.json (deploy/examples/site.json is a complete one). Required, never a secret.
+      - type: bind
+        source: ${OVERVISOR_SITE_FILE:?set OVERVISOR_SITE_FILE in .env (this deployment's site.json; start from deploy/examples/site.json)}
+        target: /etc/overvisor/site.json
+        read_only: true
+        bind:
+          create_host_path: false
+      # CLU-01: every cluster's token and CA files (/etc/overvisor/pve/<cid>/, written by scripts/New-Overvisor-
+      # ReadToken.ps1 and Set-OvervisorOpsToken.ps1 -ClusterId); clusters.json names them under /run/secrets/pve/.
+      - type: bind
+        source: ${OVERVISOR_PVE_SECRETS_DIR:-/etc/overvisor/pve}
+        target: /run/secrets/pve
+        read_only: true
+        bind:
+          create_host_path: false
+      # PROV-01: the state directory (owner 10098, 0750, created by hand like the audit one).
+      - type: bind
+        source: ${OVERVISOR_STATE_HOST_DIR:-/var/lib/overvisor/state}
+        target: /var/lib/overvisor-api/state
+        read_only: false
+        bind:
+          create_host_path: false
+    networks:
+      gate:
+        ipv4_address: ${OVERVISOR_GATE_API_IP:-172.31.255.4}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  # oauth2-proxy, the app and the API. A fixed subnet so oauth2-proxy trusts exactly the gateway (where host nginx
+  # arrives from through the published port), and so the app's nginx and the API can each allow exactly one address.
+  # Change it in .env if it is taken on the host. Not internal: the API reaches Proxmox through this network's gateway.
+  gate:
+    ipam:
+      config:
+        - subnet: ${OVERVISOR_GATE_SUBNET:-172.31.255.0/29}
+          gateway: ${OVERVISOR_GATE_GATEWAY:-172.31.255.1}

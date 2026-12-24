@@ -1,0 +1,8 @@
+# Example deny list for scripts/check_sanitized.py: one case-insensitive regular expression per line.
+# Keep your real list OUTSIDE this repository and point SANITIZE_DENYLIST at it. These lines only show the format.
+# Exceptions go into a second file, <deny list>.allow (see the top of check_sanitized.py), also outside the repository.
+# A name anywhere:
+acme-secret-project
+# A whole word (\b), and a network with its dots escaped:
+\bacme-host[0-9]+\b
+10\.99\.0\.

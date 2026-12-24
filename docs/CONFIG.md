@@ -1,0 +1,121 @@
+# Settings
+
+A deployment has three files, and none of them contains a secret:
+
+| File | What | Example |
+|---|---|---|
+| `.env`, next to `docker-compose.yml` | addresses, ids and paths | `.env.example` |
+| `site.json` | what your tags mean, the time zone, the link to the source | `deploy/examples/site.json` |
+| `clusters.json` | the clusters; optional | `deploy/examples/clusters.json` |
+
+The secrets are files of their own (`docs/DEPLOY.md` §4, §12.1, §13.1). The API checks every setting when it starts. If one
+is missing or wrong, it stops and names it. After a change of `.env` run `docker compose up -d`; after a change of
+`site.json` or `clusters.json`, `docker compose up -d --force-recreate overvisor-api`.
+
+## `.env`
+
+### Required
+
+| Setting | Meaning |
+|---|---|
+| `OVERVISOR_PUBLIC_HOST` | the host name people open. The sign-in address, the cookie and the only `Origin` that may make changes come from it |
+| `OVERVISOR_TENANT_ID` | the Entra tenant |
+| `OVERVISOR_OAUTH2_CLIENT_ID` | the app registration's Application (client) ID |
+| `OVERVISOR_OAUTH2_ALLOWED_GROUP` | object id of the group that may sign in and look |
+| `OVERVISOR_ADMIN_GROUP` | object id of the group that may also change things. Must be another group |
+| `OVERVISOR_SIGNIN_DOMAINS` | e-mail domains that may sign in, separated by commas, no spaces. Real domain names only: `*` or an empty value would let in every address, so it is refused |
+| `OVERVISOR_SITE_FILE` | path of `site.json` on the host |
+
+### The cluster: one of these
+
+| Setting | Meaning |
+|---|---|
+| `OVERVISOR_CLUSTERS_FILE` | path of `clusters.json` on the host. If it is set, the settings below are not used |
+| `OVERVISOR_CLUSTER_ID` | id of the one cluster: a small letter, then small letters, digits and `-`. It is in every address and audit line, so do not change it later |
+| `PVE_ENDPOINTS` | its nodes, `https://10.20.0.21:8006`, separated by commas. The API moves to the next when one does not answer |
+| `OVERVISOR_CLUSTER_NAME` | the name to show. Default: the id |
+| `OVERVISOR_SITE` | where it is, for example `Head office`. Default: nothing |
+| `PVE_TOKEN_ID` | default `overvisor@pve!console` |
+| `PVE_OPS_TOKEN_ID` | default `overvisor-ops@pve!console` |
+
+### Files on the host
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `OVERVISOR_OAUTH2_SECRETS_DIR` | `/etc/overvisor/oauth2` | `client_secret` and `cookie_secret` |
+| `OVERVISOR_PVE_SECRETS_DIR` | `/etc/overvisor/pve` | the clusters' token and CA files. The container sees it as `/run/secrets/pve` |
+| `OVERVISOR_PVE_READ_TOKEN` | `<that directory>/token` | the one cluster's read token. `/dev/null` with a clusters file |
+| `OVERVISOR_PVE_CA` | `<that directory>/pve-root-ca.pem` | the one cluster's CA. `/dev/null` with a clusters file |
+| `OVERVISOR_PVE_OPS_TOKEN` | `/etc/overvisor/pve/ops-token` | the one cluster's write token. `/dev/null` with a clusters file, or for no writes |
+| `OVERVISOR_AUDIT_HOST_DIR` | `/var/lib/overvisor/audit` | the audit log |
+| `OVERVISOR_STATE_HOST_DIR` | `/var/lib/overvisor/state` | saved SSH public keys and jobs |
+
+### Network
+
+| Setting | Default |
+|---|---|
+| `OVERVISOR_GATE_SUBNET` | `172.31.255.0/29` |
+| `OVERVISOR_GATE_GATEWAY` | `172.31.255.1` |
+| `OVERVISOR_GATE_PROXY_IP` | `172.31.255.2` (oauth2-proxy; built into the app image) |
+| `OVERVISOR_GATE_APP_IP` | `172.31.255.3` |
+| `OVERVISOR_GATE_API_IP` | `172.31.255.4` |
+
+Change all five together, then rebuild.
+
+### Other
+
+| Setting | Meaning |
+|---|---|
+| `OVERVISOR_ALERTS_URL` | an Alertmanager, `http://host:9093/api/v2/alerts`, without a password in it. If the line is there it wins over `site.json`, also when it is empty (no alerts) |
+| `APP_VERSION`, `GIT_REF` | written by `scripts/build-env.sh` |
+| `APP_TZ` | time zone of the date in the version number, for example `Europe/Paris`. Default UTC |
+
+### Only for `scripts/deploy.sh` and `scripts/smoke.sh`
+
+| Setting | Meaning |
+|---|---|
+| `OVERVISOR_DEPLOY_HOST` | refuse to run on a host with another short name |
+| `OVERVISOR_DEPLOY_USER` | refuse to run as another user. Root is always refused |
+| `OVERVISOR_NGINX_SITE_FILE` | your own nginx site file, compared with the installed one. `none`: no nginx on this host. Not set: `deploy/nginx-overvisor.conf` with your host name |
+| `OVERVISOR_PROXY_ADDR` | IP address of the reverse proxy for the smoke test. Default `127.0.0.1` |
+
+The checkout is `/opt/overvisor`, or `PM_DEPLOY_DIR` in the environment.
+
+## `site.json`
+
+Unknown keys are refused, so a typing mistake cannot pass unnoticed.
+
+| Key | Required | Meaning |
+|---|---|---|
+| `source_url` | yes | where users get the source code of the version you run (AGPL, section 13). `{ref}` becomes the commit and `{version}` the version. It is shown in the footer and in `/api/v1/meta`. For an unchanged version: `https://github.com/kenning-digital-studios/overvisor/tree/{ref}` |
+| `tags.pinned` | yes | the tag of guests that must not be moved, or `null` |
+| `tags.critical` | yes | the tag of guests that are marked as critical, or `null` |
+| `tags.template` | yes | the tag of templates, or `null` |
+| `tags.gpu` | | the tag of guests with a graphics card |
+| `tags.colors` | | colour of other tags: `red`, `amber`, `green`, `violet`, `blue` or `neutral` |
+| `name` | | the name to show. Default `Overvisor` |
+| `timezone` | | time zone of all times shown, for example `Europe/Paris`. Default `Etc/UTC` |
+| `backup_locations` | | `[{"name": "Offsite", "storages": ["pbs-a", "pbs-b"]}]`: storages that are one place under one name |
+| `primary_ip.skip_interfaces` | | guest interfaces that never hold "the" address, like `docker*`. Replaces the built-in list |
+| `primary_ip.skip_ranges` | | the same for IPv4 networks |
+| `deploy.default_template` | | VM id that "Deploy from template" starts with |
+| `alerts_url` | | as `OVERVISOR_ALERTS_URL` |
+| `sign_in`, `origin` | | the Entra ids and `https://<public host>`. **Leave them out with the supplied compose file**: it takes them from `.env`. If both are set they must be equal, or the API does not start |
+
+The three tags are required because a wrong guess would be silent: write `null` if you have no such tag.
+
+## `clusters.json`
+
+A list; the first cluster is the default one.
+
+| Key | Required | Meaning |
+|---|---|---|
+| `id` | yes | as `OVERVISOR_CLUSTER_ID` |
+| `name`, `site` | | as above |
+| `endpoints` | yes | list of the nodes' addresses |
+| `ca` | yes | path of the CA file **in the container**: `/run/secrets/pve/<id>/pve-root-ca.pem` |
+| `read_token_id`, `read_token_file` | yes | `overvisor@pve!console`, `/run/secrets/pve/<id>/token` |
+| `ops_token_id`, `ops_token_file` | | the write token, `/run/secrets/pve/<id>/ops-token`. Without them the cluster is read-only |
+| `alerts_url` | | another Alertmanager for this cluster; `""` for none |
+
+The token scripts print a finished entry.

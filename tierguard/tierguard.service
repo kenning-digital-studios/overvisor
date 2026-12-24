@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# TIER-01: tierguard, failover priority tiers for Proxmox VE HA. Installed by tierguard/install.sh on every PVE node.
+# The mode is in /etc/default/tierguard (TIERGUARD_ARGS="--dry-run" until you switch it to "--enforce"). Without
+# that file, or with a malformed one, tierguard runs in dry run and says so (review F9).
+[Unit]
+Description=tierguard: HA failover priority tiers (TIER-01)
+Documentation=file:/usr/local/lib/tierguard/README.md
+After=pve-cluster.service pve-ha-crm.service
+Wants=pve-cluster.service
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/tierguard
+ExecStart=/usr/bin/python3 /usr/local/lib/tierguard/tierguard.py run $TIERGUARD_ARGS
+Restart=always
+RestartSec=5
+StateDirectory=tierguard
+StateDirectoryMode=0700
+Nice=5
+# Hardening (review F8). tierguard runs as root because `ha-manager set` writes /etc/pve/ha/resources.cfg and takes
+# the HA domain lock on pmxcfs (/etc/pve/priv/lock); pvesh and ha-manager talk to pmxcfs over a local AF_UNIX/libqb
+# IPC socket (/dev/shm is left alone: no PrivateDevices). To verify on a real node before --enforce (docs/DEPLOY.md §20.2):
+# `ha-manager set` with --digest through this unit, pvesh get /cluster/resources, and `systemd-analyze security`.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+# /etc/pve: the fuse mount pmxcfs serves (ha-manager writes resources.cfg and its lock dir there); the textfile dir is
+# added by install.sh in tierguard.service.d/textfile.conf (it differs per node).
+ReadWritePaths=/var/lib/tierguard /etc/pve
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_CHOWN
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

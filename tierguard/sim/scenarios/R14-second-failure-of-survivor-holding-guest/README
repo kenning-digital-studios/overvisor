@@ -1,0 +1,3 @@
+Five nodes. node3 is fenced; tier-3 vm:503 is held and recovered stopped onto a survivor. Later the node that now has
+vm:503's config also fails. vm:503 is requested stopped, so tierguard must not write to it again (no second hold, no
+comment change) and must not hold anything that is not on a fenced node.

@@ -1,0 +1,8 @@
+  PASS  vm:505 requested started at the end (is started)
+  PASS  vm:506 requested started at the end (is started)
+  PASS  log contains: node 'node5': state changed from 'unknown' => 'fence'
+  PASS  log contains: sim_actions: execute network node1 off
+  PASS  log contains: node1/tierguard: master: node1 is not the CRM master (none, no quorum)
+  PASS  log lacks: node1/tierguard: hold
+  PASS  log lacks: node1/tierguard: ha-manager set
+  PASS  log lacks: node1/tierguard: DRY-RUN

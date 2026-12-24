@@ -1,0 +1,25 @@
+worker:killed    with-review:killed    act-on-unknown               unit:4 review-evidence:0 scenarios:01-fence-holds-tier3,02-capacity-tier-order,03-returns-before-fence,05-master-node-fails,R09-planned-shutdown-default-policy,R13-held-then-started-comment-restored  
+worker:killed    with-review:killed    skip-master-check            unit:2 review-evidence:1 scenarios:-  
+worker:killed    with-review:killed    skip-quorum-check            unit:1 review-evidence:0 scenarios:-  
+worker:killed    with-review:killed    hold-tier0                   unit:3 review-evidence:2 scenarios:-  
+worker:killed    with-review:killed    hold-tier0-always            unit:5 review-evidence:2 scenarios:02-capacity-tier-order,07-strict-affinity-and-apart  
+worker:killed    with-review:killed    forget-comment-ownership     unit:1 review-evidence:0 scenarios:-  
+worker:killed    with-review:killed    release-while-still-held     unit:7 review-evidence:1 scenarios:-  
+worker:killed    with-review:killed    ignore-requested-state       unit:1 review-evidence:0 scenarios:-  
+worker:killed    with-review:killed    ignore-requested-state-both  unit:1 review-evidence:2 scenarios:R11-fence-with-requested-stopped-disabled  
+worker:killed    with-review:killed    dry-run-writes               unit:1 review-evidence:0 scenarios:-  
+worker:SURVIVED  with-review:killed    dry-run-release-writes       unit:0 review-evidence:1 scenarios:-  
+worker:killed    with-review:killed    tier-case-sensitive          unit:1 review-evidence:2 scenarios:-  
+worker:killed    with-review:killed    two-tags-take-max            unit:1 review-evidence:2 scenarios:-  
+worker:killed    with-review:killed    tier3-not-always-held        unit:11 review-evidence:3 scenarios:01-fence-holds-tier3,06-master-failover-in-window,R11-fence-with-requested-stopped-disabled,R13-held-then-started-comment-restored,R14-second-failure-of-survivor-holding-guest  
+worker:killed    with-review:killed    no-reserve                   unit:6 review-evidence:1 scenarios:02-capacity-tier-order,07-strict-affinity-and-apart  
+worker:killed    with-review:killed    ignore-node-affinity         unit:1 review-evidence:0 scenarios:-  
+worker:killed    with-review:killed    ignore-keep-apart            unit:1 review-evidence:0 scenarios:-  
+worker:killed    with-review:killed    no-retry-after-error         unit:1 review-evidence:0 scenarios:-  
+worker:SURVIVED  with-review:killed    maintenance-is-survivor      unit:0 review-evidence:1 scenarios:-  
+worker:killed    with-review:killed    recovery-not-acted           unit:2 review-evidence:0 scenarios:-  
+worker:SURVIVED  with-review:SURVIVED  forget-prior-decisions       unit:0 review-evidence:0 scenarios:-  
+
+real	44m20.879s
+user	123m22.967s
+sys	25m32.013s

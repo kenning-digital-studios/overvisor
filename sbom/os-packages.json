@@ -1,0 +1,717 @@
+{
+ "web": {
+  "image": "nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5",
+  "type": "apk",
+  "packages": [
+   {
+    "name": "alpine-baselayout",
+    "version": "3.7.2-r1",
+    "license": "GPL-2.0-only"
+   },
+   {
+    "name": "alpine-baselayout-data",
+    "version": "3.7.2-r1",
+    "license": "GPL-2.0-only"
+   },
+   {
+    "name": "alpine-keys",
+    "version": "2.6-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "alpine-release",
+    "version": "3.24.4-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "aom-libs",
+    "version": "3.14.1-r0",
+    "license": "BSD-2-Clause AND custom"
+   },
+   {
+    "name": "apk-tools",
+    "version": "3.0.9-r0",
+    "license": "GPL-2.0-only"
+   },
+   {
+    "name": "brotli-libs",
+    "version": "1.2.1-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "busybox",
+    "version": "1.37.0-r31",
+    "license": "GPL-2.0-only"
+   },
+   {
+    "name": "busybox-binsh",
+    "version": "1.37.0-r31",
+    "license": "GPL-2.0-only"
+   },
+   {
+    "name": "c-ares",
+    "version": "1.34.9-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "ca-certificates",
+    "version": "20261020-r0",
+    "license": "MPL-2.0 AND MIT"
+   },
+   {
+    "name": "ca-certificates-bundle",
+    "version": "20261020-r0",
+    "license": "MPL-2.0 AND MIT"
+   },
+   {
+    "name": "curl",
+    "version": "8.23.0-r0",
+    "license": "curl"
+   },
+   {
+    "name": "fontconfig",
+    "version": "2.17.1-r1",
+    "license": "MIT"
+   },
+   {
+    "name": "freetype",
+    "version": "2.14.3-r0",
+    "license": "FTL OR GPL-2.0-or-later"
+   },
+   {
+    "name": "geoip",
+    "version": "1.6.12-r6",
+    "license": "LGPL-2.1-or-later"
+   },
+   {
+    "name": "gettext-envsubst",
+    "version": "1.0-r0",
+    "license": "GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT"
+   },
+   {
+    "name": "libapk",
+    "version": "3.0.9-r0",
+    "license": "GPL-2.0-only"
+   },
+   {
+    "name": "libavif",
+    "version": "1.4.1-r0",
+    "license": "BSD-2-Clause"
+   },
+   {
+    "name": "libbsd",
+    "version": "0.12.2-r0",
+    "license": "BSD-3-Clause"
+   },
+   {
+    "name": "libbz2",
+    "version": "1.0.8-r6",
+    "license": "bzip2-1.0.6"
+   },
+   {
+    "name": "libcrypto3",
+    "version": "3.5.10-r0",
+    "license": "Apache-2.0"
+   },
+   {
+    "name": "libcurl",
+    "version": "8.23.0-r0",
+    "license": "curl"
+   },
+   {
+    "name": "libdav1d",
+    "version": "1.5.3-r0",
+    "license": "BSD-2-Clause"
+   },
+   {
+    "name": "libedit",
+    "version": "20260508.3.1-r1",
+    "license": "BSD-3-Clause"
+   },
+   {
+    "name": "libexpat",
+    "version": "2.11.0-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "libgcc",
+    "version": "15.2.0-r5",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+   },
+   {
+    "name": "libgd",
+    "version": "2.3.3-r10",
+    "license": "GD"
+   },
+   {
+    "name": "libice",
+    "version": "1.1.2-r0",
+    "license": "X11"
+   },
+   {
+    "name": "libidn2",
+    "version": "2.3.8-r0",
+    "license": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+   },
+   {
+    "name": "libintl",
+    "version": "1.0-r0",
+    "license": "LGPL-2.1-or-later"
+   },
+   {
+    "name": "libjpeg-turbo",
+    "version": "3.1.3-r0",
+    "license": "BSD-3-Clause AND IJG AND Zlib"
+   },
+   {
+    "name": "libmd",
+    "version": "1.2.0-r0",
+    "license": "BSD-3-Clause AND BSD-2-Clause AND ISC AND Beerware AND Public Domain"
+   },
+   {
+    "name": "libncursesw",
+    "version": "6.6_p20260516-r0",
+    "license": "X11"
+   },
+   {
+    "name": "libpng",
+    "version": "1.6.59-r0",
+    "license": "Libpng"
+   },
+   {
+    "name": "libpsl",
+    "version": "0.21.5-r3",
+    "license": "MIT"
+   },
+   {
+    "name": "libsharpyuv",
+    "version": "1.6.0-r0",
+    "license": "BSD-3-Clause"
+   },
+   {
+    "name": "libsm",
+    "version": "1.2.6-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "libssl3",
+    "version": "3.5.10-r0",
+    "license": "Apache-2.0"
+   },
+   {
+    "name": "libstdc++",
+    "version": "15.2.0-r5",
+    "license": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+   },
+   {
+    "name": "libunistring",
+    "version": "1.4.2-r0",
+    "license": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+   },
+   {
+    "name": "libuuid",
+    "version": "2.42.3-r1",
+    "license": "BSD-3-Clause"
+   },
+   {
+    "name": "libwebp",
+    "version": "1.6.0-r0",
+    "license": "BSD-3-Clause"
+   },
+   {
+    "name": "libx11",
+    "version": "1.8.14-r0",
+    "license": "X11"
+   },
+   {
+    "name": "libxau",
+    "version": "1.0.12-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "libxcb",
+    "version": "1.17.0-r2",
+    "license": "MIT"
+   },
+   {
+    "name": "libxdmcp",
+    "version": "1.1.5-r1",
+    "license": "MIT"
+   },
+   {
+    "name": "libxext",
+    "version": "1.3.7-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "libxml2",
+    "version": "2.13.9-r5",
+    "license": "MIT"
+   },
+   {
+    "name": "libxpm",
+    "version": "3.5.20-r0",
+    "license": "X11"
+   },
+   {
+    "name": "libxslt",
+    "version": "1.1.43-r4",
+    "license": "X11"
+   },
+   {
+    "name": "libxt",
+    "version": "1.3.1-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "libyuv",
+    "version": "0.0.1928-r0",
+    "license": "BSD-3-Clause"
+   },
+   {
+    "name": "musl",
+    "version": "1.2.6-r3",
+    "license": "MIT"
+   },
+   {
+    "name": "musl-utils",
+    "version": "1.2.6-r3",
+    "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+   },
+   {
+    "name": "ncurses-terminfo-base",
+    "version": "6.6_p20260516-r0",
+    "license": "X11"
+   },
+   {
+    "name": "nghttp2-libs",
+    "version": "1.70.0-r0",
+    "license": "MIT"
+   },
+   {
+    "name": "nginx",
+    "version": "1.30.9-r1",
+    "license": "2-clause BSD-like license"
+   },
+   {
+    "name": "nginx-module-acme",
+    "version": "1.30.9.0.4.2-r1",
+    "license": "2-clause BSD-like license"
+   },
+   {
+    "name": "nginx-module-geoip",
+    "version": "1.30.9-r1",
+    "license": "2-clause BSD-like license"
+   },
+   {
+    "name": "nginx-module-image-filter",
+    "version": "1.30.9-r1",
+    "license": "2-clause BSD-like license"
+   },
+   {
+    "name": "nginx-module-njs",
+    "version": "1.30.9.1.0.2-r1",
+    "license": "2-clause BSD-like license"
+   },
+   {
+    "name": "nginx-module-xslt",
+    "version": "1.30.9-r1",
+    "license": "2-clause BSD-like license"
+   },
+   {
+    "name": "pcre2",
+    "version": "10.49-r0",
+    "license": "BSD-3-Clause"
+   },
+   {
+    "name": "scanelf",
+    "version": "1.3.9-r1",
+    "license": "GPL-2.0-only"
+   },
+   {
+    "name": "ssl_client",
+    "version": "1.37.0-r31",
+    "license": "GPL-2.0-only"
+   },
+   {
+    "name": "tiff",
+    "version": "4.7.2-r0",
+    "license": "libtiff"
+   },
+   {
+    "name": "tzdata",
+    "version": "2026f-r0",
+    "license": "Public-Domain"
+   },
+   {
+    "name": "xz-libs",
+    "version": "5.8.5-r0",
+    "license": "GPL-2.0-or-later AND 0BSD AND Public-Domain AND LGPL-2.1-or-later"
+   },
+   {
+    "name": "zlib",
+    "version": "1.3.2-r1",
+    "license": "Zlib"
+   },
+   {
+    "name": "zstd-libs",
+    "version": "1.6.0-r1",
+    "license": "BSD-3-Clause OR GPL-2.0-or-later"
+   }
+  ]
+ },
+ "api": {
+  "image": "python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7",
+  "type": "deb",
+  "packages": [
+   {
+    "name": "adduser",
+    "version": "3.152"
+   },
+   {
+    "name": "apt",
+    "version": "3.0.4"
+   },
+   {
+    "name": "base-files",
+    "version": "13.8+deb13u8"
+   },
+   {
+    "name": "base-passwd",
+    "version": "3.6.7"
+   },
+   {
+    "name": "bash",
+    "version": "5.2.37-2+b10"
+   },
+   {
+    "name": "bsdutils",
+    "version": "1:2.41.5-0+deb13u1"
+   },
+   {
+    "name": "ca-certificates",
+    "version": "20250419+deb13u1"
+   },
+   {
+    "name": "coreutils",
+    "version": "9.7-3"
+   },
+   {
+    "name": "dash",
+    "version": "0.5.12-12"
+   },
+   {
+    "name": "debconf",
+    "version": "1.5.91"
+   },
+   {
+    "name": "debian-archive-keyring",
+    "version": "2025.1"
+   },
+   {
+    "name": "debianutils",
+    "version": "5.23.2"
+   },
+   {
+    "name": "diffutils",
+    "version": "1:3.10-4"
+   },
+   {
+    "name": "dpkg",
+    "version": "1.22.22"
+   },
+   {
+    "name": "findutils",
+    "version": "4.10.0-3"
+   },
+   {
+    "name": "gcc-14-base",
+    "version": "14.2.0-19"
+   },
+   {
+    "name": "grep",
+    "version": "3.11-4"
+   },
+   {
+    "name": "gzip",
+    "version": "1.13-1+deb13u1"
+   },
+   {
+    "name": "hostname",
+    "version": "3.25"
+   },
+   {
+    "name": "init-system-helpers",
+    "version": "1.69~deb13u1"
+   },
+   {
+    "name": "libacl1",
+    "version": "2.3.2-2+b1"
+   },
+   {
+    "name": "libapt-pkg7.0",
+    "version": "3.0.4"
+   },
+   {
+    "name": "libattr1",
+    "version": "1:2.5.2-3"
+   },
+   {
+    "name": "libaudit-common",
+    "version": "1:4.0.2-2+deb13u1"
+   },
+   {
+    "name": "libaudit1",
+    "version": "1:4.0.2-2+deb13u1"
+   },
+   {
+    "name": "libblkid1",
+    "version": "2.41.5-0+deb13u1"
+   },
+   {
+    "name": "libbsd0",
+    "version": "0.12.2-2"
+   },
+   {
+    "name": "libbz2-1.0",
+    "version": "1.0.8-6"
+   },
+   {
+    "name": "libc-bin",
+    "version": "2.41-12+deb13u5"
+   },
+   {
+    "name": "libc6",
+    "version": "2.41-12+deb13u5"
+   },
+   {
+    "name": "libcap-ng0",
+    "version": "0.8.5-4+b1"
+   },
+   {
+    "name": "libcap2",
+    "version": "1:2.75-10+deb13u1+b3"
+   },
+   {
+    "name": "libcrypt1",
+    "version": "1:4.4.38-1"
+   },
+   {
+    "name": "libdb5.3t64",
+    "version": "5.3.28+dfsg2-9"
+   },
+   {
+    "name": "libdebconfclient0",
+    "version": "0.280"
+   },
+   {
+    "name": "libffi8",
+    "version": "3.4.8-2"
+   },
+   {
+    "name": "libgcc-s1",
+    "version": "14.2.0-19"
+   },
+   {
+    "name": "libgdbm6t64",
+    "version": "1.24-2"
+   },
+   {
+    "name": "libgmp10",
+    "version": "2:6.3.0+dfsg-3"
+   },
+   {
+    "name": "libhogweed6t64",
+    "version": "3.10.1-1"
+   },
+   {
+    "name": "liblastlog2-2",
+    "version": "2.41.5-0+deb13u1"
+   },
+   {
+    "name": "liblz4-1",
+    "version": "1.10.0-4"
+   },
+   {
+    "name": "liblzma5",
+    "version": "5.8.1-1+deb13u2"
+   },
+   {
+    "name": "libmd0",
+    "version": "1.1.0-2+b1"
+   },
+   {
+    "name": "libmount1",
+    "version": "2.41.5-0+deb13u1"
+   },
+   {
+    "name": "libncursesw6",
+    "version": "6.5+20250216-2"
+   },
+   {
+    "name": "libnettle8t64",
+    "version": "3.10.1-1"
+   },
+   {
+    "name": "libpam-modules",
+    "version": "1.7.0-5"
+   },
+   {
+    "name": "libpam-modules-bin",
+    "version": "1.7.0-5"
+   },
+   {
+    "name": "libpam-runtime",
+    "version": "1.7.0-5"
+   },
+   {
+    "name": "libpam0g",
+    "version": "1.7.0-5"
+   },
+   {
+    "name": "libpcre2-8-0",
+    "version": "10.46-1~deb13u3"
+   },
+   {
+    "name": "libreadline8t64",
+    "version": "8.2-6"
+   },
+   {
+    "name": "libseccomp2",
+    "version": "2.6.0-2"
+   },
+   {
+    "name": "libselinux1",
+    "version": "3.8.1-1"
+   },
+   {
+    "name": "libsemanage-common",
+    "version": "3.8.1-1"
+   },
+   {
+    "name": "libsemanage2",
+    "version": "3.8.1-1"
+   },
+   {
+    "name": "libsepol2",
+    "version": "3.8.1-1"
+   },
+   {
+    "name": "libsmartcols1",
+    "version": "2.41.5-0+deb13u1"
+   },
+   {
+    "name": "libsqlite3-0",
+    "version": "3.46.1-7+deb13u2"
+   },
+   {
+    "name": "libssl3t64",
+    "version": "3.5.9-1~deb13u1"
+   },
+   {
+    "name": "libstdc++6",
+    "version": "14.2.0-19"
+   },
+   {
+    "name": "libsystemd0",
+    "version": "257.13-1~deb13u1"
+   },
+   {
+    "name": "libtinfo6",
+    "version": "6.5+20250216-2"
+   },
+   {
+    "name": "libudev1",
+    "version": "257.13-1~deb13u1"
+   },
+   {
+    "name": "libuuid1",
+    "version": "2.41.5-0+deb13u1"
+   },
+   {
+    "name": "libxxhash0",
+    "version": "0.8.3-2"
+   },
+   {
+    "name": "libzstd1",
+    "version": "1.5.7+dfsg-1"
+   },
+   {
+    "name": "login",
+    "version": "1:4.16.0-2+really2.41.5-0+deb13u1"
+   },
+   {
+    "name": "login.defs",
+    "version": "1:4.17.4-2"
+   },
+   {
+    "name": "mawk",
+    "version": "1.3.4.20250131-1"
+   },
+   {
+    "name": "mount",
+    "version": "2.41.5-0+deb13u1"
+   },
+   {
+    "name": "ncurses-base",
+    "version": "6.5+20250216-2"
+   },
+   {
+    "name": "ncurses-bin",
+    "version": "6.5+20250216-2"
+   },
+   {
+    "name": "netbase",
+    "version": "6.5"
+   },
+   {
+    "name": "openssl",
+    "version": "3.5.9-1~deb13u1"
+   },
+   {
+    "name": "openssl-provider-legacy",
+    "version": "3.5.9-1~deb13u1"
+   },
+   {
+    "name": "passwd",
+    "version": "1:4.17.4-2"
+   },
+   {
+    "name": "perl-base",
+    "version": "5.40.1-6+deb13u1"
+   },
+   {
+    "name": "readline-common",
+    "version": "8.2-6"
+   },
+   {
+    "name": "sed",
+    "version": "4.9-2+deb13u1"
+   },
+   {
+    "name": "sqv",
+    "version": "1.3.0-3+b2"
+   },
+   {
+    "name": "sysvinit-utils",
+    "version": "3.14-4"
+   },
+   {
+    "name": "tar",
+    "version": "1.35+dfsg-3.1"
+   },
+   {
+    "name": "tzdata",
+    "version": "2026f-0+deb13u1"
+   },
+   {
+    "name": "util-linux",
+    "version": "2.41.5-0+deb13u1"
+   },
+   {
+    "name": "zlib1g",
+    "version": "1:1.3.dfsg+really1.3.1-1+deb13u1"
+   }
+  ]
+ }
+}

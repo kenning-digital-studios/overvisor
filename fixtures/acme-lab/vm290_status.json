@@ -1,0 +1,95 @@
+{
+ "agent": 1,
+ "balloon": 68719476736,
+ "ballooninfo": {
+  "actual": 68719476736,
+  "free_mem": 8933531648,
+  "last_update": 1791187196,
+  "major_page_faults": 6317,
+  "max_mem": 68719476736,
+  "mem_swapped_in": 0,
+  "mem_swapped_out": 0,
+  "minor_page_faults": 621923526,
+  "total_mem": 66657890304
+ },
+ "blockstat": {
+  "ide2": {
+   "account_failed": true,
+   "account_invalid": true,
+   "failed_rd_operations": 0,
+   "failed_wr_operations": 0,
+   "flush_operations": 0,
+   "idle_time_ns": 4000000000,
+   "rd_bytes": 460104,
+   "rd_operations": 13,
+   "rd_total_time_ns": 1380312,
+   "timed_stats": [],
+   "wr_bytes": 0,
+   "wr_highest_offset": 0,
+   "wr_operations": 0,
+   "wr_total_time_ns": 0
+  },
+  "scsi0": {
+   "account_failed": true,
+   "account_invalid": true,
+   "failed_rd_operations": 0,
+   "failed_wr_operations": 0,
+   "flush_operations": 60762,
+   "idle_time_ns": 4000000000,
+   "rd_bytes": 2680723458,
+   "rd_operations": 78844,
+   "rd_total_time_ns": 8042170374,
+   "timed_stats": [],
+   "wr_bytes": 91143417022,
+   "wr_highest_offset": 107374182400,
+   "wr_operations": 2604097,
+   "wr_total_time_ns": 7291473361760
+  }
+ },
+ "clipboard": null,
+ "cpu": 0,
+ "cpus": 12,
+ "disk": 0,
+ "diskread": 2680723458,
+ "diskwrite": 91143417022,
+ "freemem": 8933531648,
+ "ha": {
+  "managed": 0
+ },
+ "maxdisk": 268435456000,
+ "maxmem": 68719476736,
+ "mem": 57724358656,
+ "memhost": 68719476736,
+ "name": "render1",
+ "netin": 728898528,
+ "netout": 1083601019,
+ "nics": {
+  "tap290i0": {
+   "netin": 728898528,
+   "netout": 1083601019
+  }
+ },
+ "pid": 4441,
+ "pressurecpufull": 0,
+ "pressurecpusome": 0,
+ "pressureiofull": 0,
+ "pressureiosome": 0,
+ "pressurememoryfull": 0,
+ "pressurememorysome": 0,
+ "proxmox-support": {
+  "backup-fleecing": true,
+  "backup-max-workers": true,
+  "pbs-dirty-bitmap": true,
+  "pbs-masterkey": true,
+  "query-bitmap-info": true
+ },
+ "qmpstatus": "running",
+ "running-machine": "pc-q35-11.1+pve0",
+ "running-qemu": "11.1.0",
+ "serial": 1,
+ "status": "running",
+ "tags": "prod;graphics;ubuntu;pinned;gpu",
+ "uid": "xcph4i4bwtkpwkdb6oa2",
+ "uptime": 756290,
+ "vmid": 290
+}

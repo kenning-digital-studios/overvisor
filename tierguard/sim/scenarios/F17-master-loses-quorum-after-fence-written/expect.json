@@ -1,0 +1,16 @@
+{
+ "final_requested": {
+  "vm:505": "started",
+  "vm:506": "started"
+ },
+ "log_contains": [
+  "node 'node5': state changed from 'unknown' => 'fence'",
+  "sim_actions: execute network node1 off",
+  "node1/tierguard: master: node1 is not the CRM master (none, no quorum)"
+ ],
+ "log_absent": [
+  "node1/tierguard: hold",
+  "node1/tierguard: ha-manager set",
+  "node1/tierguard: DRY-RUN"
+ ]
+}

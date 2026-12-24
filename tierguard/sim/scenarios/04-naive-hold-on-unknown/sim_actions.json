@@ -1,0 +1,10 @@
+[
+ {
+  "at": 140,
+  "cmd": "service vm:503 stopped"
+ },
+ {
+  "at": 160,
+  "cmd": "network node3 on"
+ }
+]

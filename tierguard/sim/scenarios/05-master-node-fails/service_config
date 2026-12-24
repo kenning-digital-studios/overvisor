@@ -1,0 +1,10 @@
+{
+ "vm:501": {
+  "node": "node2",
+  "state": "started"
+ },
+ "vm:503": {
+  "node": "node1",
+  "state": "started"
+ }
+}

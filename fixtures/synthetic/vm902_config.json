@@ -1,0 +1,23 @@
+{
+ "agent": "1",
+ "bios": "ovmf",
+ "cores": 4,
+ "cpu": "x86-64-v2-AES",
+ "digest": "0902aaaabbbbccccddddeeeeffff000011112222",
+ "efidisk0": "san-vm:vm-902-disk-0,efitype=4m,ms-cert=2023,pre-enrolled-keys=1,size=528K",
+ "ide2": "none,media=cdrom",
+ "machine": "pc-q35-11.0",
+ "memory": "8192",
+ "meta": "creation-qemu=11.1.0,ctime=1787616000",
+ "name": "windows-server",
+ "net0": "virtio=BC:24:11:00:09:02,bridge=vmbr0",
+ "numa": 0,
+ "ostype": "win11",
+ "scsihw": "virtio-scsi-pci",
+ "smbios1": "uuid=00000000-0000-4000-8000-000000000902",
+ "sockets": 1,
+ "tags": "template;windows",
+ "template": 1,
+ "virtio0": "san-vm:vm-902-disk-1,iothread=1,size=75G",
+ "vmgenid": "00000000-0000-4000-8000-0000000a902"
+}

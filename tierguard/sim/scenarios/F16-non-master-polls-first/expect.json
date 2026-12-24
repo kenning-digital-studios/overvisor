@@ -1,0 +1,25 @@
+{
+ "final_requested": {
+  "vm:503": "stopped",
+  "vm:504": "started"
+ },
+ "final_running": {
+  "vm:503": false,
+  "vm:504": true
+ },
+ "held_while": {
+  "vm:503": "fence"
+ },
+ "log_contains": [
+  "node1/tierguard: hold: vm:503",
+  "node1/tierguard: ha-manager set vm:503 --state stopped"
+ ],
+ "log_count": {
+  "ha-manager set vm:503 --state stopped": 1
+ },
+ "log_absent": [
+  "node2/tierguard: hold",
+  "node2/tierguard: ha-manager set",
+  "node3/tierguard: ha-manager set"
+ ]
+}

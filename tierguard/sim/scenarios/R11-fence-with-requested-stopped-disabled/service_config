@@ -1,0 +1,24 @@
+{
+ "vm:501": {
+  "node": "node1",
+  "state": "started"
+ },
+ "vm:503": {
+  "node": "node3",
+  "state": "stopped",
+  "comment": "op stop"
+ },
+ "vm:504": {
+  "node": "node3",
+  "state": "disabled"
+ },
+ "vm:505": {
+  "node": "node3",
+  "state": "ignored",
+  "comment": "ign"
+ },
+ "vm:506": {
+  "node": "node3",
+  "state": "started"
+ }
+}

@@ -1,0 +1,6 @@
+A planned `shutdown node3` with the default shutdown_policy (conditional: a shutdown fails over). The LRM stops the
+guests cleanly and releases its agent lock, so the CRM goes unknown -> fence -> recovery in ONE round (upstream
+test-shutdown1): no fence window. Expected: tierguard writes nothing; the tier-3 guest vm:503 is recovered and started
+on a survivor (HA's own behaviour). This documents that a planned shutdown is not served by tierguard.
+Review fixes (F7): tierguard reads node3's LRM mode (`shutdown`, from its lrm_status) and logs `planned:` instead of
+`late:`, so the late alert does not fire on a planned shutdown. (Before the fix this scenario expected `late: vm:503`.)

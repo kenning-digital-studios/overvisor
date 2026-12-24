@@ -1,0 +1,74 @@
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-horizontal-on-dark.svg">
+    <img src="docs/brand/lockup-horizontal.svg" alt="Overvisor" width="360">
+  </picture>
+</h1>
+
+Overvisor is a web console for Proxmox VE clusters. It shows the state of your clusters on one page and lets the people you choose
+change things, with every change checked, limited and written to an audit log. Users sign in with Microsoft Entra ID.
+Nobody needs a Proxmox account.
+
+![The cluster view of the demonstration cluster](docs/screenshots/clu01-cluster-view-light.png)
+
+**What it does**
+
+- Clusters, nodes, guests and storage at a glance: load, health, backups, alerts, and whether the cluster survives the
+  loss of a node.
+- Virtual machines: start, stop, snapshot, back up, restore, migrate, edit the hardware, open the console.
+- Create VMs and templates, and deploy up to ten VMs from a template with cloud-init.
+- High availability: resources, rules, balancing and maintenance mode.
+- An optional service, `tierguard`, can hold back the least important guests when a node fails and the others are full. It
+  does so only when you switch it to `--enforce`; by default it only logs what it would do.
+
+**What it does not do.** It does not replace the Proxmox UI. It does not manage Proxmox users, permissions, networks,
+firewalls or Ceph, and it does not create containers. The reason is in [`docs/SECURITY.md`](docs/SECURITY.md).
+
+It is tested with Proxmox VE 9.3.
+
+## Try it
+
+You need Node.js 22. The demonstration uses an invented cluster, `acme-lab`, and talks to no server.
+
+```sh
+git clone https://github.com/kenning-digital-studios/overvisor
+cd overvisor
+npm ci
+npm run dev            # http://localhost:5173
+```
+
+## Install it
+
+You need a Linux host with Docker, a reverse proxy with a certificate, a Microsoft Entra tenant, and root access to one
+Proxmox node to create the API tokens. Follow [`docs/INSTALL.md`](docs/INSTALL.md), step by step.
+
+**AI agents** start there too, at [For AI agents](docs/INSTALL.md#for-ai-agents).
+
+| Document | What is in it |
+|---|---|
+| [`docs/INSTALL.md`](docs/INSTALL.md) | installing it for the first time |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | the reference: other layouts, deploying a new version, going back |
+| [`docs/CONFIG.md`](docs/CONFIG.md) | every setting |
+| [`docs/UPGRADING.md`](docs/UPGRADING.md) | what to do for each new version |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the parts, and where the trust boundaries are |
+| [`docs/SECURITY.md`](docs/SECURITY.md) | threats, what the API refuses, the audit log, reporting a problem |
+| [`docs/PVE-PRIVILEGES.md`](docs/PVE-PRIVILEGES.md) | the exact Proxmox privileges and why each is needed |
+| [`api/README.md`](api/README.md) | the API's routes |
+| [`tierguard/README.md`](tierguard/README.md) | failover tiers |
+| [`docs/BRAND.md`](docs/BRAND.md) | logo, colours and fonts |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | how to help, tests, sign-off |
+
+## Licence
+
+Overvisor is licensed under the GNU Affero General Public License, version 3 or later: see [`LICENSE`](LICENSE). The
+copyright notice is in [`NOTICE`](NOTICE). The licence gives no right to use the Overvisor name or logo as the name or logo of
+another product: [`docs/BRAND.md`](docs/BRAND.md).
+
+If you change Overvisor and let others use it over a network, you must offer them your source code (section 13 of the
+licence). Set `source_url` in `site.json` to where it is; the console shows the link in its footer.
+
+Parts of the failover and balancing logic are derived from Proxmox's pve-ha-manager. [`NOTICE`](NOTICE) says which, and
+[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) lists all other software it uses.
+
+Proxmox is a registered trademark of Proxmox Server Solutions GmbH. This project is not affiliated with or endorsed by
+Proxmox Server Solutions GmbH.

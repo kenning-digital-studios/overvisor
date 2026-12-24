@@ -1,0 +1,13 @@
+  PASS  vm:501 requested started at the end (is started)
+  PASS  vm:503 requested started at the end (is started)
+  PASS  vm:501 running at the end (running on node1)
+  PASS  vm:502 running at the end (running on node2)
+  PASS  vm:503 running at the end (running on node3)
+  PASS  vm:501 still on node1 (on node1)
+  PASS  vm:503 still on node3 (on node3)
+  PASS  log lacks: => 'fence'
+  PASS  log lacks: tierguard: hold
+  PASS  log lacks: ha-manager set
+  PASS  log lacks: stopping service
+  PASS  log lacks: late:
+  PASS  vm:501 comment 'orig' at the end (is 'orig')

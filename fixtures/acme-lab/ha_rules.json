@@ -1,0 +1,60 @@
+[
+ {
+  "affinity": "positive",
+  "comment": "These guests have their disks on san-vm: only nodes that see the SAN.",
+  "digest": "f6f66b13062e2593450972ec722ad7f800a55a56",
+  "nodes": "node1,node2,node3,node4,node5",
+  "order": 1,
+  "resources": "vm:205,vm:214,vm:218,vm:224,vm:227,vm:231,vm:236,vm:242,vm:245,vm:248,vm:251,vm:252,vm:258,vm:261,vm:265,vm:266,vm:271,vm:272,vm:273,vm:281",
+  "rule": "san-nodes",
+  "strict": 1,
+  "type": "node-affinity"
+ },
+ {
+  "affinity": "negative",
+  "comment": "One web server must survive a node failure.",
+  "digest": "f6f66b13062e2593450972ec722ad7f800a55a56",
+  "order": 2,
+  "resources": "vm:251,vm:252",
+  "rule": "web-apart",
+  "type": "resource-affinity"
+ },
+ {
+  "affinity": "negative",
+  "comment": "files1 holds the dumps of db1.",
+  "digest": "f6f66b13062e2593450972ec722ad7f800a55a56",
+  "order": 3,
+  "resources": "vm:205,vm:224",
+  "rule": "db-files-apart",
+  "type": "resource-affinity"
+ },
+ {
+  "affinity": "negative",
+  "comment": "",
+  "digest": "f6f66b13062e2593450972ec722ad7f800a55a56",
+  "order": 4,
+  "resources": "vm:265,vm:266",
+  "rule": "queue-apart",
+  "type": "resource-affinity"
+ },
+ {
+  "affinity": "negative",
+  "comment": "",
+  "digest": "f6f66b13062e2593450972ec722ad7f800a55a56",
+  "order": 5,
+  "resources": "vm:271,vm:272,vm:273",
+  "rule": "kube-apart",
+  "type": "resource-affinity"
+ },
+ {
+  "affinity": "positive",
+  "comment": "erp1 is licensed for three nodes.",
+  "digest": "f6f66b13062e2593450972ec722ad7f800a55a56",
+  "nodes": "node3,node4,node5",
+  "order": 6,
+  "resources": "vm:210",
+  "rule": "erp1-nodes",
+  "strict": 1,
+  "type": "node-affinity"
+ }
+]

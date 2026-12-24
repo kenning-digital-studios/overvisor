@@ -1,0 +1,530 @@
+{
+ "cluster": {
+  "id": "acme-lab",
+  "name": "acme-lab",
+  "site": "Head office"
+ },
+ "data": {
+  "alerts": {
+   "configured": true,
+   "count": 1,
+   "error": null,
+   "firing": [
+    {
+     "name": "ClusterNPlusOneNotMet",
+     "severity": "warning",
+     "summary": "If node2 fails, shop1 (tier 1, 72 GiB) has nowhere to restart (no room)",
+     "target": {
+      "kind": "guest",
+      "name": "jobs1",
+      "node": "node5",
+      "vmid": 242
+     }
+    }
+   ],
+   "vuln": 38
+  },
+  "backups": {
+   "count": 18,
+   "hours": 36,
+   "known": true,
+   "stale": [
+    {
+     "last": null,
+     "name": "erp1",
+     "node": "node5",
+     "vmid": 210
+    },
+    {
+     "last": null,
+     "name": "files1",
+     "node": "node1",
+     "vmid": 224
+    },
+    {
+     "last": null,
+     "name": "cms1",
+     "node": "node2",
+     "vmid": 227
+    },
+    {
+     "last": null,
+     "name": "helpdesk1",
+     "node": "node5",
+     "vmid": 236
+    },
+    {
+     "last": null,
+     "name": "jobs1",
+     "node": "node5",
+     "vmid": 242
+    },
+    {
+     "last": null,
+     "name": "mail1",
+     "node": "node2",
+     "vmid": 245
+    },
+    {
+     "last": null,
+     "name": "stock1",
+     "node": "node3",
+     "vmid": 248
+    },
+    {
+     "last": null,
+     "name": "web1",
+     "node": "node1",
+     "vmid": 251
+    },
+    {
+     "last": null,
+     "name": "web2",
+     "node": "node5",
+     "vmid": 252
+    },
+    {
+     "last": null,
+     "name": "phone1",
+     "node": "node2",
+     "vmid": 258
+    },
+    {
+     "last": null,
+     "name": "cache1",
+     "node": "node1",
+     "vmid": 261
+    },
+    {
+     "last": null,
+     "name": "queue1",
+     "node": "node1",
+     "vmid": 265
+    },
+    {
+     "last": null,
+     "name": "kube1",
+     "node": "node4",
+     "vmid": 271
+    },
+    {
+     "last": null,
+     "name": "kube2",
+     "node": "node1",
+     "vmid": 272
+    },
+    {
+     "last": null,
+     "name": "kube3",
+     "node": "node5",
+     "vmid": 273
+    },
+    {
+     "last": null,
+     "name": "build1",
+     "node": "node3",
+     "vmid": 281
+    },
+    {
+     "last": null,
+     "name": "render1",
+     "node": "node1",
+     "vmid": 290
+    },
+    {
+     "last": null,
+     "name": "license1",
+     "node": "node1",
+     "vmid": 291
+    }
+   ]
+  },
+  "balance": {
+   "blockers": [],
+   "colour": "green",
+   "detail": "6.0 % \u00b7 at or below 15 %",
+   "hold_s": 300.0,
+   "imbalance_pct": 6.04,
+   "last_move": null,
+   "measured": {
+    "known": true,
+    "last": 1791188200.0,
+    "start": null
+   },
+   "nodes": [
+    {
+     "cores": 64,
+     "cpu": 0.0435,
+     "guests": 7,
+     "mem": 0.6875,
+     "mem_total": 137438953472,
+     "mem_used": 94489280512,
+     "node": "node1"
+    },
+    {
+     "cores": 32,
+     "cpu": 0.0487,
+     "guests": 4,
+     "mem": 0.5687,
+     "mem_total": 171798691840,
+     "mem_used": 97710505984,
+     "node": "node2"
+    },
+    {
+     "cores": 48,
+     "cpu": 0.1074,
+     "guests": 4,
+     "mem": 0.5938,
+     "mem_total": 137438953472,
+     "mem_used": 81604378624,
+     "node": "node3"
+    },
+    {
+     "cores": 24,
+     "cpu": 0.0366,
+     "guests": 3,
+     "mem": 0.3438,
+     "mem_total": 103079215104,
+     "mem_used": 35433480192,
+     "node": "node4"
+    },
+    {
+     "cores": 24,
+     "cpu": 0.0161,
+     "guests": 5,
+     "mem": 0.4479,
+     "mem_total": 103079215104,
+     "mem_used": 46170898432,
+     "node": "node5"
+    }
+   ],
+   "settings": "Auto-rebalance on \u00b7 dynamic \u00b7 threshold 15 % \u00b7 margin 10 % \u00b7 hold 30 rounds (5 min)",
+   "state": "Balanced",
+   "threshold_pct": 15.0
+  },
+  "cpu": {
+   "cores": 192,
+   "fraction": 0.056875,
+   "used": 10.92
+  },
+  "crs": {
+   "auto_rebalance": {
+    "enabled": true,
+    "hold_rounds": 30.0,
+    "margin_pct": 10.0,
+    "method": "bruteforce",
+    "threshold_pct": 15.0
+   },
+   "imbalance": 0.0604,
+   "mode": "dynamic",
+   "options": "ha=dynamic,ha-auto-rebalance=1,ha-auto-rebalance-threshold=15,ha-auto-rebalance-margin=10,ha-auto-rebalance-hold-duration=30,ha-rebalance-on-start=1",
+   "rebalance_on_start": true,
+   "set": [
+    "ha",
+    "ha-auto-rebalance",
+    "ha-auto-rebalance-hold-duration",
+    "ha-auto-rebalance-margin",
+    "ha-auto-rebalance-threshold",
+    "ha-rebalance-on-start"
+   ]
+  },
+  "guests": {
+   "ha": 21,
+   "ha_errors": [],
+   "running": 23,
+   "stopped": 0,
+   "templates": 2,
+   "total": 23
+  },
+  "ha_master": "node2",
+  "memory": {
+   "total": 652835028992.0,
+   "used": 355408543744.0
+  },
+  "n1_alerts": {
+   "count": 1,
+   "lines": [
+    {
+     "guest": "shop1",
+     "kind": "guest",
+     "link": 218,
+     "name": "ClusterNPlusOneNotMet",
+     "node": "node2",
+     "reason": "no room",
+     "severity": "warning",
+     "since": "2026-10-06T04:02:00.000Z",
+     "text": "If node2 fails: shop1 (tier 1, 72 GiB) has nowhere to restart (no room)",
+     "tier": 1,
+     "vmid": 218
+    }
+   ]
+  },
+  "name": "acme-lab",
+  "nodes": {
+   "online": 5,
+   "total": 5
+  },
+  "nodes_table": [
+   {
+    "cpu": 0.031,
+    "cpu_hour": 0.04353670743247091,
+    "guests_running": 7,
+    "guests_total": 7,
+    "ha": {
+     "maintenance": false,
+     "state": "active"
+    },
+    "loadavg": [
+     "3.11",
+     "3.10",
+     "2.94"
+    ],
+    "maxcpu": 64,
+    "maxmem": 137438953472,
+    "mem": 94489280512,
+    "node": "node1",
+    "status": "online",
+    "uptime": 763200,
+    "version": "9.3.1"
+   },
+   {
+    "cpu": 0.055,
+    "cpu_hour": 0.04871642241754665,
+    "guests_running": 4,
+    "guests_total": 4,
+    "ha": {
+     "maintenance": false,
+     "state": "active"
+    },
+    "loadavg": [
+     "1.59",
+     "1.90",
+     "1.80"
+    ],
+    "maxcpu": 32,
+    "maxmem": 171798691840,
+    "mem": 97710505984,
+    "node": "node2",
+    "status": "online",
+    "uptime": 936000,
+    "version": "9.3.1"
+   },
+   {
+    "cpu": 0.12,
+    "cpu_hour": 0.10737371309208564,
+    "guests_running": 4,
+    "guests_total": 4,
+    "ha": {
+     "maintenance": false,
+     "state": "active"
+    },
+    "loadavg": [
+     "4.45",
+     "5.20",
+     "4.94"
+    ],
+    "maxcpu": 48,
+    "maxmem": 137438953472,
+    "mem": 81604378624,
+    "node": "node3",
+    "status": "online",
+    "uptime": 763200,
+    "version": "9.3.1"
+   },
+   {
+    "cpu": 0.041,
+    "cpu_hour": 0.03655010197002122,
+    "guests_running": 3,
+    "guests_total": 3,
+    "ha": {
+     "maintenance": false,
+     "state": "active"
+    },
+    "loadavg": [
+     "0.96",
+     "0.90",
+     "0.85"
+    ],
+    "maxcpu": 24,
+    "maxmem": 103079215104,
+    "mem": 35433480192,
+    "node": "node4",
+    "status": "online",
+    "uptime": 352800,
+    "version": "9.3.1"
+   },
+   {
+    "cpu": 0.018,
+    "cpu_hour": 0.01608941044104966,
+    "guests_running": 5,
+    "guests_total": 5,
+    "ha": {
+     "maintenance": false,
+     "state": "active"
+    },
+    "loadavg": [
+     "0.33",
+     "0.40",
+     "0.38"
+    ],
+    "maxcpu": 24,
+    "maxmem": 103079215104,
+    "mem": 46170898432,
+    "node": "node5",
+    "status": "online",
+    "uptime": 1818000,
+    "version": "9.3.1"
+   }
+  ],
+  "pve_cluster_id": "bgsbcjzdkmhxuqz2phu6",
+  "quorate": true,
+  "storage": {
+   "local": {
+    "items": [
+     {
+      "node": "node1",
+      "storage": "local",
+      "total": 128849018880,
+      "type": "dir",
+      "used": 32212254720
+     },
+     {
+      "node": "node1",
+      "storage": "local-lvm",
+      "total": 858993459200,
+      "type": "lvmthin",
+      "used": 536870912000
+     },
+     {
+      "node": "node1",
+      "storage": "scratch",
+      "total": 3865470566400,
+      "type": "lvmthin",
+      "used": 966367641600
+     },
+     {
+      "node": "node2",
+      "storage": "local",
+      "total": 128849018880,
+      "type": "dir",
+      "used": 15032385536
+     },
+     {
+      "node": "node2",
+      "storage": "local-lvm",
+      "total": 858993459200,
+      "type": "lvmthin",
+      "used": 0
+     },
+     {
+      "node": "node3",
+      "storage": "local",
+      "total": 128849018880,
+      "type": "dir",
+      "used": 19327352832
+     },
+     {
+      "node": "node3",
+      "storage": "local-lvm",
+      "total": 858993459200,
+      "type": "lvmthin",
+      "used": 0
+     },
+     {
+      "node": "node4",
+      "storage": "local",
+      "total": 64424509440,
+      "type": "dir",
+      "used": 9663676416
+     },
+     {
+      "node": "node4",
+      "storage": "local-lvm",
+      "total": 429496729600,
+      "type": "lvmthin",
+      "used": 0
+     },
+     {
+      "node": "node5",
+      "storage": "local",
+      "total": 64424509440,
+      "type": "dir",
+      "used": 12884901888
+     },
+     {
+      "node": "node5",
+      "storage": "local-lvm",
+      "total": 429496729600,
+      "type": "lvmthin",
+      "used": 0
+     }
+    ],
+    "total": 7816840478720,
+    "used": 1592359124992
+   },
+   "pbs": {
+    "items": [
+     {
+      "node": "node1",
+      "storage": "backup-a",
+      "total": 17592186044416,
+      "type": "pbs",
+      "used": 5497558138880
+     },
+     {
+      "node": "node1",
+      "storage": "backup-a-enc",
+      "total": 17592186044416,
+      "type": "pbs",
+      "used": 5497558138880
+     },
+     {
+      "node": "node1",
+      "storage": "backup-b-enc",
+      "total": 17592186044416,
+      "type": "pbs",
+      "used": 5497558138880
+     }
+    ],
+    "total": 52776558133248,
+    "used": 16492674416640
+   },
+   "shared": {
+    "items": [
+     {
+      "node": "node1",
+      "storage": "files-smb",
+      "total": 21990232555520,
+      "type": "cifs",
+      "used": 8246337208320
+     },
+     {
+      "node": "node1",
+      "storage": "san-vm",
+      "total": 26388279066624,
+      "type": "lvm",
+      "used": 7146825580544
+     }
+    ],
+    "total": 48378511622144,
+    "used": 15393162788864
+   }
+  },
+  "versions": {
+   "by_node": {
+    "node1": "9.3.1",
+    "node2": "9.3.1",
+    "node3": "9.3.1",
+    "node4": "9.3.1",
+    "node5": "9.3.1"
+   },
+   "distinct": [
+    "9.3.1"
+   ],
+   "mixed": false
+  },
+  "writes": true
+ },
+ "fetched_at": 1791188200.0,
+ "stale": false
+}

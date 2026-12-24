@@ -1,0 +1,18 @@
+{
+ "final_requested": {
+  "vm:503": "started"
+ },
+ "final_running": {
+  "vm:503": true
+ },
+ "moved_off": [
+  "vm:503"
+ ],
+ "log_contains": [
+  "late: vm:503 (vm503, tier 3) recovered from node1",
+  "but tier 3 is never restarted"
+ ],
+ "log_absent": [
+  "tierguard: hold"
+ ]
+}

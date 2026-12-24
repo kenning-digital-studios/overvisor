@@ -1,0 +1,50 @@
+{
+ "data": [
+  {
+   "comment": "tierguard: held 2026-10-04T18:40:01Z, node node2 fenced, tier 3",
+   "digest": "0000000000000000000000000000000000000000",
+   "fenced": "node2",
+   "fit": {
+    "fits": true,
+    "free": 74088185856.0,
+    "need": 3221225472.0,
+    "node": "node2",
+    "why": "CRS rebalance-on-start picks the node; most free allowed: node2 (69 GiB free), needs 3 GiB"
+   },
+   "held_at": "2026-10-04T18:40:01Z",
+   "mem": 3221225472.0,
+   "name": "demo1",
+   "node": "node4",
+   "sid": "vm:231",
+   "status": "stopped",
+   "tagged": true,
+   "tier": 3,
+   "tier_now": 3,
+   "vmid": 231
+  },
+  {
+   "comment": "tierguard: held 2026-10-04T18:40:01Z, node node2 fenced, tier 3",
+   "digest": "0000000000000000000000000000000000000000",
+   "fenced": "node2",
+   "fit": {
+    "fits": true,
+    "free": 74088185856.0,
+    "need": 51539607552.0,
+    "node": "node2",
+    "why": "CRS rebalance-on-start picks the node; most free allowed: node2 (69 GiB free), needs 48 GiB"
+   },
+   "held_at": "2026-10-04T18:40:01Z",
+   "mem": 51539607552.0,
+   "name": "build1",
+   "node": "node3",
+   "sid": "vm:281",
+   "status": "stopped",
+   "tagged": true,
+   "tier": 3,
+   "tier_now": 3,
+   "vmid": 281
+  }
+ ],
+ "fetched_at": 1791188200.0,
+ "stale": false
+}

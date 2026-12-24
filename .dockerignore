@@ -1,0 +1,13 @@
+node_modules
+dist
+test-results
+playwright-report
+.git
+docs/screenshots
+.env*
+.deploy-key
+# LIVE-01: the image is built with VITE_ADAPTER=pve and neither needs nor may contain the captures.
+# The API is built from its own context (api/).
+fixtures
+api
+dist-pve

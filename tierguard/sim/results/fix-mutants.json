@@ -1,0 +1,676 @@
+[
+ {
+  "name": "act-on-unknown",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_empty (test_tierguard.Eligible.test_empty)",
+   "FAIL: test_only_fence_on_a_fence_node_or_recovery (test_tierguard.Eligible.test_only_fence_on_a_fence_node_or_recovery)",
+   "FAIL: test_late_recovery_of_tier3_is_counted_not_stopped (test_tierguard.GuardTest.test_late_recovery_of_tier3_is_counted_not_stopped)",
+   "FAIL: test_unknown_is_never_acted_on (test_tierguard.GuardTest.test_unknown_is_never_acted_on)"
+  ],
+  "review_failed": [
+   "FAIL: test_lrm_active_is_late (test_review_fixes.F7PlannedShutdown.test_lrm_active_is_late)",
+   "FAIL: test_lrm_in_shutdown_mode_is_planned_not_late (test_review_fixes.F7PlannedShutdown.test_lrm_in_shutdown_mode_is_planned_not_late)",
+   "FAIL: test_shutdown_mode_seen_while_down_is_remembered (test_review_fixes.F7PlannedShutdown.test_shutdown_mode_seen_while_down_is_remembered)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "01-fence-holds-tier3",
+   "02-capacity-tier-order",
+   "03-returns-before-fence",
+   "05-master-node-fails",
+   "F15-crm-recovers-during-slow-pvesh",
+   "F16-non-master-polls-first",
+   "F17-master-loses-quorum-after-fence-written",
+   "R09-planned-shutdown-default-policy",
+   "R13-held-then-started-comment-restored"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "act on a service whose node is only `unknown`",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "skip-master-check",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_master_change_is_logged_once (test_tierguard.GuardTest.test_master_change_is_logged_once)",
+   "FAIL: test_only_the_master_acts (test_tierguard.GuardTest.test_only_the_master_acts)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_release_comment_write_comes_from_a_non_master (test_tier01_review.Evidence.test_evidence_release_comment_write_comes_from_a_non_master)",
+   "FAIL: test_FINDING_F1_hold_is_written_after_this_node_stopped_being_master (test_tier01_review.Findings.test_FINDING_F1_hold_is_written_after_this_node_stopped_being_master)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "F15-crm-recovers-during-slow-pvesh",
+   "F16-non-master-polls-first",
+   "F17-master-loses-quorum-after-fence-written"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "every quorate copy acts",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "skip-quorum-check",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_no_quorum_no_decision_no_write (test_tierguard.GuardTest.test_no_quorum_no_decision_no_write)"
+  ],
+  "review_failed": [
+   "FAIL: test_quorum_lost_or_status_stale_during_the_gap_is_not_written (test_review_fixes.F1Recheck.test_quorum_lost_or_status_stale_during_the_gap_is_not_written)",
+   "FAIL: test_skipped_decision_is_taken_again_next_poll (test_review_fixes.F1Recheck.test_skipped_decision_is_taken_again_next_poll)",
+   "FAIL: test_restore_waits_without_quorum_at_the_reread (test_review_fixes.F6ReleaseRecheck.test_restore_waits_without_quorum_at_the_reread)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "F15-crm-recovers-during-slow-pvesh",
+   "F17-master-loses-quorum-after-fence-written"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "a copy without quorum decides and writes",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "hold-tier0",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_tier0_unplaceable_metric (test_tierguard.GuardTest.test_tier0_unplaceable_metric)",
+   "FAIL: test_keep_apart (test_tierguard.Plan.test_keep_apart)",
+   "FAIL: test_tier0_is_never_held_and_still_counts (test_tierguard.Plan.test_tier0_is_never_held_and_still_counts)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_guard_never_writes_to_a_tier0_guest_without_room (test_tier01_review.Evidence.test_evidence_guard_never_writes_to_a_tier0_guest_without_room)",
+   "FAIL: test_evidence_tier0_never_held_whatever_the_tags (test_tier01_review.Evidence.test_evidence_tier0_never_held_whatever_the_tags)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "a tier-0 guest that does not fit is held",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "hold-tier0-always",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_tier0_unplaceable_metric (test_tierguard.GuardTest.test_tier0_unplaceable_metric)",
+   "FAIL: test_keep_apart (test_tierguard.Plan.test_keep_apart)",
+   "FAIL: test_strict_node_affinity_priority_groups (test_tierguard.Plan.test_strict_node_affinity_priority_groups)",
+   "FAIL: test_tier0_is_never_held_and_still_counts (test_tierguard.Plan.test_tier0_is_never_held_and_still_counts)",
+   "FAIL: test_tier_order_largest_first_most_free (test_tierguard.Plan.test_tier_order_largest_first_most_free)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_guard_never_writes_to_a_tier0_guest_without_room (test_tier01_review.Evidence.test_evidence_guard_never_writes_to_a_tier0_guest_without_room)",
+   "FAIL: test_evidence_tier0_never_held_whatever_the_tags (test_tier01_review.Evidence.test_evidence_tier0_never_held_whatever_the_tags)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "02-capacity-tier-order",
+   "07-strict-affinity-and-apart"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "tier 0 treated like tier 3",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "forget-comment-ownership",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment (test_tierguard.GuardTest.test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment)"
+  ],
+  "review_failed": [
+   "FAIL: test_restart_with_a_record_that_never_reached_resources_cfg_drops_it (test_review_fixes.F3WriteAhead.test_restart_with_a_record_that_never_reached_resources_cfg_drops_it)",
+   "FAIL: test_comment_changed_between_read_and_restore_is_left_alone (test_review_fixes.F6ReleaseRecheck.test_comment_changed_between_read_and_restore_is_left_alone)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "release restores the comment even if someone changed it",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "release-while-still-held",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_fence_holds_tier3_once_and_records_it (test_tierguard.GuardTest.test_fence_holds_tier3_once_and_records_it)",
+   "FAIL: test_never_touches_guests_it_did_not_hold (test_tierguard.GuardTest.test_never_touches_guests_it_did_not_hold)",
+   "FAIL: test_still_held_is_kept (test_tierguard.GuardTest.test_still_held_is_kept)"
+  ],
+  "review_failed": [
+   "ERROR: test_restart_with_a_record_that_landed_keeps_it_and_later_restores (test_review_fixes.F3WriteAhead.test_restart_with_a_record_that_landed_keeps_it_and_later_restores)",
+   "FAIL: test_evidence_repeated_polls_and_restart_write_once (test_tier01_review.Evidence.test_evidence_repeated_polls_and_restart_write_once)",
+   "FAIL: test_failed_write_that_landed_anyway_is_kept (test_review_fixes.F3WriteAhead.test_failed_write_that_landed_anyway_is_kept)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "release runs while the guest is still requested stopped",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "ignore-requested-state",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_only_requested_started_guests_are_decided (test_tierguard.Plan.test_only_requested_started_guests_are_decided)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "hold guests already requested stopped/disabled (overwrites their comment)",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "ignore-requested-state-both",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_only_requested_started_guests_are_decided (test_tierguard.Plan.test_only_requested_started_guests_are_decided)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_requested_stopped_or_disabled_in_fence_is_untouched (test_tier01_review.Evidence.test_evidence_requested_stopped_or_disabled_in_fence_is_untouched)",
+   "FAIL: test_requested_stopped_by_an_operator_during_the_gap_is_not_written (test_review_fixes.F1Recheck.test_requested_stopped_by_an_operator_during_the_gap_is_not_written)",
+   "FAIL: test_failed_write_that_landed_anyway_is_kept (test_review_fixes.F3WriteAhead.test_failed_write_that_landed_anyway_is_kept)",
+   "FAIL: test_restart_with_a_record_that_landed_keeps_it_and_later_restores (test_review_fixes.F3WriteAhead.test_restart_with_a_record_that_landed_keeps_it_and_later_restores)",
+   "FAIL: test_restart_with_a_record_that_never_reached_resources_cfg_drops_it (test_review_fixes.F3WriteAhead.test_restart_with_a_record_that_never_reached_resources_cfg_drops_it)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "R11-fence-with-requested-stopped-disabled"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "as above, and the write-time recheck removed too",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "dry-run-writes",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_dry_run_changes_nothing (test_tierguard.GuardTest.test_dry_run_changes_nothing)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "--dry-run writes holds",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "dry-run-release-writes",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_evidence_dry_run_never_writes_even_with_a_held_json_from_enforce (test_tier01_review.Evidence.test_evidence_dry_run_never_writes_even_with_a_held_json_from_enforce)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "--dry-run restores comments",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "tier-case-sensitive",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_tags (test_tierguard.ParseTier.test_tags)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_guard_never_writes_to_a_tier0_guest_without_room (test_tier01_review.Evidence.test_evidence_guard_never_writes_to_a_tier0_guest_without_room)",
+   "FAIL: test_evidence_tier0_never_held_whatever_the_tags (test_tier01_review.Evidence.test_evidence_tier0_never_held_whatever_the_tags)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "Tier-0 / TIER-0 not recognised (untagged = tier 1, can be held)",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "two-tags-take-max",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_several_take_the_most_important_and_ignore_out_of_range (test_tierguard.ParseTier.test_several_take_the_most_important_and_ignore_out_of_range)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_guard_never_writes_to_a_tier0_guest_without_room (test_tier01_review.Evidence.test_evidence_guard_never_writes_to_a_tier0_guest_without_room)",
+   "FAIL: test_evidence_tier0_never_held_whatever_the_tags (test_tier01_review.Evidence.test_evidence_tier0_never_held_whatever_the_tags)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "tier-0;tier-3 counts as tier 3 (held)",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "tier3-not-always-held",
+  "unit_rc": 1,
+  "unit_failed": [
+   "ERROR: test_release_restores_the_comment (test_tierguard.GuardTest.test_release_restores_the_comment)",
+   "ERROR: test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment (test_tierguard.GuardTest.test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment)",
+   "FAIL: test_counters_survive_a_restart (test_tierguard.GuardTest.test_counters_survive_a_restart)",
+   "FAIL: test_dry_run_changes_nothing (test_tierguard.GuardTest.test_dry_run_changes_nothing)",
+   "FAIL: test_failed_write_is_counted_and_retried (test_tierguard.GuardTest.test_failed_write_is_counted_and_retried)",
+   "FAIL: test_fence_holds_tier3_once_and_records_it (test_tierguard.GuardTest.test_fence_holds_tier3_once_and_records_it)",
+   "FAIL: test_never_touches_guests_it_did_not_hold (test_tierguard.GuardTest.test_never_touches_guests_it_did_not_hold)",
+   "FAIL: test_recovery_state_is_also_safe (test_tierguard.GuardTest.test_recovery_state_is_also_safe)",
+   "FAIL: test_still_held_is_kept (test_tierguard.GuardTest.test_still_held_is_kept)",
+   "FAIL: test_tier_order_largest_first_most_free (test_tierguard.Plan.test_tier_order_largest_first_most_free)",
+   "FAIL: test_sim_step_round_trip (test_tierguard.SimStep.test_sim_step_round_trip)"
+  ],
+  "review_failed": [
+   "ERROR: test_evidence_release_comment_write_comes_from_a_non_master (test_tier01_review.Evidence.test_evidence_release_comment_write_comes_from_a_non_master)",
+   "ERROR: test_failed_write_that_landed_anyway_is_kept (test_review_fixes.F3WriteAhead.test_failed_write_that_landed_anyway_is_kept)",
+   "ERROR: test_held_json_has_the_intent_and_prev_comment_before_ha_manager_runs (test_review_fixes.F3WriteAhead.test_held_json_has_the_intent_and_prev_comment_before_ha_manager_runs)",
+   "ERROR: test_restore_carries_the_digest (test_review_fixes.F6ReleaseRecheck.test_restore_carries_the_digest)",
+   "FAIL: test_evidence_corrupt_held_json_fails_closed (test_tier01_review.Evidence.test_evidence_corrupt_held_json_fails_closed)",
+   "FAIL: test_evidence_repeated_polls_and_restart_write_once (test_tier01_review.Evidence.test_evidence_repeated_polls_and_restart_write_once)",
+   "FAIL: test_regression_F3_crash_between_hold_and_save_keeps_the_original_comment (test_tier01_review.Findings.test_regression_F3_crash_between_hold_and_save_keeps_the_original_comment)",
+   "FAIL: test_a_change_to_resources_cfg_after_the_reread_makes_the_write_fail_not_overwrite (test_review_fixes.F1Recheck.test_a_change_to_resources_cfg_after_the_reread_makes_the_write_fail_not_overwrite)",
+   "FAIL: test_quorum_lost_or_status_stale_during_the_gap_is_not_written (test_review_fixes.F1Recheck.test_quorum_lost_or_status_stale_during_the_gap_is_not_written)",
+   "FAIL: test_requested_stopped_by_an_operator_during_the_gap_is_not_written (test_review_fixes.F1Recheck.test_requested_stopped_by_an_operator_during_the_gap_is_not_written)",
+   "FAIL: test_skipped_decision_is_taken_again_next_poll (test_review_fixes.F1Recheck.test_skipped_decision_is_taken_again_next_poll)",
+   "FAIL: test_the_hold_carries_the_digest_of_the_resources_cfg_read_just_before (test_review_fixes.F1Recheck.test_the_hold_carries_the_digest_of_the_resources_cfg_read_just_before)",
+   "FAIL: test_age_limit_is_configurable_and_counted (test_review_fixes.F2Fresh.test_age_limit_is_configurable_and_counted)",
+   "FAIL: test_fresh_again_acts_and_says_so (test_review_fixes.F2Fresh.test_fresh_again_acts_and_says_so)",
+   "FAIL: test_hold_is_not_written_when_held_json_cannot_be_written (test_review_fixes.F3WriteAhead.test_hold_is_not_written_when_held_json_cannot_be_written)",
+   "FAIL: test_restore_waits_without_quorum_at_the_reread (test_review_fixes.F6ReleaseRecheck.test_restore_waits_without_quorum_at_the_reread)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "01-fence-holds-tier3",
+   "06-master-failover-in-window",
+   "F15-crm-recovers-during-slow-pvesh",
+   "F16-non-master-polls-first",
+   "R11-fence-with-requested-stopped-disabled",
+   "R13-held-then-started-comment-restored",
+   "R14-second-failure-of-survivor-holding-guest"
+  ],
+  "sim_tail": [
+   "      FAIL  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 0)"
+  ],
+  "breaks": "tier 3 is restarted when it fits",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "no-reserve",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_overcommit_metric (test_tierguard.GuardTest.test_overcommit_metric)",
+   "FAIL: test_largest_first_within_a_tier (test_tierguard.Plan.test_largest_first_within_a_tier)",
+   "FAIL: test_maintenance_and_down_nodes_are_not_survivors (test_tierguard.Plan.test_maintenance_and_down_nodes_are_not_survivors)",
+   "FAIL: test_prior_decisions_are_kept_and_count (test_tierguard.Plan.test_prior_decisions_are_kept_and_count)",
+   "FAIL: test_stopped_guests_do_not_count_but_requested_started_do (test_tierguard.Plan.test_stopped_guests_do_not_count_but_requested_started_do)",
+   "FAIL: test_tier_order_largest_first_most_free (test_tierguard.Plan.test_tier_order_largest_first_most_free)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_maintenance_node_is_not_a_survivor (test_tier01_review.Evidence.test_evidence_maintenance_node_is_not_a_survivor)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "02-capacity-tier-order",
+   "07-strict-affinity-and-apart",
+   "F18-two-nodes-fenced-one-failure"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "the 2 GiB per-node reserve is ignored",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "ignore-node-affinity",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_strict_node_affinity_priority_groups (test_tierguard.Plan.test_strict_node_affinity_priority_groups)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "strict node-affinity rules ignored",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "ignore-keep-apart",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_keep_apart (test_tierguard.Plan.test_keep_apart)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "negative resource-affinity ignored",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "no-retry-after-error",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_failed_write_is_counted_and_retried (test_tierguard.GuardTest.test_failed_write_is_counted_and_retried)"
+  ],
+  "review_failed": [
+   "FAIL: test_a_change_to_resources_cfg_after_the_reread_makes_the_write_fail_not_overwrite (test_review_fixes.F1Recheck.test_a_change_to_resources_cfg_after_the_reread_makes_the_write_fail_not_overwrite)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "a failed hold is never retried",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "maintenance-is-survivor",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_evidence_maintenance_node_is_not_a_survivor (test_tier01_review.Evidence.test_evidence_maintenance_node_is_not_a_survivor)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "a node in maintenance counts as a survivor",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "recovery-not-acted",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_only_fence_on_a_fence_node_or_recovery (test_tierguard.Eligible.test_only_fence_on_a_fence_node_or_recovery)",
+   "FAIL: test_recovery_state_is_also_safe (test_tierguard.GuardTest.test_recovery_state_is_also_safe)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "only `fence`, not `recovery`",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "forget-prior-decisions",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_two_nodes_fenced_in_one_failure_keep_the_first_placement (test_review_fixes.F10PriorDecisions.test_two_nodes_fenced_in_one_failure_keep_the_first_placement)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "F18-two-nodes-fenced-one-failure"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "re-plan every poll from scratch",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F1-no-write-recheck",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_regression_F1_no_hold_after_the_service_already_left_fence (test_tier01_review.Findings.test_regression_F1_no_hold_after_the_service_already_left_fence)",
+   "FAIL: test_regression_F1_no_hold_after_this_node_stopped_being_master (test_tier01_review.Findings.test_regression_F1_no_hold_after_this_node_stopped_being_master)",
+   "FAIL: test_a_change_to_resources_cfg_after_the_reread_makes_the_write_fail_not_overwrite (test_review_fixes.F1Recheck.test_a_change_to_resources_cfg_after_the_reread_makes_the_write_fail_not_overwrite)",
+   "FAIL: test_quorum_lost_or_status_stale_during_the_gap_is_not_written (test_review_fixes.F1Recheck.test_quorum_lost_or_status_stale_during_the_gap_is_not_written)",
+   "FAIL: test_requested_stopped_by_an_operator_during_the_gap_is_not_written (test_review_fixes.F1Recheck.test_requested_stopped_by_an_operator_during_the_gap_is_not_written)",
+   "FAIL: test_skipped_decision_is_taken_again_next_poll (test_review_fixes.F1Recheck.test_skipped_decision_is_taken_again_next_poll)",
+   "FAIL: test_the_hold_carries_the_digest_of_the_resources_cfg_read_just_before (test_review_fixes.F1Recheck.test_the_hold_carries_the_digest_of_the_resources_cfg_read_just_before)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "F15-crm-recovers-during-slow-pvesh"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "the hold is written from the poll's first read (no re-read before the write)",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F1-recheck-ignores-crm-state",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_regression_F1_no_hold_after_the_service_already_left_fence (test_tier01_review.Findings.test_regression_F1_no_hold_after_the_service_already_left_fence)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "F15-crm-recovers-during-slow-pvesh"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "the re-read checks master and requested state but not fence/recovery",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F1-recheck-ignores-master",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_regression_F1_no_hold_after_this_node_stopped_being_master (test_tier01_review.Findings.test_regression_F1_no_hold_after_this_node_stopped_being_master)",
+   "FAIL: test_quorum_lost_or_status_stale_during_the_gap_is_not_written (test_review_fixes.F1Recheck.test_quorum_lost_or_status_stale_during_the_gap_is_not_written)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "the re-read does not check that this node is still the master",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F1-no-digest",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_a_change_to_resources_cfg_after_the_reread_makes_the_write_fail_not_overwrite (test_review_fixes.F1Recheck.test_a_change_to_resources_cfg_after_the_reread_makes_the_write_fail_not_overwrite)",
+   "FAIL: test_the_hold_carries_the_digest_of_the_resources_cfg_read_just_before (test_review_fixes.F1Recheck.test_the_hold_carries_the_digest_of_the_resources_cfg_read_just_before)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "the hold is written without --digest",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F2-ignore-status-age",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_regression_F2_a_stale_manager_status_is_not_acted_on (test_tier01_review.Findings.test_regression_F2_a_stale_manager_status_is_not_acted_on)",
+   "FAIL: test_quorum_lost_or_status_stale_during_the_gap_is_not_written (test_review_fixes.F1Recheck.test_quorum_lost_or_status_stale_during_the_gap_is_not_written)",
+   "FAIL: test_age_limit_is_configurable_and_counted (test_review_fixes.F2Fresh.test_age_limit_is_configurable_and_counted)",
+   "FAIL: test_fresh_again_acts_and_says_so (test_review_fixes.F2Fresh.test_fresh_again_acts_and_says_so)",
+   "FAIL: test_missing_timestamp_is_stale (test_review_fixes.F2Fresh.test_missing_timestamp_is_stale)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "a manager_status of any age is acted on",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F3-no-write-ahead",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "ERROR: test_held_json_has_the_intent_and_prev_comment_before_ha_manager_runs (test_review_fixes.F3WriteAhead.test_held_json_has_the_intent_and_prev_comment_before_ha_manager_runs)",
+   "FAIL: test_regression_F3_crash_between_hold_and_save_keeps_the_original_comment (test_tier01_review.Findings.test_regression_F3_crash_between_hold_and_save_keeps_the_original_comment)",
+   "FAIL: test_hold_is_not_written_when_held_json_cannot_be_written (test_review_fixes.F3WriteAhead.test_hold_is_not_written_when_held_json_cannot_be_written)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "held.json is written only after the poll (as before the fix)",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F3-no-fsync",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_save_fsyncs_the_file_and_the_directory (test_review_fixes.F3WriteAhead.test_save_fsyncs_the_file_and_the_directory)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "held.json is not fsynced",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F3-pending-trusted",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_restart_with_a_record_that_never_reached_resources_cfg_drops_it (test_review_fixes.F3WriteAhead.test_restart_with_a_record_that_never_reached_resources_cfg_drops_it)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "a write-ahead record is kept even if its hold never reached resources.cfg",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F6-release-without-recheck",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_comment_changed_between_read_and_restore_is_left_alone (test_review_fixes.F6ReleaseRecheck.test_comment_changed_between_read_and_restore_is_left_alone)",
+   "FAIL: test_restore_carries_the_digest (test_review_fixes.F6ReleaseRecheck.test_restore_carries_the_digest)",
+   "FAIL: test_restore_waits_without_quorum_at_the_reread (test_review_fixes.F6ReleaseRecheck.test_restore_waits_without_quorum_at_the_reread)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "the comment restore is not re-read and carries no digest",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F7-late-on-planned-shutdown",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_lrm_in_shutdown_mode_is_planned_not_late (test_review_fixes.F7PlannedShutdown.test_lrm_in_shutdown_mode_is_planned_not_late)",
+   "FAIL: test_shutdown_mode_seen_while_down_is_remembered (test_review_fixes.F7PlannedShutdown.test_shutdown_mode_seen_while_down_is_remembered)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "R09-planned-shutdown-default-policy"
+  ],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "a planned shutdown is counted as late",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F9-enforce-by-default",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_regression_F9_without_its_defaults_file_the_service_does_not_enforce (test_tier01_review.DefaultModeFinding.test_regression_F9_without_its_defaults_file_the_service_does_not_enforce)",
+   "FAIL: test_cmd_run_forces_dry_run_and_says_so_loudly (test_review_fixes.F9Defaults.test_cmd_run_forces_dry_run_and_says_so_loudly)",
+   "FAIL: test_parser (test_review_fixes.F9Defaults.test_parser)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "`run` without flags enforces",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "F9-ignore-defaults-file",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_cmd_run_forces_dry_run_and_says_so_loudly (test_review_fixes.F9Defaults.test_cmd_run_forces_dry_run_and_says_so_loudly)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "sim_tail": [
+   "      PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)"
+  ],
+  "breaks": "a missing or malformed /etc/default/tierguard does not force dry run",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ }
+]

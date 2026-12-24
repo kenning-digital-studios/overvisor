@@ -1,0 +1,16 @@
+  PASS  vm:503 requested started at the end (is started)
+  PASS  vm:504 requested started at the end (is started)
+  PASS  vm:503 running at the end (running on node2)
+  PASS  vm:504 running at the end (running on node1)
+  PASS  vm:503 recovered off node3 (now on node2)
+  PASS  vm:504 recovered off node3 (now on node1)
+  PASS  log contains: node 'node3': state changed from 'unknown' => 'fence'
+  PASS  log contains: pvesh on node1 is slow
+  PASS  log contains: pvesh on node1 answers now
+  PASS  log contains: node1/tierguard: skip: vm:503 (vm503) not held: it is no longer in fence/recovery from node3
+  PASS  log contains: node1/tierguard: late: vm:503
+  PASS  log lacks: ha-manager set
+  PASS  log lacks: tierguard: hold:
+  PASS  log lacks: stopping service vm:503
+  PASS  log lacks: request_stop
+  PASS  vm:503 comment 'orig' at the end (is 'orig')

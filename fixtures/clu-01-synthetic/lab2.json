@@ -1,0 +1,195 @@
+{
+ "cluster_resources": [
+  {
+   "cpu": 0.5,
+   "id": "node/lab-a",
+   "maxcpu": 8,
+   "maxmem": 34359738368,
+   "mem": 25769803776,
+   "node": "lab-a",
+   "status": "online",
+   "type": "node",
+   "uptime": 86400
+  },
+  {
+   "cpu": 0.1,
+   "id": "node/lab-b",
+   "maxcpu": 8,
+   "maxmem": 34359738368,
+   "mem": 8589934592,
+   "node": "lab-b",
+   "status": "online",
+   "type": "node",
+   "uptime": 86400
+  },
+  {
+   "cpu": 0.4,
+   "id": "qemu/201",
+   "maxcpu": 4,
+   "maxmem": 8589934592,
+   "mem": 7516192768,
+   "name": "runner1",
+   "node": "lab-a",
+   "status": "running",
+   "tags": "lab",
+   "type": "qemu",
+   "vmid": 201
+  },
+  {
+   "cpu": 0.3,
+   "id": "qemu/202",
+   "maxcpu": 4,
+   "maxmem": 8589934592,
+   "mem": 7516192768,
+   "name": "build2",
+   "node": "lab-a",
+   "status": "running",
+   "tags": "lab",
+   "type": "qemu",
+   "vmid": 202
+  },
+  {
+   "cpu": 0.05,
+   "id": "qemu/203",
+   "maxcpu": 2,
+   "maxmem": 4294967296,
+   "mem": 3221225472,
+   "name": "db1",
+   "node": "lab-b",
+   "status": "running",
+   "tags": "lab;critical",
+   "type": "qemu",
+   "vmid": 203
+  },
+  {
+   "cpu": 0,
+   "id": "qemu/204",
+   "maxcpu": 1,
+   "maxmem": 2147483648,
+   "mem": 0,
+   "name": "old1",
+   "node": "lab-b",
+   "status": "stopped",
+   "tags": "",
+   "type": "qemu",
+   "vmid": 204
+  },
+  {
+   "disk": 107374182400,
+   "id": "storage/lab-a/local-lvm",
+   "maxdisk": 429496729600,
+   "node": "lab-a",
+   "plugintype": "lvmthin",
+   "shared": 0,
+   "status": "available",
+   "storage": "local-lvm",
+   "type": "storage"
+  },
+  {
+   "disk": 53687091200,
+   "id": "storage/lab-b/local-lvm",
+   "maxdisk": 429496729600,
+   "node": "lab-b",
+   "plugintype": "lvmthin",
+   "shared": 0,
+   "status": "available",
+   "storage": "local-lvm",
+   "type": "storage"
+  },
+  {
+   "disk": 1073741824000,
+   "id": "storage/lab-a/nfs1",
+   "maxdisk": 4294967296000,
+   "node": "lab-a",
+   "plugintype": "nfs",
+   "shared": 1,
+   "status": "available",
+   "storage": "nfs1",
+   "type": "storage"
+  },
+  {
+   "disk": 1073741824000,
+   "id": "storage/lab-b/nfs1",
+   "maxdisk": 4294967296000,
+   "node": "lab-b",
+   "plugintype": "nfs",
+   "shared": 1,
+   "status": "available",
+   "storage": "nfs1",
+   "type": "storage"
+  }
+ ],
+ "cluster_status": [
+  {
+   "cluster-id": "lab2clusterid00000001",
+   "id": "cluster",
+   "name": "lab2",
+   "nodes": 2,
+   "quorate": 1,
+   "type": "cluster",
+   "version": 3
+  },
+  {
+   "id": "node/lab-a",
+   "ip": "10.20.0.31",
+   "name": "lab-a",
+   "nodeid": 1,
+   "online": 1,
+   "type": "node"
+  },
+  {
+   "id": "node/lab-b",
+   "ip": "10.20.0.32",
+   "name": "lab-b",
+   "nodeid": 2,
+   "online": 1,
+   "type": "node"
+  }
+ ],
+ "ha_rules": [],
+ "ha_status": [],
+ "me": {
+  "groups_claim": "present",
+  "name": "Test User",
+  "roles": [
+   "viewer",
+   "admin"
+  ],
+  "user": "tester@example.invalid",
+  "writes": false,
+  "writes_reason": "Read-only: no ops token for lab2 in clusters.json"
+ },
+ "nodes": [
+  {
+   "cpu": 0.5,
+   "maxcpu": 8,
+   "maxmem": 34359738368,
+   "mem": 25769803776,
+   "node": "lab-a",
+   "status": "online",
+   "uptime": 86400
+  },
+  {
+   "cpu": 0.1,
+   "maxcpu": 8,
+   "maxmem": 34359738368,
+   "mem": 8589934592,
+   "node": "lab-b",
+   "status": "online",
+   "uptime": 86400
+  }
+ ],
+ "storage_cfg": [
+  {
+   "content": "rootdir,images",
+   "storage": "local-lvm",
+   "type": "lvmthin"
+  },
+  {
+   "content": "images,iso,backup",
+   "shared": 1,
+   "storage": "nfs1",
+   "type": "nfs"
+  }
+ ]
+}

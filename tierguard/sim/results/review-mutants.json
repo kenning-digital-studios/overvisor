@@ -1,0 +1,351 @@
+[
+ {
+  "name": "act-on-unknown",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_empty (test_tierguard.Eligible.test_empty)",
+   "FAIL: test_only_fence_on_a_fence_node_or_recovery (test_tierguard.Eligible.test_only_fence_on_a_fence_node_or_recovery)",
+   "FAIL: test_late_recovery_of_tier3_is_counted_not_stopped (test_tierguard.GuardTest.test_late_recovery_of_tier3_is_counted_not_stopped)",
+   "FAIL: test_unknown_is_never_acted_on (test_tierguard.GuardTest.test_unknown_is_never_acted_on)"
+  ],
+  "review_failed": [],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "01-fence-holds-tier3",
+   "02-capacity-tier-order",
+   "03-returns-before-fence",
+   "05-master-node-fails",
+   "R09-planned-shutdown-default-policy",
+   "R13-held-then-started-comment-restored"
+  ],
+  "breaks": "act on a service whose node is only `unknown`",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "skip-master-check",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_master_change_is_logged_once (test_tierguard.GuardTest.test_master_change_is_logged_once)",
+   "FAIL: test_only_the_master_acts (test_tierguard.GuardTest.test_only_the_master_acts)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_release_comment_write_comes_from_a_non_master (test_tier01_review.Evidence.test_evidence_release_comment_write_comes_from_a_non_master)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "every quorate copy acts",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "skip-quorum-check",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_no_quorum_no_decision_no_write (test_tierguard.GuardTest.test_no_quorum_no_decision_no_write)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "a copy without quorum decides and writes",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "hold-tier0",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_tier0_unplaceable_metric (test_tierguard.GuardTest.test_tier0_unplaceable_metric)",
+   "FAIL: test_keep_apart (test_tierguard.Plan.test_keep_apart)",
+   "FAIL: test_tier0_is_never_held_and_still_counts (test_tierguard.Plan.test_tier0_is_never_held_and_still_counts)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_guard_never_writes_to_a_tier0_guest_without_room (test_tier01_review.Evidence.test_evidence_guard_never_writes_to_a_tier0_guest_without_room)",
+   "FAIL: test_evidence_tier0_never_held_whatever_the_tags (test_tier01_review.Evidence.test_evidence_tier0_never_held_whatever_the_tags)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "a tier-0 guest that does not fit is held",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "hold-tier0-always",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_tier0_unplaceable_metric (test_tierguard.GuardTest.test_tier0_unplaceable_metric)",
+   "FAIL: test_keep_apart (test_tierguard.Plan.test_keep_apart)",
+   "FAIL: test_strict_node_affinity_priority_groups (test_tierguard.Plan.test_strict_node_affinity_priority_groups)",
+   "FAIL: test_tier0_is_never_held_and_still_counts (test_tierguard.Plan.test_tier0_is_never_held_and_still_counts)",
+   "FAIL: test_tier_order_largest_first_most_free (test_tierguard.Plan.test_tier_order_largest_first_most_free)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_guard_never_writes_to_a_tier0_guest_without_room (test_tier01_review.Evidence.test_evidence_guard_never_writes_to_a_tier0_guest_without_room)",
+   "FAIL: test_evidence_tier0_never_held_whatever_the_tags (test_tier01_review.Evidence.test_evidence_tier0_never_held_whatever_the_tags)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "02-capacity-tier-order",
+   "07-strict-affinity-and-apart"
+  ],
+  "breaks": "tier 0 treated like tier 3",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "forget-comment-ownership",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment (test_tierguard.GuardTest.test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "release restores the comment even if someone changed it",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "release-while-still-held",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_failed_write_is_counted_and_retried (test_tierguard.GuardTest.test_failed_write_is_counted_and_retried)",
+   "FAIL: test_fence_holds_tier3_once_and_records_it (test_tierguard.GuardTest.test_fence_holds_tier3_once_and_records_it)",
+   "FAIL: test_never_touches_guests_it_did_not_hold (test_tierguard.GuardTest.test_never_touches_guests_it_did_not_hold)",
+   "FAIL: test_recovery_state_is_also_safe (test_tierguard.GuardTest.test_recovery_state_is_also_safe)",
+   "FAIL: test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment (test_tierguard.GuardTest.test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment)",
+   "FAIL: test_still_held_is_kept (test_tierguard.GuardTest.test_still_held_is_kept)",
+   "FAIL: test_sim_step_round_trip (test_tierguard.SimStep.test_sim_step_round_trip)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_repeated_polls_and_restart_write_once (test_tier01_review.Evidence.test_evidence_repeated_polls_and_restart_write_once)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "release runs while the guest is still requested stopped",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "ignore-requested-state",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_only_requested_started_guests_are_decided (test_tierguard.Plan.test_only_requested_started_guests_are_decided)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "hold guests already requested stopped/disabled (overwrites their comment)",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "ignore-requested-state-both",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_only_requested_started_guests_are_decided (test_tierguard.Plan.test_only_requested_started_guests_are_decided)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_corrupt_held_json_fails_closed (test_tier01_review.Evidence.test_evidence_corrupt_held_json_fails_closed)",
+   "FAIL: test_evidence_requested_stopped_or_disabled_in_fence_is_untouched (test_tier01_review.Evidence.test_evidence_requested_stopped_or_disabled_in_fence_is_untouched)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "R11-fence-with-requested-stopped-disabled"
+  ],
+  "breaks": "as above, and the write-time recheck removed too",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "dry-run-writes",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_dry_run_changes_nothing (test_tierguard.GuardTest.test_dry_run_changes_nothing)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "--dry-run writes holds",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "dry-run-release-writes",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_evidence_dry_run_never_writes_even_with_a_held_json_from_enforce (test_tier01_review.Evidence.test_evidence_dry_run_never_writes_even_with_a_held_json_from_enforce)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "--dry-run restores comments",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "tier-case-sensitive",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_tags (test_tierguard.ParseTier.test_tags)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_guard_never_writes_to_a_tier0_guest_without_room (test_tier01_review.Evidence.test_evidence_guard_never_writes_to_a_tier0_guest_without_room)",
+   "FAIL: test_evidence_tier0_never_held_whatever_the_tags (test_tier01_review.Evidence.test_evidence_tier0_never_held_whatever_the_tags)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "Tier-0 / TIER-0 not recognised (untagged = tier 1, can be held)",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "two-tags-take-max",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_several_take_the_most_important_and_ignore_out_of_range (test_tierguard.ParseTier.test_several_take_the_most_important_and_ignore_out_of_range)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_guard_never_writes_to_a_tier0_guest_without_room (test_tier01_review.Evidence.test_evidence_guard_never_writes_to_a_tier0_guest_without_room)",
+   "FAIL: test_evidence_tier0_never_held_whatever_the_tags (test_tier01_review.Evidence.test_evidence_tier0_never_held_whatever_the_tags)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "tier-0;tier-3 counts as tier 3 (held)",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "tier3-not-always-held",
+  "unit_rc": 1,
+  "unit_failed": [
+   "ERROR: test_release_restores_the_comment (test_tierguard.GuardTest.test_release_restores_the_comment)",
+   "ERROR: test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment (test_tierguard.GuardTest.test_release_without_previous_comment_deletes_it_and_leaves_an_edited_comment)",
+   "FAIL: test_counters_survive_a_restart (test_tierguard.GuardTest.test_counters_survive_a_restart)",
+   "FAIL: test_dry_run_changes_nothing (test_tierguard.GuardTest.test_dry_run_changes_nothing)",
+   "FAIL: test_failed_write_is_counted_and_retried (test_tierguard.GuardTest.test_failed_write_is_counted_and_retried)",
+   "FAIL: test_fence_holds_tier3_once_and_records_it (test_tierguard.GuardTest.test_fence_holds_tier3_once_and_records_it)",
+   "FAIL: test_never_touches_guests_it_did_not_hold (test_tierguard.GuardTest.test_never_touches_guests_it_did_not_hold)",
+   "FAIL: test_recovery_state_is_also_safe (test_tierguard.GuardTest.test_recovery_state_is_also_safe)",
+   "FAIL: test_still_held_is_kept (test_tierguard.GuardTest.test_still_held_is_kept)",
+   "FAIL: test_tier_order_largest_first_most_free (test_tierguard.Plan.test_tier_order_largest_first_most_free)",
+   "FAIL: test_sim_step_round_trip (test_tierguard.SimStep.test_sim_step_round_trip)"
+  ],
+  "review_failed": [
+   "ERROR: test_evidence_release_comment_write_comes_from_a_non_master (test_tier01_review.Evidence.test_evidence_release_comment_write_comes_from_a_non_master)",
+   "FAIL: test_evidence_corrupt_held_json_fails_closed (test_tier01_review.Evidence.test_evidence_corrupt_held_json_fails_closed)",
+   "FAIL: test_evidence_repeated_polls_and_restart_write_once (test_tier01_review.Evidence.test_evidence_repeated_polls_and_restart_write_once)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "01-fence-holds-tier3",
+   "06-master-failover-in-window",
+   "R11-fence-with-requested-stopped-disabled",
+   "R13-held-then-started-comment-restored",
+   "R14-second-failure-of-survivor-holding-guest"
+  ],
+  "breaks": "tier 3 is restarted when it fits",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "no-reserve",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_overcommit_metric (test_tierguard.GuardTest.test_overcommit_metric)",
+   "FAIL: test_largest_first_within_a_tier (test_tierguard.Plan.test_largest_first_within_a_tier)",
+   "FAIL: test_maintenance_and_down_nodes_are_not_survivors (test_tierguard.Plan.test_maintenance_and_down_nodes_are_not_survivors)",
+   "FAIL: test_prior_decisions_are_kept_and_count (test_tierguard.Plan.test_prior_decisions_are_kept_and_count)",
+   "FAIL: test_stopped_guests_do_not_count_but_requested_started_do (test_tierguard.Plan.test_stopped_guests_do_not_count_but_requested_started_do)",
+   "FAIL: test_tier_order_largest_first_most_free (test_tierguard.Plan.test_tier_order_largest_first_most_free)"
+  ],
+  "review_failed": [
+   "FAIL: test_evidence_maintenance_node_is_not_a_survivor (test_tier01_review.Evidence.test_evidence_maintenance_node_is_not_a_survivor)"
+  ],
+  "sim_rc": 1,
+  "scenarios_failed": [
+   "02-capacity-tier-order",
+   "07-strict-affinity-and-apart"
+  ],
+  "breaks": "the 2 GiB per-node reserve is ignored",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "ignore-node-affinity",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_strict_node_affinity_priority_groups (test_tierguard.Plan.test_strict_node_affinity_priority_groups)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "strict node-affinity rules ignored",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "ignore-keep-apart",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_keep_apart (test_tierguard.Plan.test_keep_apart)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "negative resource-affinity ignored",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "no-retry-after-error",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_failed_write_is_counted_and_retried (test_tierguard.GuardTest.test_failed_write_is_counted_and_retried)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "a failed hold is never retried",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "maintenance-is-survivor",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [
+   "FAIL: test_evidence_maintenance_node_is_not_a_survivor (test_tier01_review.Evidence.test_evidence_maintenance_node_is_not_a_survivor)"
+  ],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "a node in maintenance counts as a survivor",
+  "basic_verdict": "SURVIVED",
+  "verdict": "killed"
+ },
+ {
+  "name": "recovery-not-acted",
+  "unit_rc": 1,
+  "unit_failed": [
+   "FAIL: test_only_fence_on_a_fence_node_or_recovery (test_tierguard.Eligible.test_only_fence_on_a_fence_node_or_recovery)",
+   "FAIL: test_recovery_state_is_also_safe (test_tierguard.GuardTest.test_recovery_state_is_also_safe)"
+  ],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "only `fence`, not `recovery`",
+  "basic_verdict": "killed",
+  "verdict": "killed"
+ },
+ {
+  "name": "forget-prior-decisions",
+  "unit_rc": 0,
+  "unit_failed": [],
+  "review_failed": [],
+  "sim_rc": 0,
+  "scenarios_failed": [],
+  "breaks": "re-plan every poll from scratch",
+  "basic_verdict": "SURVIVED",
+  "verdict": "SURVIVED"
+ }
+]

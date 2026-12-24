@@ -1,0 +1,19 @@
+[
+  {
+    "id": "acme-lab",
+    "name": "acme-lab",
+    "site": "Head office",
+    "endpoints": [
+      "https://10.20.0.21:8006",
+      "https://10.20.0.22:8006",
+      "https://10.20.0.23:8006",
+      "https://10.20.0.24:8006",
+      "https://10.20.0.25:8006"
+    ],
+    "ca": "/run/secrets/pve/acme-lab/pve-root-ca.pem",
+    "read_token_id": "overvisor@pve!console",
+    "read_token_file": "/run/secrets/pve/acme-lab/token",
+    "ops_token_id": "overvisor-ops@pve!console",
+    "ops_token_file": "/run/secrets/pve/acme-lab/ops-token"
+  }
+]

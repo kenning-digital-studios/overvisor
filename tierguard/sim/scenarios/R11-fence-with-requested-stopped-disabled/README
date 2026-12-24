@@ -1,0 +1,3 @@
+node3 is fenced while three of its tier-3 guests are already requested stopped (comment "op stop"), disabled (no
+comment) and ignored. tierguard must not touch any of them (no write, comments untouched); only vm:506 (tier 3,
+requested started) is held.

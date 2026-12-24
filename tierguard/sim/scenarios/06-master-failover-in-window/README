@@ -1,0 +1,6 @@
+node5 is fenced (network off). During the fence window the CRM master (node1) is powered off as well. Five nodes, so
+the remaining three keep quorum. A new master is elected; its tierguard copy (it has no decisions from node1) plans
+again from the manager status. Expect: the tier-3 guest vm:505 is held exactly once by whichever copy is master while
+it is in fence/recovery. Outcome (results/): node1 holds vm:505 at once (it was master during the fence); the
+requested state lives in the HA config, so the new master (node3) recovers vm:505 stopped. node3's copy did not
+decide on vm:506 (it fits), logs it as "recovered" and does not count it as late.

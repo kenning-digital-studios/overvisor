@@ -1,0 +1,109 @@
+[
+ {
+  "active": 1,
+  "avail": 19241453486080,
+  "content": "rootdir,images",
+  "enabled": 1,
+  "shared": 1,
+  "storage": "san-vm",
+  "total": 26388279066624,
+  "type": "lvm",
+  "used": 7146825580544,
+  "used_fraction": 0.270833333333333
+ },
+ {
+  "active": 1,
+  "avail": 12094627905536,
+  "content": "backup",
+  "enabled": 1,
+  "shared": 1,
+  "storage": "backup-a-enc",
+  "total": 17592186044416,
+  "type": "pbs",
+  "used": 5497558138880,
+  "used_fraction": 0.3125
+ },
+ {
+  "active": 1,
+  "avail": 13743895347200,
+  "content": "images",
+  "enabled": 1,
+  "shared": 1,
+  "storage": "files-smb",
+  "total": 21990232555520,
+  "type": "cifs",
+  "used": 8246337208320,
+  "used_fraction": 0.375
+ },
+ {
+  "active": 1,
+  "avail": 12094627905536,
+  "content": "backup",
+  "enabled": 1,
+  "shared": 1,
+  "storage": "backup-b-enc",
+  "total": 17592186044416,
+  "type": "pbs",
+  "used": 5497558138880,
+  "used_fraction": 0.3125
+ },
+ {
+  "active": 1,
+  "avail": 0,
+  "content": "none",
+  "enabled": 1,
+  "shared": 1,
+  "storage": "san-iscsi",
+  "total": 0,
+  "type": "iscsi",
+  "used": 0
+ },
+ {
+  "active": 1,
+  "avail": 12094627905536,
+  "content": "backup",
+  "enabled": 1,
+  "shared": 1,
+  "storage": "backup-a",
+  "total": 17592186044416,
+  "type": "pbs",
+  "used": 5497558138880,
+  "used_fraction": 0.3125
+ },
+ {
+  "active": 1,
+  "avail": 2899102924800,
+  "content": "rootdir,images",
+  "enabled": 1,
+  "shared": 0,
+  "storage": "scratch",
+  "total": 3865470566400,
+  "type": "lvmthin",
+  "used": 966367641600,
+  "used_fraction": 0.25
+ },
+ {
+  "active": 1,
+  "avail": 96636764160,
+  "content": "iso,backup,vztmpl,import",
+  "enabled": 1,
+  "shared": 0,
+  "storage": "local",
+  "total": 128849018880,
+  "type": "dir",
+  "used": 32212254720,
+  "used_fraction": 0.25
+ },
+ {
+  "active": 1,
+  "avail": 322122547200,
+  "content": "rootdir,images",
+  "enabled": 1,
+  "shared": 0,
+  "storage": "local-lvm",
+  "total": 858993459200,
+  "type": "lvmthin",
+  "used": 536870912000,
+  "used_fraction": 0.625
+ }
+]

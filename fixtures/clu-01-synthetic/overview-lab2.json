@@ -1,0 +1,198 @@
+{
+ "cluster": {
+  "id": "lab2",
+  "name": "lab2",
+  "site": "Lab rack"
+ },
+ "data": {
+  "alerts": {
+   "configured": true,
+   "count": 0,
+   "error": null,
+   "firing": [],
+   "vuln": 0
+  },
+  "backups": {
+   "count": null,
+   "hours": 36,
+   "known": false,
+   "stale": [],
+   "why": "Backups are listed with the ops token, which this cluster does not have: Proxmox shows backup volumes only to a token with VM.Backup and Datastore.AllocateSpace"
+  },
+  "balance": {
+   "blockers": [],
+   "colour": "neutral",
+   "detail": "The HA manager reports no imbalance (no CRM master, or its status could not be read)",
+   "hold_s": 30.0,
+   "imbalance_pct": null,
+   "last_move": null,
+   "measured": {
+    "known": false,
+    "last": 1791188200.0,
+    "start": null
+   },
+   "nodes": [
+    {
+     "cores": 8,
+     "cpu": 0.5,
+     "guests": 2,
+     "mem": 0.75,
+     "mem_total": 34359738368,
+     "mem_used": 25769803776,
+     "node": "lab-a"
+    },
+    {
+     "cores": 8,
+     "cpu": 0.1,
+     "guests": 1,
+     "mem": 0.25,
+     "mem_total": 34359738368,
+     "mem_used": 8589934592,
+     "node": "lab-b"
+    }
+   ],
+   "settings": "Auto-rebalance off \u00b7 basic",
+   "state": "Unknown",
+   "threshold_pct": 30.0
+  },
+  "cpu": {
+   "cores": 16,
+   "fraction": 0.3,
+   "used": 4.8
+  },
+  "crs": {
+   "auto_rebalance": {
+    "enabled": false,
+    "hold_rounds": 3.0,
+    "margin_pct": 10.0,
+    "method": "bruteforce",
+    "threshold_pct": 30.0
+   },
+   "imbalance": null,
+   "mode": "basic",
+   "options": "ha=basic",
+   "rebalance_on_start": false,
+   "set": [
+    "ha"
+   ]
+  },
+  "guests": {
+   "ha": 0,
+   "ha_errors": [],
+   "running": 3,
+   "stopped": 1,
+   "templates": 0,
+   "total": 4
+  },
+  "ha_master": null,
+  "memory": {
+   "total": 68719476736.0,
+   "used": 34359738368.0
+  },
+  "n1_alerts": {
+   "count": 0,
+   "lines": []
+  },
+  "name": "lab2",
+  "nodes": {
+   "online": 2,
+   "total": 2
+  },
+  "nodes_table": [
+   {
+    "cpu": 0.5,
+    "cpu_hour": 0.5,
+    "guests_running": 2,
+    "guests_total": 2,
+    "ha": null,
+    "loadavg": [
+     "1.0",
+     "1",
+     "1"
+    ],
+    "maxcpu": 8,
+    "maxmem": 34359738368,
+    "mem": 25769803776,
+    "node": "lab-a",
+    "status": "online",
+    "uptime": 86400,
+    "version": "9.3.1"
+   },
+   {
+    "cpu": 0.1,
+    "cpu_hour": 0.1,
+    "guests_running": 1,
+    "guests_total": 2,
+    "ha": null,
+    "loadavg": [
+     "1.0",
+     "1",
+     "1"
+    ],
+    "maxcpu": 8,
+    "maxmem": 34359738368,
+    "mem": 8589934592,
+    "node": "lab-b",
+    "status": "online",
+    "uptime": 86400,
+    "version": "9.3.1"
+   }
+  ],
+  "pve_cluster_id": "lab2clusterid00000001",
+  "quorate": true,
+  "storage": {
+   "local": {
+    "items": [
+     {
+      "node": "lab-a",
+      "storage": "local-lvm",
+      "total": 429496729600,
+      "type": "lvmthin",
+      "used": 107374182400
+     },
+     {
+      "node": "lab-b",
+      "storage": "local-lvm",
+      "total": 429496729600,
+      "type": "lvmthin",
+      "used": 53687091200
+     }
+    ],
+    "total": 858993459200,
+    "used": 161061273600
+   },
+   "pbs": {
+    "items": [],
+    "total": 0,
+    "used": 0
+   },
+   "shared": {
+    "items": [
+     {
+      "node": "lab-a",
+      "storage": "nfs1",
+      "total": 4294967296000,
+      "type": "nfs",
+      "used": 1073741824000
+     }
+    ],
+    "total": 4294967296000,
+    "used": 1073741824000
+   }
+  },
+  "versions": {
+   "by_node": {
+    "lab-a": "9.3.1",
+    "lab-b": "9.3.1"
+   },
+   "distinct": [
+    "9.3.1"
+   ],
+   "mixed": false
+  },
+  "writes": false,
+  "writes_reason": "Read-only: no ops token for lab2 in clusters.json"
+ },
+ "fetched_at": 1791188200.0,
+ "stale": false
+}

@@ -1,0 +1,22 @@
+{
+ "final_requested": {
+  "vm:503": "started"
+ },
+ "final_running": {
+  "vm:503": true
+ },
+ "final_comment": {
+  "vm:503": "orig"
+ },
+ "held_while": {
+  "vm:503": "fence"
+ },
+ "log_contains": [
+  "node1/tierguard: released: vm:503",
+  "node1/tierguard: ha-manager set vm:503 --comment 'orig'"
+ ],
+ "log_count": {
+  "ha-manager set vm:503 --state stopped": 1,
+  "ha-manager set vm:503 --comment 'orig'": 1
+ }
+}

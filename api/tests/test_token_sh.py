@@ -1,0 +1,314 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""GEN-01 §3: scripts/overvisor-token.sh, the bash equivalent of the two PowerShell token scripts.
+
+`ssh` and `op` on PATH are fakes. The Proxmox host is a small state machine in a JSON file; the docker host's commands
+run for real under /bin/sh in a temp directory given as --base-dir ("root" is this uid, and uids 10098 and 0 are mapped
+to it on the way in and back on the way out). No real host, no real sudo.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "overvisor-token.sh"
+SECRET = "00000000-fa4e-4000-8000-000000000000"
+UUID = "abcdef0123456789abcd"
+
+FAKE = r'''#!@PY@
+import base64, json, os, re, shlex, subprocess, sys
+W = os.environ["PM_FAKE"]
+S = json.load(open(W + "/state.json"))
+me, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+def save(): json.dump(S, open(W + "/state.json", "w"))
+def out(x): print(x if isinstance(x, str) else json.dumps(x)); save(); sys.exit(0)
+def opt(w, n): return w[w.index(n) + 1] if n in w else None
+with open(W + "/calls.jsonl", "a") as f: f.write(json.dumps([me] + args) + "\n")
+if me == "op":
+    if args[:2] == ["vault", "get"]: out({"id": "v"})
+    if args[:2] == ["item", "get"]:
+        if args[2] not in S["op"]: sys.exit("not an item")
+        if "--reveal" in args:
+            assert args[3:] == ["--vault", "Infra", "--fields", "label=credential", "--reveal"]
+            out(S["op"][args[2]])
+        out({"id": "i"})
+    if args[:2] == ["item", "create"]:
+        if S["fail"] == "op create": sys.exit("not signed in")
+        assert args[-1] == "-"
+        i = json.load(sys.stdin)
+        S["op"][i["title"]] = next(f["value"] for f in i["fields"] if f["id"] == "credential")
+        out({"id": "i"})
+    if args[:2] == ["item", "delete"]: S["op"].pop(args[2]); out("")
+    sys.exit("fake op: " + " ".join(args))
+assert args[:4] == ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"] and len(args) == 6, args
+target, cmd = args[4], args[5]
+if target == "admin@10.20.0.68":
+    save()
+    assert cmd.startswith("sudo -n ")
+    if S["fail"] == "write" and "import base64" in cmd: sys.exit("disk full")
+    uid, gid = str(os.getuid()), str(os.getgid())
+    c = re.sub(r"\bsudo -n ", "", cmd)
+    asked = re.search(r"' (?:install|install-new|chown) \S+ (\d+) (\d+) 0[0-7]+$", c)
+    if asked:   # root may write a 0400 file, this uid may not
+        f = c[asked.start():].split()[2]
+        if os.path.isfile(f) and not os.path.islink(f): os.chmod(f, 0o600)
+    if asked: c = c[:asked.start(1)] + uid + " " + gid + c[asked.end(2):]
+    c = re.sub(r"^install -d -o \d+ -g \d+ ", "install -d ", c).replace("chown 10098:10098 ", "chown %s:%s " % (uid, gid))
+    r = subprocess.run(["timeout", "20", "/bin/sh", "-c", c], stdin=sys.stdin, capture_output=True, text=True)
+    o = r.stdout
+    if asked: o = re.sub("^%s:%s:" % (uid, gid), "%s:%s:" % asked.groups(), o)
+    elif "for d in" in c: o = o.replace(" %s:" % uid, " 0:")
+    elif "cat cluster-id" in c: o = re.sub("^%s:%s:" % (uid, gid), "0:0:", o)
+    elif "stat -c %u:%g:%a" in c: o = re.sub("^%s:%s:" % (uid, gid), "10098:10098:", o)
+    elif "h.hexdigest())" in c:
+        o = re.sub("^%s:%s:" % (uid, gid), "0:0:" if c.endswith(".pem") else "10098:10098:", o)
+    sys.stdout.write(o); sys.stderr.write(r.stderr); sys.exit(r.returncode)
+h = S["hosts"].get(target) or sys.exit("no such host")
+w = shlex.split(cmd)
+k = " ".join(w)
+tok = lambda: S["tokens"].setdefault(w[4], {})
+if k == "pveversion": out("pve-manager/9.3.1/abc (running kernel: 6.14)")
+if k == "cat /etc/pve/pve-root-ca.pem": out(h["ca"])
+if k.startswith("pvesh get /cluster/status"): out(h["status"])
+if k.startswith("pvesh get /storage"):
+    out([{"storage": "local", "content": "iso,vztmpl,backup"}, {"storage": "lvm", "content": "rootdir,images"}, {"storage": "san", "content": "none"}])
+if k.startswith("pveum role list"): out([{"roleid": r, "privs": p} for r, p in S["roles"].items()])
+if w[:2] == ["pveum", "role"]: S["roles"][w[3]] = opt(w, "--privs"); out("")
+if k.startswith("pveum user list"): out([{"userid": u} for u in S["users"]])
+if w[:3] == ["pveum", "user", "add"]: S["users"].append(w[3]); out("")
+if k.startswith("pveum acl list"): out(S["acls"])
+if w[:2] == ["pveum", "acl"]:
+    t = "user" if "--users" in w else "token"
+    a = {"path": w[3], "roleid": opt(w, "--roles"), "type": t, "ugid": opt(w, "--%ss" % t)}
+    S["acls"] = [x for x in S["acls"] if {i: x[i] for i in a} != a]
+    if w[2] == "modify": S["acls"].append(dict(a, propagate=int(opt(w, "--propagate"))))
+    out("")
+if w[:4] == ["pveum", "user", "token", "list"]: out([{"tokenid": n, "privsep": p} for n, p in tok().items()])
+if w[:4] == ["pveum", "user", "token", "remove"]:
+    if w[5] not in tok(): sys.exit("no such token")
+    del tok()[w[5]]
+    S["acls"] = [x for x in S["acls"] if x["ugid"] != w[4] + "!" + w[5]]
+    out("removed")
+if w[:4] == ["pveum", "user", "token", "add"]:
+    if S["fail"] == "token add": sys.exit("boom")
+    tok()[w[5]] = int(opt(w, "--privsep"))
+    out({"full-tokenid": w[4] + "!" + w[5], "value": "@SECRET@"})
+if w[:4] == ["pveum", "user", "token", "permissions"]:
+    p = {}
+    for x in S["acls"]:
+        if x["ugid"] == w[4] + "!" + w[5]:
+            for r in S["roles"][x["roleid"]].split(","): p.setdefault(x["path"], {})[r] = x["propagate"]
+    if S["extra"]: p.setdefault("/", {})[S["extra"]] = 1
+    out(p)
+sys.exit("fake pve: " + k)
+'''
+
+
+def ca(seed: str) -> str:
+    return ("-----BEGIN CERTIFICATE-----\n" + base64.b64encode(seed.encode()).decode() + "\n-----END CERTIFICATE-----")
+
+
+def status(name, uuid, node="node1", ip="10.20.0.21"):
+    n = {"type": "node", "name": node, "nodeid": 1, "ip": ip, "online": 1, "local": 1}
+    return [n] + ([{"type": "cluster", "name": name, "cluster-id": uuid, "quorate": 1}] if uuid else [])
+
+
+class World:
+    def __init__(self, tmp: Path):
+        self.tmp, self.base = tmp, tmp / "etc" / "pm"
+        (self.base / "pve").mkdir(parents=True)
+        for d in (self.base, self.base / "pve"):
+            d.chmod(0o755)
+        (tmp / "bin").mkdir()
+        for c in ("ssh", "op"):
+            p = tmp / "bin" / c
+            p.write_text(FAKE.replace("@PY@", sys.executable).replace("@SECRET@", SECRET))
+            p.chmod(0o755)
+        for c in ("sudo", "scp"):   # must never run
+            (tmp / "bin" / c).write_text(f"#!/bin/sh\necho {c} >> {tmp}/real\nexit 97\n")
+            (tmp / "bin" / c).chmod(0o755)
+        self.set(roles={"PVEAuditor": "Datastore.Audit,Mapping.Audit,Sys.Audit,VM.Audit,VM.GuestAgent.Audit"},
+                 users=["root@pam"], acls=[], tokens={}, op={}, fail="", extra="",
+                 hosts={"root@10.20.0.21": {"status": status("lab2", UUID), "ca": ca("one")},
+                        "root@10.20.0.81": {"status": status("", "", "edge1", "10.20.0.81"), "ca": ca("two")},
+                        "root@10.20.0.82": {"status": status("", "", "edge1", "10.20.0.82"), "ca": ca("three")}})
+
+    @property
+    def state(self):
+        return json.loads((self.tmp / "state.json").read_text())
+
+    def set(self, **kw):
+        p = self.tmp / "state.json"
+        d = json.loads(p.read_text()) if p.exists() else {}
+        p.write_text(json.dumps(d | kw))
+
+    def calls(self):
+        p = self.tmp / "calls.jsonl"
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+    def run(self, kind, *opts, cid="lab2", host="root@10.20.0.21", ok=True):
+        (self.tmp / "calls.jsonl").unlink(missing_ok=True)
+        r = subprocess.run([str(SCRIPT), kind, "--cluster-id", cid, "--pve-host", host, "--app-host", "admin@10.20.0.68",
+                            "--base-dir", str(self.base), *opts], capture_output=True, text=True, timeout=120,
+                           env=dict(os.environ, PM_FAKE=str(self.tmp), PATH=f"{self.tmp}/bin:{os.environ['PATH']}",
+                                    OP_SERVICE_ACCOUNT_TOKEN="ops_fake"))
+        assert not (self.tmp / "real").exists(), "a real sudo or scp was called"
+        out = r.stdout + r.stderr
+        assert SECRET not in out
+        assert not any(SECRET in a for c in self.calls() for a in c), "the secret was on a command line"
+        assert (r.returncode == 0) is ok, out
+        return out
+
+    def changed(self):
+        rx = re.compile(r"\b(role|user|acl|token) (add|modify|delete|remove)\b|sudo -n (install|chown|rm|chmod)\b|mktemp|"
+                        r"' (install|install-new|chown) /|item (create|delete)")
+        return [c for c in self.calls() if rx.search(" ".join(c))]
+
+
+@pytest.fixture
+def world(tmp_path):
+    return World(tmp_path)
+
+
+@pytest.mark.parametrize("kind, file", [("read", "token"), ("ops", "ops-token")])
+@pytest.mark.parametrize("store", ["file", "onepassword"])
+def test_full_run_then_nothing_to_change(world, kind, file, store):
+    opts = [] if store == "file" else ["--secret-store", "onepassword", "--vault", "Infra"]
+    out = world.run(kind, "--dry-run", *opts)
+    assert "would: mint token" in out and world.changed() == [] and not (world.base / "pve/lab2").exists()
+    out = world.run(kind, *opts)
+    f = world.base / "pve/lab2" / file
+    assert f.read_text() == SECRET and oct(f.stat().st_mode)[-3:] == "400"
+    assert (world.base / "pve/.records/lab2/cluster-id").read_text() == UUID + "\n"
+    assert "PASS" in out
+    item = f"overvisor-pve-{'read-token' if kind == 'read' else 'ops-token'}-lab2"
+    assert world.state["op"] == ({} if store == "file" else {item: SECRET})
+    assert store != "file" or not any(c[0] == "op" for c in world.calls())
+    out = world.run(kind, *opts)
+    assert "Nothing to change." in out and world.changed() == []
+
+
+def test_read_prints_the_registry_entry_and_copies_the_ca(world):
+    out = world.run("read")
+    e = json.loads(out[out.index("{\n"):out.index("\n}") + 2])
+    assert e == {"id": "lab2", "name": "lab2", "site": "<fill in>", "endpoints": ["https://10.20.0.21:8006"],
+                 "ca": "/run/secrets/pve/lab2/pve-root-ca.pem", "read_token_id": "overvisor@pve!console",
+                 "read_token_file": "/run/secrets/pve/lab2/token"}
+    assert (world.base / "pve/lab2/pve-root-ca.pem").read_text() == ca("one") + "\n"
+
+
+def test_ops_roles_and_acls_are_exact_and_drift_is_removed(world):
+    world.run("ops")
+    s = world.state
+    want = {("/vms", "OvervisorOps", 1), ("/storage/local", "OvervisorOps", 1), ("/storage/lvm", "OvervisorOps", 1),
+            ("/storage/local", "OvervisorIsoAdmin", 1), ("/sdn/zones/localnetwork", "OvervisorOps", 1),
+            ("/mapping", "OvervisorOps", 1), ("/nodes", "OvervisorOps", 1), ("/", "OvervisorCluster", 0)}
+    for kind in ("user", "token"):
+        assert {(a["path"], a["roleid"], a["propagate"]) for a in s["acls"] if a["type"] == kind} == want
+    s["roles"]["OvervisorCluster"] += ",Permissions.Modify"
+    s["acls"].append({"path": "/access", "roleid": "PVEAdmin", "type": "user", "ugid": "overvisor-ops@pve", "propagate": 1})
+    world.set(**s)
+    out = world.run("ops")
+    assert "set role OvervisorCluster exactly" in out and "remove ACL /access PVEAdmin" in out
+    assert "Permissions.Modify" not in world.state["roles"]["OvervisorCluster"]
+    assert not any(a["path"] == "/access" for a in world.state["acls"])
+
+
+def test_failure_after_minting_removes_the_token(world):
+    world.set(fail="write")
+    out = world.run("ops", ok=False)
+    assert "was removed again" in out and world.state["tokens"]["overvisor-ops@pve"] == {}
+    world.set(fail="op create")
+    out = world.run("ops", "--secret-store", "onepassword", "--vault", "Infra", ok=False)
+    assert "was removed again" in out and world.state["tokens"]["overvisor-ops@pve"] == {}
+    world.set(fail="")
+    world.run("ops")
+    assert (world.base / "pve/lab2/ops-token").read_text() == SECRET
+
+
+def test_an_unreadable_1password_item_never_remints(world):
+    o = ("--secret-store", "onepassword", "--vault", "Infra")
+    world.run("ops", *o)
+    world.set(op={"overvisor-pve-ops-token-lab2": "[use 'op item get x --reveal' to reveal]"})
+    out = world.run("ops", *o, ok=False)
+    assert "does not show a token secret" in out and world.changed() == []
+    assert world.state["tokens"]["overvisor-ops@pve"] == {"console": 1}
+
+
+def test_wrong_cluster_is_refused_before_any_change(world):
+    world.run("read")
+    out = world.run("read", cid="lab3", ok=False)
+    assert "is a node of lab2" in out and world.changed() == []
+    world.set(hosts={"root@10.20.0.21": {"status": status("other", "ffff"), "ca": ca("x")}})
+    out = world.run("read", ok=False)
+    assert "is not a node of lab2" in out and world.changed() == []
+
+
+def test_standalone_nodes_are_told_apart_by_their_ca(world):
+    assert "--standalone" in world.run("read", cid="edge", host="root@10.20.0.81", ok=False)
+    world.run("read", "--standalone", cid="edge", host="root@10.20.0.81")
+    assert re.fullmatch(r"standalone:edge1\nca-sha256:[0-9a-f]{64}\n", (world.base / "pve/.records/edge/cluster-id").read_text())
+    assert "Nothing to change." in world.run("read", "--standalone", cid="edge", host="root@10.20.0.81")
+    assert "is not a node of edge" in world.run("read", "--standalone", cid="edge", host="root@10.20.0.82", ok=False)
+    assert "recorded as edge" in world.run("read", "--standalone", cid="edge2", host="root@10.20.0.81", ok=False)
+
+
+def test_directories_others_can_write_are_refused(world):
+    (world.base / "pve").chmod(0o775)
+    out = world.run("read", ok=False)
+    assert "only root can write" in out and world.changed() == []
+
+
+@pytest.mark.parametrize("plant", ["symlink", "fifo", "hardlink"])
+def test_a_planted_token_file_is_never_written_through(world, plant):
+    world.run("read")
+    f, victim = world.base / "pve/lab2/token", world.tmp / "victim"
+    victim.write_text("victim")
+    f.unlink()
+    {"symlink": lambda: f.symlink_to(victim), "fifo": lambda: os.mkfifo(f), "hardlink": lambda: os.link(victim, f)}[plant]()
+    out = world.run("read", ok=False)
+    assert "is not a regular file with one link" in out and victim.read_text() == "victim" and world.changed() == []
+
+
+def test_default_cluster_uses_the_single_file_mounts(world):
+    d = ("--default-cluster", "lab2", "--default-cluster-uuid", UUID)
+    assert "already exists" in world.run("read", *d, ok=False) and world.calls() == []
+    out = world.run("ops", *d)
+    assert (world.base / "pve/ops-token").read_text() == SECRET and not (world.base / "pve/lab2").exists()
+    assert '"ops_token_file": "/run/secrets/pve_ops_token"' in out
+    out = world.run("ops", ok=False)   # forgetting --default-cluster must not remint
+    assert "--default-cluster lab2" in out
+    assert world.state["tokens"]["overvisor-ops@pve"] == {"console": 1}
+    assert not any("token" in c[-1] and re.search("token (add|remove)", c[-1]) for c in world.calls())
+
+
+def test_too_much_privilege_fails(world):
+    world.set(extra="VM.Allocate")
+    out = world.run("read", ok=False)
+    assert "write privileges" in out and not (world.base / "pve/.records/lab2").exists()
+
+
+@pytest.mark.parametrize("args", [
+    ["--cluster-id", "Lab"], ["--cluster-id", "token"], ["--pve-host", "-oProxyCommand=x"], ["--app-host", "x"],
+    ["--base-dir", "/etc/x'; id"], ["--base-dir", "/etc/../root"], ["--secret-store", "onepassword"], ["--secret-store", "paper"],
+    ["--default-cluster-uuid", "abc"], ["--bogus"]])
+def test_bad_arguments_never_reach_a_host(world, args):
+    world.run("ops", *args, ok=False)
+    assert world.calls() == []
+
+
+def test_shared_programs_and_roles_equal_the_powershell_scripts():
+    sh, ps = SCRIPT.read_text(), (ROOT / "scripts/Set-OvervisorOpsToken.ps1").read_text()
+    for a, b in (("RECORD_READ_PY", "RecordReadPy"), ("FILE_INSPECT_PY", "FileInspectPy"), ("FILE_WRITE_PY", "FileWritePy")):
+        assert re.search(rf"^{a}='(.*?)'$", sh, re.S | re.M)[1] == re.search(rf"\$script:{b} = @'\n(.*?)\n'@", ps, re.S)[1]
+    assert re.search(r"^TRUST_SH='(.*?)'$", sh, re.M)[1] in ps
+    for role in ("OvervisorOps", "OvervisorCluster", "OvervisorIsoAdmin"):
+        want = re.findall(r"'([\w.]+)'", re.search(rf"^    {role}\s*= @\((.*?)\)$", ps, re.S | re.M)[1])
+        assert re.search(rf'\[{role}\]="([^"]*)"', sh)[1].split() == want

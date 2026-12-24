@@ -1,0 +1,19 @@
+{
+ "final_requested": {
+  "vm:501": "started",
+  "vm:502": "started",
+  "vm:503": "started",
+  "vm:504": "started"
+ },
+ "stayed_on": {
+  "vm:501": "node1",
+  "vm:502": "node2",
+  "vm:503": "node3",
+  "vm:504": "node4"
+ },
+ "log_absent": [
+  "ha-manager set",
+  "tierguard: hold",
+  "=> 'fence'"
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "final_requested": {
+  "vm:503": "stopped"
+ },
+ "final_running": {
+  "vm:503": false
+ },
+ "stayed_on": {
+  "vm:503": "node3"
+ },
+ "log_contains": [
+  "node3/lrm: stopping service vm:503"
+ ],
+ "log_absent": [
+  "=> 'fence'"
+ ]
+}

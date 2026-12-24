@@ -1,0 +1,2 @@
+F10 (skip-master-check). As scenario 01, but the copies poll in the order node3, node2, node1 each round, so the
+non-master node2 sees the fence before the master node1 does. Only node1 may hold vm:503; node2 must not write.

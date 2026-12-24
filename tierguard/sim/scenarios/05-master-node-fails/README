@@ -1,0 +1,4 @@
+The node that fails (node1) is the CRM master. The new master (elected after the manager lock expires) goes fence →
+recovery → started for node1's guests in one CRM round (the agent lock has long expired; upstream test-basic5 shows the
+same), so there is no `fence` window for tierguard: the tier-3 guest vm:503 is recovered and started. tierguard on the
+new master logs it as late and counts it (tierguard_late_recoveries_total); it does not stop it (TIER-01 scope).

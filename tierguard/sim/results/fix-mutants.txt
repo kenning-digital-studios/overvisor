@@ -1,0 +1,37 @@
+basic:killed    all:killed    act-on-unknown               unit:4 other-unit:3 scenarios:01-fence-holds-tier3,02-capacity-tier-order,03-returns-before-fence,05-master-node-fails,F15-crm-recovers-during-slow-pvesh,F16-non-master-polls-first,F17-master-loses-quorum-after-fence-written,R09-planned-shutdown-default-policy,R13-held-then-started-comment-restored  
+basic:killed    all:killed    skip-master-check            unit:2 other-unit:2 scenarios:F15-crm-recovers-during-slow-pvesh,F16-non-master-polls-first,F17-master-loses-quorum-after-fence-written  
+basic:killed    all:killed    skip-quorum-check            unit:1 other-unit:3 scenarios:F15-crm-recovers-during-slow-pvesh,F17-master-loses-quorum-after-fence-written  
+basic:killed    all:killed    hold-tier0                   unit:3 other-unit:2 scenarios:-  
+basic:killed    all:killed    hold-tier0-always            unit:5 other-unit:2 scenarios:02-capacity-tier-order,07-strict-affinity-and-apart  
+basic:killed    all:killed    forget-comment-ownership     unit:1 other-unit:2 scenarios:-  
+basic:killed    all:killed    release-while-still-held     unit:3 other-unit:3 scenarios:-  
+basic:killed    all:killed    ignore-requested-state       unit:1 other-unit:0 scenarios:-  
+basic:killed    all:killed    ignore-requested-state-both  unit:1 other-unit:5 scenarios:R11-fence-with-requested-stopped-disabled  
+basic:killed    all:killed    dry-run-writes               unit:1 other-unit:0 scenarios:-  
+basic:SURVIVED  all:killed    dry-run-release-writes       unit:0 other-unit:1 scenarios:-  
+basic:killed    all:killed    tier-case-sensitive          unit:1 other-unit:2 scenarios:-  
+basic:killed    all:killed    two-tags-take-max            unit:1 other-unit:2 scenarios:-  
+basic:killed    all:killed    tier3-not-always-held        unit:11 other-unit:16 scenarios:01-fence-holds-tier3,06-master-failover-in-window,F15-crm-recovers-during-slow-pvesh,F16-non-master-polls-first,R11-fence-with-requested-stopped-disabled,R13-held-then-started-comment-restored,R14-second-failure-of-survivor-holding-guest  
+basic:killed    all:killed    no-reserve                   unit:6 other-unit:1 scenarios:02-capacity-tier-order,07-strict-affinity-and-apart,F18-two-nodes-fenced-one-failure  
+basic:killed    all:killed    ignore-node-affinity         unit:1 other-unit:0 scenarios:-  
+basic:killed    all:killed    ignore-keep-apart            unit:1 other-unit:0 scenarios:-  
+basic:killed    all:killed    no-retry-after-error         unit:1 other-unit:1 scenarios:-  
+basic:SURVIVED  all:killed    maintenance-is-survivor      unit:0 other-unit:1 scenarios:-  
+basic:killed    all:killed    recovery-not-acted           unit:2 other-unit:0 scenarios:-  
+basic:SURVIVED  all:killed    forget-prior-decisions       unit:0 other-unit:1 scenarios:F18-two-nodes-fenced-one-failure  
+basic:SURVIVED  all:killed    F1-no-write-recheck          unit:0 other-unit:7 scenarios:F15-crm-recovers-during-slow-pvesh  
+basic:SURVIVED  all:killed    F1-recheck-ignores-crm-state unit:0 other-unit:1 scenarios:F15-crm-recovers-during-slow-pvesh  
+basic:SURVIVED  all:killed    F1-recheck-ignores-master    unit:0 other-unit:2 scenarios:-  
+basic:SURVIVED  all:killed    F1-no-digest                 unit:0 other-unit:2 scenarios:-  
+basic:SURVIVED  all:killed    F2-ignore-status-age         unit:0 other-unit:5 scenarios:-  
+basic:SURVIVED  all:killed    F3-no-write-ahead            unit:0 other-unit:3 scenarios:-  
+basic:SURVIVED  all:killed    F3-no-fsync                  unit:0 other-unit:1 scenarios:-  
+basic:SURVIVED  all:killed    F3-pending-trusted           unit:0 other-unit:1 scenarios:-  
+basic:SURVIVED  all:killed    F6-release-without-recheck   unit:0 other-unit:3 scenarios:-  
+basic:SURVIVED  all:killed    F7-late-on-planned-shutdown  unit:0 other-unit:2 scenarios:R09-planned-shutdown-default-policy  
+basic:SURVIVED  all:killed    F9-enforce-by-default        unit:0 other-unit:3 scenarios:-  
+basic:SURVIVED  all:killed    F9-ignore-defaults-file      unit:0 other-unit:1 scenarios:-  
+
+real	87m33.562s
+user	266m58.066s
+sys	55m2.873s

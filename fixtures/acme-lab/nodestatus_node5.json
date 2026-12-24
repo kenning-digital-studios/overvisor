@@ -1,0 +1,55 @@
+{
+ "boot-info": {
+  "mode": "efi",
+  "secureboot": 0
+ },
+ "cpu": 0,
+ "cpuinfo": {
+  "cores": 12,
+  "cpus": 24,
+  "family": "25",
+  "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat clflush mmx fxsr sse sse2 ht syscall nx lm aes avx avx2 svm npt",
+  "hvm": "1",
+  "mhz": "2800.000",
+  "model": "AMD EPYC 7272 12-Core Processor",
+  "sockets": 1,
+  "user_hz": 100,
+  "vendor": "AuthenticAMD"
+ },
+ "current-kernel": {
+  "machine": "x86_64",
+  "release": "7.0.0-1-pve",
+  "sysname": "Linux",
+  "version": "#1 SMP PREEMPT_DYNAMIC PMX 7.0.0-1 (2026-08-15T12:00Z)"
+ },
+ "idle": 42933888,
+ "ksm": {
+  "shared": 2684354560
+ },
+ "kversion": "Linux 7.0.0-1-pve #1 SMP PREEMPT_DYNAMIC PMX 7.0.0-1 (2026-08-15T12:00Z)",
+ "loadavg": [
+  "0.39",
+  "0.40",
+  "0.38"
+ ],
+ "memory": {
+  "available": 56908316672,
+  "free": 53493817344,
+  "total": 103079215104,
+  "used": 46170898432
+ },
+ "pveversion": "pve-manager/9.3.1/0123456789abcdef",
+ "rootfs": {
+  "avail": 48447229952,
+  "free": 51539607552,
+  "total": 64424509440,
+  "used": 12884901888
+ },
+ "swap": {
+  "free": 10200543232,
+  "total": 17179865088,
+  "used": 6979321856
+ },
+ "uptime": 1818000,
+ "wait": 0
+}

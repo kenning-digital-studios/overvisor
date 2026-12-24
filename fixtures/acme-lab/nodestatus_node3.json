@@ -1,0 +1,55 @@
+{
+ "boot-info": {
+  "mode": "efi",
+  "secureboot": 0
+ },
+ "cpu": 0,
+ "cpuinfo": {
+  "cores": 24,
+  "cpus": 48,
+  "family": "25",
+  "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat clflush mmx fxsr sse sse2 ht syscall nx lm aes avx avx2 svm npt",
+  "hvm": "1",
+  "mhz": "2800.000",
+  "model": "AMD EPYC 7413 24-Core Processor",
+  "sockets": 1,
+  "user_hz": 100,
+  "vendor": "AuthenticAMD"
+ },
+ "current-kernel": {
+  "machine": "x86_64",
+  "release": "7.0.0-1-pve",
+  "sysname": "Linux",
+  "version": "#1 SMP PREEMPT_DYNAMIC PMX 7.0.0-1 (2026-08-15T12:00Z)"
+ },
+ "idle": 32603904,
+ "ksm": {
+  "shared": 0
+ },
+ "kversion": "Linux 7.0.0-1-pve #1 SMP PREEMPT_DYNAMIC PMX 7.0.0-1 (2026-08-15T12:00Z)",
+ "loadavg": [
+  "5.37",
+  "5.20",
+  "4.94"
+ ],
+ "memory": {
+  "available": 55834574848,
+  "free": 52484497408,
+  "total": 137438953472,
+  "used": 81604378624
+ },
+ "pveversion": "pve-manager/9.3.1/0123456789abcdef",
+ "rootfs": {
+  "avail": 102950363136,
+  "free": 109521666048,
+  "total": 128849018880,
+  "used": 19327352832
+ },
+ "swap": {
+  "free": 17179865088,
+  "total": 17179865088,
+  "used": 0
+ },
+ "uptime": 763200,
+ "wait": 0
+}

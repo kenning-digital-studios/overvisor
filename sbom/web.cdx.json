@@ -1,0 +1,2412 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "serialNumber": "urn:uuid:03d83489-d7b7-54ba-8b40-b0cd6704d531",
+ "version": 1,
+ "metadata": {
+  "component": {
+   "type": "container",
+   "bom-ref": "web",
+   "name": "web",
+   "licenses": [
+    {
+     "license": {
+      "id": "AGPL-3.0-or-later"
+     }
+    }
+   ]
+  },
+  "properties": [
+   {
+    "name": "note",
+    "value": "OS packages are those of the pinned base image; the build also installs the distribution's updates"
+   }
+  ]
+ },
+ "components": [
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40babel/runtime@7.29.19",
+   "name": "@babel/runtime",
+   "version": "7.29.19",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40babel/runtime@7.29.19",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "f897b3a401984b1b3cfd877ee1f37117f2e42f3a9dfd85e7e911a94ec538a5e5f51215e4514609fc0e1f8040e1ef805109ace757fd6368dee8bd44bec4dfc76e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/babel/babel"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40fontsource-variable/inter@5.3.2",
+   "name": "@fontsource-variable/inter",
+   "version": "5.3.2",
+   "licenses": [
+    {
+     "license": {
+      "id": "OFL-1.1"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40fontsource-variable/inter@5.3.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "b8266f54c917487c7f6487f1e1a8551451f58b223e2e6daeb4f2395f5d8d5d77e80235819b9d2d0ba37d7259b9bc1ac0974166d2c6b956b9ebd6a606704b3aec"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/fontsource/font-files"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40fontsource-variable/jetbrains-mono@5.3.1",
+   "name": "@fontsource-variable/jetbrains-mono",
+   "version": "5.3.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "OFL-1.1"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40fontsource-variable/jetbrains-mono@5.3.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "bcc4fa1992de9071924be5b19a221c22203bad2b6e7433ca54c35ecc35689d2ffc715075dafc85d1b846007596049b93ab873c5587f7ebf37e78c2e194fb1006"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/fontsource/font-files"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-array@3.2.2",
+   "name": "@types/d3-array",
+   "version": "3.2.2",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-array@3.2.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "84e2d655b9bbb91cdad01617a48216e69c5faca7b45be0f996b162004611fa96fac373764b048c6896d77547d212ff9d4f831f1c12ed9f98ecd0b01668eea8b7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-color@3.1.3",
+   "name": "@types/d3-color",
+   "version": "3.1.3",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-color@3.1.3",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "88ef74b1cb61f5601b9a0bfba20a2ae7b3bd6292a61416e6a04a021c3076c4c058d3efca56ba806820f2084d7a754b2978ebc8c4515123ed2c12da83ab2d9be0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-ease@3.0.2",
+   "name": "@types/d3-ease",
+   "version": "3.0.2",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-ease@3.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "35c5752633b9a03ce82b6ea83336c82c4e875bbb955ce1cb42f1ec841516e1431d6467e263abf905e43087d6bdb42ceff8279e7d940726de524602b5e7846d88"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-interpolate@3.0.4",
+   "name": "@types/d3-interpolate",
+   "version": "3.0.4",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-interpolate@3.0.4",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "9a02cf11396ba55575611248825af8133e3b83b6318e5d658fb60ab223026f6ed5247f56f0d54ce816fd77c924a46fee0104b90266c0e3cab6200a2528aa3530"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-path@3.1.1",
+   "name": "@types/d3-path",
+   "version": "3.1.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-path@3.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "54c64163242f6c6996c9655e6b4107b3f0702e0c5cf8c2a2d732c308e364b28cc8e1824c713b7c644b8847849bd4c31313c30c5b8f6fd08c08e7e6fb4667d696"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-scale@4.0.9",
+   "name": "@types/d3-scale",
+   "version": "4.0.9",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-scale@4.0.9",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "74b9adc01f3390078efe3b8031f9d5fac22d2a396cc3694a759555cba2d1af470199e8314800622c4a4656648927c3b4f22e3eb0647aa90b5be96b6ec0976f57"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-shape@3.2.0",
+   "name": "@types/d3-shape",
+   "version": "3.2.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-shape@3.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "91577be2d6bd7a87f77893af6cd775bc6292fd711147241b4f6e8e83ade122cbc33bce1c8c3e6010e86c5dfdbac37152a0d94f573f380ce15c2affe8a2ef9f33"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-time@3.0.4",
+   "name": "@types/d3-time",
+   "version": "3.0.4",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-time@3.0.4",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "caecd9ba0d6790001a0650418a42994e0cc2780fa4d6ecb8645c1600d39f2b0e73e4b46157480d03b80d90a9bb1e82be1d1374c17dc49311a4d1fa5b5a1981ee"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40types/d3-timer@3.0.2",
+   "name": "@types/d3-timer",
+   "version": "3.0.2",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40types/d3-timer@3.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "3ecdd3f04f1d6436a6e9f5323623247a42b75d4b1a5048a4fa274ef7f6233ed7e3daaaee17cb450574bb5e1b44e2221704bc6198b8cfdd25e92e155fdb523d2f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/clsx@2.1.1",
+   "name": "clsx",
+   "version": "2.1.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/clsx@2.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "7989b441606d52b0566561b4777f3a386030d7a67df793e2395a3607b6e35926c779d1a5e5ed1959aabae6438681448d7ac1080e407d2126d383f24af5d84264"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/lukeed/clsx"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/cookie@1.1.1",
+   "name": "cookie",
+   "version": "1.1.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/cookie@1.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "7a2f00a2cee36b4c1e469173267100f541c9ffb5d09aa8256d1c277f60138dc07d5aaf3be15287f647e38e2acce94854dbf1397c561a77297284595d72a4a275"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/jshttp/cookie"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/csstype@3.2.4",
+   "name": "csstype",
+   "version": "3.2.4",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/csstype@3.2.4",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "3e829aa0fcd06a99c4a2a5129c7c75bba5ba92ef0254480ab27a669b35379b59f09227693c143c57f66adbe6d636bb0e2a828bc1319d6f1eb117b0573f5ccb55"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/frenic/csstype"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-array@3.2.5",
+   "name": "d3-array",
+   "version": "3.2.5",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-array@3.2.5",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "4e1f2a197a016a5996b2cb6992e86606e4ec050205a98389b63941bcd56f05f27c137b98bac054c1447c1d4db4534a8a2909200af2b24756238a8cd669d93940"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-array"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-color@3.1.1",
+   "name": "d3-color",
+   "version": "3.1.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-color@3.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "95f69bf31d018f450eed236c63c75949b34803a8a96e41375f4346f67aa30aee827c21d9b1eb839ce48963b86274aae3a4ffbe8b5336a93f8594074f29846294"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-color"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-ease@3.0.2",
+   "name": "d3-ease",
+   "version": "3.0.2",
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-ease@3.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "079ce72aa466291380378a07590e745bfaa2b158c0f465e1d9632c54a745569e03c5699caceb307aa81439456cbf9b61f7a930699968914e92955e09de06a4d7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-ease"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-format@3.1.3",
+   "name": "d3-format",
+   "version": "3.1.3",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-format@3.1.3",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "f85fbfe3db30aa61ae4099922a754c2031ff424105579962f50463d319bf2a1c80501bf4f7d3b93ebbe9405c41a76e0f629875ecc9efb7d9a32905748a2d2730"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-format"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-interpolate@3.0.2",
+   "name": "d3-interpolate",
+   "version": "3.0.2",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-interpolate@3.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "211cc653ad83b7186fb2749358c408767a19ea003e0425b00689f510923a4a3a0de7de7bf7d6facff4110735df16113c8aea543e9df4e36c81368d124cfaa7cd"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-interpolate"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-path@3.1.1",
+   "name": "d3-path",
+   "version": "3.1.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-path@3.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "8ec6e057ccc84f7f11781f4eed7ee070b9dd4d044e352a8d35dfa818869305d52e838af98c59a9d0de9163d4791966dd503b9c9f4aa84c6c9f8daa53e2d0e172"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-path"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-scale@4.0.3",
+   "name": "d3-scale",
+   "version": "4.0.3",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-scale@4.0.3",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "eba716a1b08dcdc32f95fa1a0c70b1b88bfd4c15161b504b39676ff641c716e0abd4976a0163ef4e6b1a1180c3e4d44cc96679fbbbb41aa8820df31732a87786"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-scale"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-shape@3.2.1",
+   "name": "d3-shape",
+   "version": "3.2.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-shape@3.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "766da8fa56ca77383db58ec611a83f741f6171ba1d2dfc2413f0e4bea6c42c95da333d322b3596859aa16c8ec22ae6ee900ec79d1cb3d1abddb6f8bb10fc4fbf"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-shape"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-time@3.1.1",
+   "name": "d3-time",
+   "version": "3.1.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-time@3.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "65eeeb8eb84ccdd7ae961d3f86371f163ed72c01ce7e8c2d10c7eca06e8353ceba1cfca740d5bb59f7a7ea1cd772a293bfc5f3c6f17a1f3af95c3e9b307af6ba"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-time"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-time-format@4.1.1",
+   "name": "d3-time-format",
+   "version": "4.1.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-time-format@4.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "db65daaa3c828e9aa075adb47ab86c3a31a60b7bef6304cd62788a01de395b95162c3178de6a1e3ae57da98a51aa86c896c9cad148672998d45099b756039150"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-time-format"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/d3-timer@3.0.2",
+   "name": "d3-timer",
+   "version": "3.0.2",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/d3-timer@3.0.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "d489756a58aba15484aebbf96ae951071018fbbf839daa0b21619dd42e92b014d60dea1b5a23ff57af6fc1bf2f4fa69b47590ac1a35ed75f7aa66690d5f2bdd0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/d3/d3-timer"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/decimal.js-light@2.5.1",
+   "name": "decimal.js-light",
+   "version": "2.5.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/decimal.js-light@2.5.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "a88305a533199a7cbe30c222b4007a0fb8953c4a2b570e984115a4bdaad3913e2d05e48b2e21f37308faab4326612142895a62a8f253244608ae970fcd5108be"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/MikeMcl/decimal.js-light"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/dom-helpers@5.2.1",
+   "name": "dom-helpers",
+   "version": "5.2.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/dom-helpers@5.2.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "9d109aec22b7553accd8d986908cb871b2bb219960044fcf60c9f9e6bad779faf9c570cfd0b76d7cf9db9450e855d7007ec949ee8afa8aa0149f1d0208621640"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/react-bootstrap/dom-helpers"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/eventemitter3@4.0.7",
+   "name": "eventemitter3",
+   "version": "4.0.7",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/eventemitter3@4.0.7",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "f20b870590b02a716161d1ebdb2b2e45612b4f08683765fc5c42d196b470a667de6368e3b94378b5a40cb142ca515a352b80ef665fb4a607f2a32b07c6f9af13"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/primus/eventemitter3"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/fast-equals@5.4.8",
+   "name": "fast-equals",
+   "version": "5.4.8",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/fast-equals@5.4.8",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "690d8e1d482f940c9d172da628b71431664d705a38cd44c1bf6b3eefa8730867dc607d2cf992840d45937b6d5e11804b9716c9066f1038fefb2d5d18a9974db2"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/planttheidea/fast-equals"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/internmap@2.0.3",
+   "name": "internmap",
+   "version": "2.0.3",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/internmap@2.0.3",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "e4787b635c106ef639a281a03db0da2f98982c03f331352b8ccba5b241cb1fac27bff03ed6ae6b8046a2baa12307ea3119721566cd4517e47f28f37765241862"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/mbostock/internmap"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/js-tokens@4.0.0",
+   "name": "js-tokens",
+   "version": "4.0.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/js-tokens@4.0.0",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "45d2547e5704ddc5332a232a420b02bb4e853eef5474824ed1b7986cf84737893a6a9809b627dca02b53f5b7313a9601b690f690233a49bce0e026aeb16fcf29"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/lydell/js-tokens"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/lodash@4.18.1",
+   "name": "lodash",
+   "version": "4.18.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/lodash@4.18.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "74c22789c4cf544f1dd5ee68b5fc269a3971919a14a6254bc32793754b22fc26a3fe07f3cdb941702139b111d5fc0b23b829b15abb5ed93346498b82782abed1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/lodash/lodash"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/loose-envify@1.4.0",
+   "name": "loose-envify",
+   "version": "1.4.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/loose-envify@1.4.0",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "972bb13c6aff59f86b95e9b608bfd472751cd7372a280226043cee918ed8e45ff242235d928ebe7d12debe5c351e03324b0edfeb5d54218e34f04b71452a0add"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/zertosh/loose-envify"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/lucide-react@0.460.0",
+   "name": "lucide-react",
+   "version": "0.460.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "ISC"
+     }
+    }
+   ],
+   "purl": "pkg:npm/lucide-react@0.460.0",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "055b6afc3ca455e22f45326f440802b0ec1a18bf149f707187c31b0f13211169596b2dd3e08a44283129c2de4a674289307ce09ba8eb96dc654f97973965c31e"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/lucide-icons/lucide"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/object-assign@4.1.1",
+   "name": "object-assign",
+   "version": "4.1.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/object-assign@4.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "ac98134279149c7d6c170f324fa552537cc3dec5a6bbab19848b1e63c557f8646edcfe85ec5bbe24d0e85df9251256cb2529dcdc55101d57b8714e618fe05c52"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/sindresorhus/object-assign"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/prop-types@15.8.1",
+   "name": "prop-types",
+   "version": "15.8.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/prop-types@15.8.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "a23f3b0a064809dba5528868815011ec08e50b4df6ed4e1e9782fa780bcea827ae74c0d553435384d695f9bf437f87578123f58173139cf7617deff6a831f972"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/facebook/prop-types"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/react@18.3.1",
+   "name": "react",
+   "version": "18.3.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/react@18.3.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "c12fa1020252851d0a844bcf240adfb8f54dd7e1f3d6dd18ea7e632eb1906e46f8bab80f13fd11bdefb590c075bffa16807826e1621c57e8bb176a53563fb689"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/facebook/react"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/react-dom@18.3.1",
+   "name": "react-dom",
+   "version": "18.3.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/react-dom@18.3.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "e66e2740aa7ead945bd3d2cd1f9f463380714e1f76e75ff295b2886e97bb4e91b17c9fbd92fe812e42c15c88e3b296e06e720136a948db7b519d3593d2c9d423"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/facebook/react"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/react-is@16.13.1",
+   "name": "react-is",
+   "version": "16.13.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/react-is@16.13.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "db87baca71361fe38ab7892ab0ebcd77c901a55eb9ce8c5b038055b04381dc0455590922fc31f3694a02e4ab8e37f06271c0da0824d906e39c7d9b3bd2447c6d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/facebook/react"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/react-is@18.3.1",
+   "name": "react-is",
+   "version": "18.3.1",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/react-is@18.3.1",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "fcb2cc5726acd258e302da1888fa9888bf15597cd451d4e1ae6539fa7db40d9bfe6be0a54687af533c3927153e21e879fdcf3bcada13055f46d4588a7cd25d9a"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/facebook/react"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/react-router@7.18.5",
+   "name": "react-router",
+   "version": "7.18.5",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/react-router@7.18.5",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "75382f7170ceacb3eb94b1eb71902a5af7a22b584c4aa37eac6009cde80ff07b663647d1c4ea2c846581357dd92747198ce1e445d95426d68885930b2f21b23f"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/remix-run/react-router"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/react-router-dom@7.18.5",
+   "name": "react-router-dom",
+   "version": "7.18.5",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/react-router-dom@7.18.5",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "f4771f0cc53a249fdfa7a8096581b0344e919275464b89018c7d4790dc3de7d982262ef44d5c1d8a9416bf6144a25f6e1a98be4994c5b55a493ed1107dac9e3b"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/remix-run/react-router"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/react-smooth@4.0.4",
+   "name": "react-smooth",
+   "version": "4.0.4",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/react-smooth@4.0.4",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "82718a4e9630a8bd088a2d3d807a1b36896f5f82a2ab83cac7a7960426188b1fbc71dc3e706a37768f74ea5d4d04f2a4496c750e0842d5d9561bd2f6b8677ad5"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/recharts/react-smooth"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/react-transition-group@4.4.5",
+   "name": "react-transition-group",
+   "version": "4.4.5",
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "purl": "pkg:npm/react-transition-group@4.4.5",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "a5971dd4c089a222a2051d8d471782460d77b825dbc9d3e7981e0439e46b63be3cd2a3563bc2088101bace50e49bab9132c5115cfb8aab4196b62339f5ae50ea"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/reactjs/react-transition-group"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/recharts@2.15.4",
+   "name": "recharts",
+   "version": "2.15.4",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/recharts@2.15.4",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "513feae9fc12ddcd5d1db5efdae160609f413051eeddfc2777b01865a110857b98438860b312efb145f319d29e66b5b9c68a730c2bee036378d5627cf08ef323"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/recharts/recharts"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/recharts-scale@0.4.5",
+   "name": "recharts-scale",
+   "version": "0.4.5",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/recharts-scale@0.4.5",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "922bcd14efb439c50dbbb8d0aae2d7031cf5148c198fc9eb8fe62438a739ebde0d6e30af713e9a499888ccdcddd8aba5e28e2b4eda3c41547d94c36dc43e06d7"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/recharts/recharts-scale"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/scheduler@0.23.2",
+   "name": "scheduler",
+   "version": "0.23.2",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/scheduler@0.23.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "50e4a1b0fc33ecdacc52a851eadd215a315dbaf3b36edbfbb680c7d7f848adf44d2030679c159dd02c094c6bd3a67815966c0609d3fdfd997fb55ac3a9cb98cd"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/facebook/react"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/set-cookie-parser@2.7.3",
+   "name": "set-cookie-parser",
+   "version": "2.7.3",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/set-cookie-parser@2.7.3",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "8ab647b53aaeacb9dae7b2901bfb3e7f33b0bff27a5d21f872cf0cfefb2b637b82690dd2ebe40982e007d1674de3b497964f36be8319e276963107fc7dd12822"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/nfriedly/set-cookie-parser"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/tiny-invariant@1.3.3",
+   "name": "tiny-invariant",
+   "version": "1.3.3",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/tiny-invariant@1.3.3",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "f856c13c4d68f50018bef89abbfa82e5213771ac36d6adf192f58a06d8dae6f82a3962071c9de2a1aab554f7e7fd2cea72dcf66d4fe861e29df7fcf904bf8f56"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/alexreardon/tiny-invariant"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/victory-vendor@36.9.2",
+   "name": "victory-vendor",
+   "version": "36.9.2",
+   "licenses": [
+    {
+     "expression": "MIT AND ISC"
+    }
+   ],
+   "purl": "pkg:npm/victory-vendor@36.9.2",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "3e7a5040cbb197061da1c0bc7c826a557be4795887633a2d23e349ac2b9abf4658168abdd76647064de609eba3fb9fd5a6874e8cf7b5cf4164da2860ce55ea8d"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/FormidableLabs/victory"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/%40novnc/novnc@1.7.0",
+   "name": "@novnc/novnc",
+   "version": "1.7.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "MPL-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:npm/%40novnc/novnc@1.7.0",
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/novnc/noVNC"
+    }
+   ],
+   "evidence": {
+    "occurrences": [
+     {
+      "location": "src/vendor/novnc"
+     }
+    ]
+   }
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/pako@1.0.3",
+   "name": "pako",
+   "version": "1.0.3",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:npm/pako@1.0.3",
+   "externalReferences": [
+    {
+     "type": "website",
+     "url": "https://github.com/nodeca/pako"
+    }
+   ],
+   "evidence": {
+    "occurrences": [
+     {
+      "location": "src/vendor/novnc/vendor/pako"
+     }
+    ]
+   }
+  },
+  {
+   "type": "container",
+   "bom-ref": "image:nginx",
+   "name": "nginx",
+   "version": "1.30.9-alpine",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/alpine-baselayout@3.7.2-r1",
+   "name": "alpine-baselayout",
+   "version": "3.7.2-r1",
+   "purl": "pkg:apk/alpine/alpine-baselayout@3.7.2-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/alpine-baselayout-data@3.7.2-r1",
+   "name": "alpine-baselayout-data",
+   "version": "3.7.2-r1",
+   "purl": "pkg:apk/alpine/alpine-baselayout-data@3.7.2-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/alpine-keys@2.6-r0",
+   "name": "alpine-keys",
+   "version": "2.6-r0",
+   "purl": "pkg:apk/alpine/alpine-keys@2.6-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/alpine-release@3.24.4-r0",
+   "name": "alpine-release",
+   "version": "3.24.4-r0",
+   "purl": "pkg:apk/alpine/alpine-release@3.24.4-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/aom-libs@3.14.1-r0",
+   "name": "aom-libs",
+   "version": "3.14.1-r0",
+   "purl": "pkg:apk/alpine/aom-libs@3.14.1-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-2-Clause AND custom"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/apk-tools@3.0.9-r0",
+   "name": "apk-tools",
+   "version": "3.0.9-r0",
+   "purl": "pkg:apk/alpine/apk-tools@3.0.9-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/brotli-libs@1.2.1-r0",
+   "name": "brotli-libs",
+   "version": "1.2.1-r0",
+   "purl": "pkg:apk/alpine/brotli-libs@1.2.1-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/busybox@1.37.0-r31",
+   "name": "busybox",
+   "version": "1.37.0-r31",
+   "purl": "pkg:apk/alpine/busybox@1.37.0-r31",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/busybox-binsh@1.37.0-r31",
+   "name": "busybox-binsh",
+   "version": "1.37.0-r31",
+   "purl": "pkg:apk/alpine/busybox-binsh@1.37.0-r31",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/c-ares@1.34.9-r0",
+   "name": "c-ares",
+   "version": "1.34.9-r0",
+   "purl": "pkg:apk/alpine/c-ares@1.34.9-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/ca-certificates@20261020-r0",
+   "name": "ca-certificates",
+   "version": "20261020-r0",
+   "purl": "pkg:apk/alpine/ca-certificates@20261020-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MPL-2.0 AND MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/ca-certificates-bundle@20261020-r0",
+   "name": "ca-certificates-bundle",
+   "version": "20261020-r0",
+   "purl": "pkg:apk/alpine/ca-certificates-bundle@20261020-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MPL-2.0 AND MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/curl@8.23.0-r0",
+   "name": "curl",
+   "version": "8.23.0-r0",
+   "purl": "pkg:apk/alpine/curl@8.23.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "curl"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/fontconfig@2.17.1-r1",
+   "name": "fontconfig",
+   "version": "2.17.1-r1",
+   "purl": "pkg:apk/alpine/fontconfig@2.17.1-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/freetype@2.14.3-r0",
+   "name": "freetype",
+   "version": "2.14.3-r0",
+   "purl": "pkg:apk/alpine/freetype@2.14.3-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "FTL OR GPL-2.0-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/geoip@1.6.12-r6",
+   "name": "geoip",
+   "version": "1.6.12-r6",
+   "purl": "pkg:apk/alpine/geoip@1.6.12-r6",
+   "licenses": [
+    {
+     "license": {
+      "name": "LGPL-2.1-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/gettext-envsubst@1.0-r0",
+   "name": "gettext-envsubst",
+   "version": "1.0-r0",
+   "purl": "pkg:apk/alpine/gettext-envsubst@1.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libapk@3.0.9-r0",
+   "name": "libapk",
+   "version": "3.0.9-r0",
+   "purl": "pkg:apk/alpine/libapk@3.0.9-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libavif@1.4.1-r0",
+   "name": "libavif",
+   "version": "1.4.1-r0",
+   "purl": "pkg:apk/alpine/libavif@1.4.1-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-2-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libbsd@0.12.2-r0",
+   "name": "libbsd",
+   "version": "0.12.2-r0",
+   "purl": "pkg:apk/alpine/libbsd@0.12.2-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libbz2@1.0.8-r6",
+   "name": "libbz2",
+   "version": "1.0.8-r6",
+   "purl": "pkg:apk/alpine/libbz2@1.0.8-r6",
+   "licenses": [
+    {
+     "license": {
+      "name": "bzip2-1.0.6"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libcrypto3@3.5.10-r0",
+   "name": "libcrypto3",
+   "version": "3.5.10-r0",
+   "purl": "pkg:apk/alpine/libcrypto3@3.5.10-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "Apache-2.0"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libcurl@8.23.0-r0",
+   "name": "libcurl",
+   "version": "8.23.0-r0",
+   "purl": "pkg:apk/alpine/libcurl@8.23.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "curl"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libdav1d@1.5.3-r0",
+   "name": "libdav1d",
+   "version": "1.5.3-r0",
+   "purl": "pkg:apk/alpine/libdav1d@1.5.3-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-2-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libedit@20260508.3.1-r1",
+   "name": "libedit",
+   "version": "20260508.3.1-r1",
+   "purl": "pkg:apk/alpine/libedit@20260508.3.1-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libexpat@2.11.0-r0",
+   "name": "libexpat",
+   "version": "2.11.0-r0",
+   "purl": "pkg:apk/alpine/libexpat@2.11.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libgcc@15.2.0-r5",
+   "name": "libgcc",
+   "version": "15.2.0-r5",
+   "purl": "pkg:apk/alpine/libgcc@15.2.0-r5",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libgd@2.3.3-r10",
+   "name": "libgd",
+   "version": "2.3.3-r10",
+   "purl": "pkg:apk/alpine/libgd@2.3.3-r10",
+   "licenses": [
+    {
+     "license": {
+      "name": "GD"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libice@1.1.2-r0",
+   "name": "libice",
+   "version": "1.1.2-r0",
+   "purl": "pkg:apk/alpine/libice@1.1.2-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "X11"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libidn2@2.3.8-r0",
+   "name": "libidn2",
+   "version": "2.3.8-r0",
+   "purl": "pkg:apk/alpine/libidn2@2.3.8-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libintl@1.0-r0",
+   "name": "libintl",
+   "version": "1.0-r0",
+   "purl": "pkg:apk/alpine/libintl@1.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "LGPL-2.1-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libjpeg-turbo@3.1.3-r0",
+   "name": "libjpeg-turbo",
+   "version": "3.1.3-r0",
+   "purl": "pkg:apk/alpine/libjpeg-turbo@3.1.3-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause AND IJG AND Zlib"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libmd@1.2.0-r0",
+   "name": "libmd",
+   "version": "1.2.0-r0",
+   "purl": "pkg:apk/alpine/libmd@1.2.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause AND BSD-2-Clause AND ISC AND Beerware AND Public Domain"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libncursesw@6.6_p20260516-r0",
+   "name": "libncursesw",
+   "version": "6.6_p20260516-r0",
+   "purl": "pkg:apk/alpine/libncursesw@6.6_p20260516-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "X11"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libpng@1.6.59-r0",
+   "name": "libpng",
+   "version": "1.6.59-r0",
+   "purl": "pkg:apk/alpine/libpng@1.6.59-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "Libpng"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libpsl@0.21.5-r3",
+   "name": "libpsl",
+   "version": "0.21.5-r3",
+   "purl": "pkg:apk/alpine/libpsl@0.21.5-r3",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libsharpyuv@1.6.0-r0",
+   "name": "libsharpyuv",
+   "version": "1.6.0-r0",
+   "purl": "pkg:apk/alpine/libsharpyuv@1.6.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libsm@1.2.6-r0",
+   "name": "libsm",
+   "version": "1.2.6-r0",
+   "purl": "pkg:apk/alpine/libsm@1.2.6-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libssl3@3.5.10-r0",
+   "name": "libssl3",
+   "version": "3.5.10-r0",
+   "purl": "pkg:apk/alpine/libssl3@3.5.10-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "Apache-2.0"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libstdc%2B%2B@15.2.0-r5",
+   "name": "libstdc++",
+   "version": "15.2.0-r5",
+   "purl": "pkg:apk/alpine/libstdc%2B%2B@15.2.0-r5",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-or-later AND LGPL-2.1-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libunistring@1.4.2-r0",
+   "name": "libunistring",
+   "version": "1.4.2-r0",
+   "purl": "pkg:apk/alpine/libunistring@1.4.2-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-or-later OR LGPL-3.0-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libuuid@2.42.3-r1",
+   "name": "libuuid",
+   "version": "2.42.3-r1",
+   "purl": "pkg:apk/alpine/libuuid@2.42.3-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libwebp@1.6.0-r0",
+   "name": "libwebp",
+   "version": "1.6.0-r0",
+   "purl": "pkg:apk/alpine/libwebp@1.6.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libx11@1.8.14-r0",
+   "name": "libx11",
+   "version": "1.8.14-r0",
+   "purl": "pkg:apk/alpine/libx11@1.8.14-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "X11"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libxau@1.0.12-r0",
+   "name": "libxau",
+   "version": "1.0.12-r0",
+   "purl": "pkg:apk/alpine/libxau@1.0.12-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libxcb@1.17.0-r2",
+   "name": "libxcb",
+   "version": "1.17.0-r2",
+   "purl": "pkg:apk/alpine/libxcb@1.17.0-r2",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libxdmcp@1.1.5-r1",
+   "name": "libxdmcp",
+   "version": "1.1.5-r1",
+   "purl": "pkg:apk/alpine/libxdmcp@1.1.5-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libxext@1.3.7-r0",
+   "name": "libxext",
+   "version": "1.3.7-r0",
+   "purl": "pkg:apk/alpine/libxext@1.3.7-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libxml2@2.13.9-r5",
+   "name": "libxml2",
+   "version": "2.13.9-r5",
+   "purl": "pkg:apk/alpine/libxml2@2.13.9-r5",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libxpm@3.5.20-r0",
+   "name": "libxpm",
+   "version": "3.5.20-r0",
+   "purl": "pkg:apk/alpine/libxpm@3.5.20-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "X11"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libxslt@1.1.43-r4",
+   "name": "libxslt",
+   "version": "1.1.43-r4",
+   "purl": "pkg:apk/alpine/libxslt@1.1.43-r4",
+   "licenses": [
+    {
+     "license": {
+      "name": "X11"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libxt@1.3.1-r0",
+   "name": "libxt",
+   "version": "1.3.1-r0",
+   "purl": "pkg:apk/alpine/libxt@1.3.1-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/libyuv@0.0.1928-r0",
+   "name": "libyuv",
+   "version": "0.0.1928-r0",
+   "purl": "pkg:apk/alpine/libyuv@0.0.1928-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/musl@1.2.6-r3",
+   "name": "musl",
+   "version": "1.2.6-r3",
+   "purl": "pkg:apk/alpine/musl@1.2.6-r3",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/musl-utils@1.2.6-r3",
+   "name": "musl-utils",
+   "version": "1.2.6-r3",
+   "purl": "pkg:apk/alpine/musl-utils@1.2.6-r3",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/ncurses-terminfo-base@6.6_p20260516-r0",
+   "name": "ncurses-terminfo-base",
+   "version": "6.6_p20260516-r0",
+   "purl": "pkg:apk/alpine/ncurses-terminfo-base@6.6_p20260516-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "X11"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/nghttp2-libs@1.70.0-r0",
+   "name": "nghttp2-libs",
+   "version": "1.70.0-r0",
+   "purl": "pkg:apk/alpine/nghttp2-libs@1.70.0-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/nginx@1.30.9-r1",
+   "name": "nginx",
+   "version": "1.30.9-r1",
+   "purl": "pkg:apk/alpine/nginx@1.30.9-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "2-clause BSD-like license"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/nginx-module-acme@1.30.9.0.4.2-r1",
+   "name": "nginx-module-acme",
+   "version": "1.30.9.0.4.2-r1",
+   "purl": "pkg:apk/alpine/nginx-module-acme@1.30.9.0.4.2-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "2-clause BSD-like license"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/nginx-module-geoip@1.30.9-r1",
+   "name": "nginx-module-geoip",
+   "version": "1.30.9-r1",
+   "purl": "pkg:apk/alpine/nginx-module-geoip@1.30.9-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "2-clause BSD-like license"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/nginx-module-image-filter@1.30.9-r1",
+   "name": "nginx-module-image-filter",
+   "version": "1.30.9-r1",
+   "purl": "pkg:apk/alpine/nginx-module-image-filter@1.30.9-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "2-clause BSD-like license"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/nginx-module-njs@1.30.9.1.0.2-r1",
+   "name": "nginx-module-njs",
+   "version": "1.30.9.1.0.2-r1",
+   "purl": "pkg:apk/alpine/nginx-module-njs@1.30.9.1.0.2-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "2-clause BSD-like license"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/nginx-module-xslt@1.30.9-r1",
+   "name": "nginx-module-xslt",
+   "version": "1.30.9-r1",
+   "purl": "pkg:apk/alpine/nginx-module-xslt@1.30.9-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "2-clause BSD-like license"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/pcre2@10.49-r0",
+   "name": "pcre2",
+   "version": "10.49-r0",
+   "purl": "pkg:apk/alpine/pcre2@10.49-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/scanelf@1.3.9-r1",
+   "name": "scanelf",
+   "version": "1.3.9-r1",
+   "purl": "pkg:apk/alpine/scanelf@1.3.9-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/ssl_client@1.37.0-r31",
+   "name": "ssl_client",
+   "version": "1.37.0-r31",
+   "purl": "pkg:apk/alpine/ssl_client@1.37.0-r31",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-only"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/tiff@4.7.2-r0",
+   "name": "tiff",
+   "version": "4.7.2-r0",
+   "purl": "pkg:apk/alpine/tiff@4.7.2-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "libtiff"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/tzdata@2026f-r0",
+   "name": "tzdata",
+   "version": "2026f-r0",
+   "purl": "pkg:apk/alpine/tzdata@2026f-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "Public-Domain"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/xz-libs@5.8.5-r0",
+   "name": "xz-libs",
+   "version": "5.8.5-r0",
+   "purl": "pkg:apk/alpine/xz-libs@5.8.5-r0",
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-2.0-or-later AND 0BSD AND Public-Domain AND LGPL-2.1-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/zlib@1.3.2-r1",
+   "name": "zlib",
+   "version": "1.3.2-r1",
+   "purl": "pkg:apk/alpine/zlib@1.3.2-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "Zlib"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:apk/alpine/zstd-libs@1.6.0-r1",
+   "name": "zstd-libs",
+   "version": "1.6.0-r1",
+   "purl": "pkg:apk/alpine/zstd-libs@1.6.0-r1",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-3-Clause OR GPL-2.0-or-later"
+     }
+    }
+   ]
+  }
+ ]
+}

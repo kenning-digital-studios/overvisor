@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { font-feature-settings: "tnum" 1; }
+  /* Native dialogs: no page scroll behind an open modal. */
+  html:has(dialog[open]) { overflow: hidden; }
+}
+
+@layer utilities {
+  /* Unknown health (no pressure data): diagonal hatching over the fill, and faintly over the track. */
+  .hatched { background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.55) 0 2px, transparent 2px 5px); }
+  .dark .hatched { background-image: repeating-linear-gradient(135deg, rgb(2 6 23 / 0.55) 0 2px, transparent 2px 5px); }
+  .hatched-track { background-image: repeating-linear-gradient(135deg, rgb(100 116 139 / 0.25) 0 2px, transparent 2px 5px); }
+  .hatched-soft { background-image: repeating-linear-gradient(135deg, rgb(100 116 139 / 0.12) 0 2px, transparent 2px 6px); }
+}

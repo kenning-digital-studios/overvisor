@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Jobs (PROV-01): a chain of Proxmox tasks that is one thing to the person who asked for it.
+
+"Create as template" is two tasks (create, then template); "deploy 3 from a template" is three chains of clone →
+configure → resize → HA → start. Proxmox runs each step as its own task, and a step can only begin once the one
+before it has ended (the clone holds the VM's lock, the template is locked while it is cloned), so the API runs the
+chain in the background and the UI follows the job: `GET /api/v1/jobs/{id}`, one entry in the task tray, with steps.
+
+- Chains run one after another, steps in order. A failed step fails its chain; the chains after it are skipped
+  ("an earlier VM failed"), because the cause (storage full, a lock, a name taken) usually hits them too.
+- Every Proxmox call of a step goes through the audited write path (app/pve_ops.py `call`, its own attempt line
+  before and result line after, the job id in the target). Waiting is done with the read token
+  (`nodes/{node}/tasks/{upid}/status`), every `job_poll_seconds`.
+- A task that is still running after `job_task_timeout` is left alone: the step says so and the job stops. A write
+  that may have reached Proxmox without an answer (504 `write_uncertain`) is never sent again either.
+- Jobs live in memory and are saved to the state volume after every change (app/state.py). After a restart they are
+  shown as they were, a running one as "interrupted": nothing resumes it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import secrets
+from dataclasses import asdict, dataclass, field
+from typing import Any, Awaitable, Callable
+
+from .state import StateError, StateStore
+
+log = logging.getLogger("overvisor.pve")
+
+ENDED = frozenset({"ok", "warnings", "failed", "skipped", "interrupted"})
+
+
+@dataclass
+class Step:
+    key: str  # clone | configure | resize | ha | start | create | template
+    label: str
+    status: str = "pending"  # pending | running | ok | warnings | failed | skipped | interrupted
+    upid: str | None = None
+    node: str | None = None
+    detail: str | None = None
+    started: float | None = None
+    ended: float | None = None
+
+
+@dataclass
+class Chain:
+    vmid: int
+    name: str
+    node: str
+    steps: list[Step]
+    status: str = "pending"
+
+
+@dataclass
+class Job:
+    id: str
+    kind: str  # deploy | create-template
+    title: str  # "Deploy 3 from debian-13-cloud"
+    user: str
+    oid: str
+    node: str  # the node of the first chain (the tray's "on")
+    created: float
+    chains: list[Chain]
+    status: str = "running"  # running | ok | warnings | failed | interrupted
+    ended: float | None = None
+    source: dict = field(default_factory=dict)  # {"vmid": 901, "node": "node4", "name": …} for deploy
+
+    def public(self) -> dict:
+        d = asdict(self)
+        d.pop("oid", None)
+        return d
+
+
+def job_from_dict(d: dict) -> Job | None:
+    try:
+        chains = [Chain(**{**c, "steps": [Step(**s) for s in c["steps"]]}) for c in d["chains"]]
+        return Job(**{**d, "chains": chains, "oid": d.get("oid", "")})
+    except (KeyError, TypeError):
+        return None
+
+
+class StepFailed(Exception):
+    pass
+
+
+class JobRunner:
+    def __init__(self, store: StateStore, wall: Callable[[], float], *, poll_seconds: float, task_timeout: float,
+                 read_status: Callable[[str, str], Awaitable[dict]], sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep):
+        self.store = store
+        self.wall = wall
+        self.poll_seconds = poll_seconds
+        self.task_timeout = task_timeout
+        self.read_status = read_status
+        self.sleep = sleep
+        self.jobs: dict[str, Job] = {}
+        self._running: set[asyncio.Task] = set()
+        for d in store.load_jobs():
+            j = job_from_dict(d)
+            if j is None:
+                continue
+            if j.status == "running":
+                j.status = "interrupted"
+                for c in j.chains:
+                    for s in c.steps:
+                        if s.status in ("running", "pending"):
+                            s.status = "interrupted"
+                            s.detail = s.detail or "The API restarted while this job ran; check Proxmox's task list"
+                    if c.status not in ENDED:
+                        c.status = "interrupted"
+            self.jobs[j.id] = j
+
+    # ---- bookkeeping ----
+
+    def new(self, *, kind: str, title: str, user: str, oid: str, chains: list[Chain], source: dict | None = None) -> Job:
+        job = Job(id=secrets.token_hex(8), kind=kind, title=title, user=user, oid=oid, node=chains[0].node if chains else "",
+                  created=self.wall(), chains=chains, source=source or {})
+        self.jobs[job.id] = job
+        self.save()
+        return job
+
+    def save(self) -> None:
+        rows = sorted(self.jobs.values(), key=lambda j: j.created)
+        try:
+            self.store.save_jobs([asdict(j) for j in rows])
+        except StateError as e:
+            log.warning("jobs not saved to the state volume: %s", e)
+        while len(self.jobs) > 200:
+            oldest = min(self.jobs.values(), key=lambda j: j.created)
+            if oldest.status == "running":
+                break
+            self.jobs.pop(oldest.id, None)
+
+    def get(self, job_id: str) -> Job | None:
+        return self.jobs.get(job_id)
+
+    def recent(self, since: float) -> list[Job]:
+        return sorted((j for j in self.jobs.values() if j.created >= since or j.status == "running"),
+                      key=lambda j: -j.created)
+
+    def start(self, job: Job, work: Callable[[Job], Awaitable[None]]) -> None:
+        async def run():
+            try:
+                await work(job)
+            except Exception as e:  # noqa: BLE001 - a bug must not leave the job "running" forever
+                log.error("job %s stopped by an unexpected error: %s", job.id, type(e).__name__)
+                for c in job.chains:
+                    for s in c.steps:
+                        if s.status in ("running", "pending"):
+                            s.status = "failed" if s.status == "running" else "skipped"
+                            s.detail = s.detail or f"Stopped by an internal error ({type(e).__name__})"
+                    if c.status not in ENDED:
+                        c.status = "failed"
+            finally:
+                self.finish(job)
+        t = asyncio.get_running_loop().create_task(run())
+        self._running.add(t)
+        t.add_done_callback(self._running.discard)
+
+    def finish(self, job: Job) -> None:
+        states = [c.status for c in job.chains]
+        job.status = ("failed" if any(s in ("failed", "skipped", "interrupted") for s in states)
+                      else "warnings" if "warnings" in states else "ok")
+        job.ended = self.wall()
+        self.save()
+
+    # ---- waiting for one Proxmox task ----
+
+    async def wait(self, node: str, upid: str) -> str:
+        """Poll the task's status until it ends; its exit status ("OK", "WARNINGS: 1", or an error)."""
+        waited = 0.0
+        while True:
+            try:
+                st = await self.read_status(node, upid)
+            except Exception as e:  # noqa: BLE001 - a read that fails is tried again until the timeout
+                st = {}
+                log.warning("job: reading task status failed (%s); trying again", type(e).__name__)
+            if isinstance(st, dict) and st.get("status") == "stopped":
+                return str(st.get("exitstatus") or "unknown")
+            if waited >= self.task_timeout:
+                raise StepFailed(f"Still running after {int(self.task_timeout // 60)} min: left alone; follow it in "
+                                 "Proxmox's task list")
+            await self.sleep(self.poll_seconds)
+            waited += self.poll_seconds
+
+
+def phase_of(exitstatus: str) -> str:
+    if exitstatus == "OK":
+        return "ok"
+    if exitstatus.startswith("WARNINGS"):
+        return "warnings"
+    return "failed"

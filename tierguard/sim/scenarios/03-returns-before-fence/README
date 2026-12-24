@@ -1,0 +1,3 @@
+node3 loses its network for 40 s (less than the CRM's 60 s fence delay), so the CRM marks it `unknown` and back
+`online`, never `fence`. tierguard must do nothing: the tier-3 guest vm:503 keeps running on node3. (The network comes
+back through sim_actions.json: the cmdlist applies commands only every 100 s.)

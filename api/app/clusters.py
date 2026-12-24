@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""CLU-01: the cluster registry. Which Proxmox clusters this API serves, and with which endpoints, CA and tokens.
+
+`/etc/overvisor/clusters.json` (OVERVISOR_CLUSTERS_FILE; mounted read-only) is a JSON list:
+
+    [{"id": "acme-lab", "name": "acme-lab", "site": "Head office",
+      "endpoints": ["https://10.20.0.22:8006", ...],
+      "ca": "/run/secrets/pve/acme-lab/pve-root-ca.pem",
+      "read_token_id": "overvisor@pve!console", "read_token_file": "/run/secrets/pve/acme-lab/token",
+      "ops_token_id": "overvisor-ops@pve!console", "ops_token_file": "/run/secrets/pve/acme-lab/ops-token"}, ...]
+
+- `id`: a slug (fullmatch `[a-z][a-z0-9-]{1,30}`), unique. It is the `{cid}` in `/api/v1/clusters/{cid}/…`.
+- `ops_*` is optional: without it the cluster is read-only (writes answer 503 with that reason).
+- `alerts_url` is optional: the deployment's Alertmanager by default (OVERVISOR_ALERTS_URL or site.json), "" for none.
+- Unknown keys are refused (a typo must not silently drop a setting). Any error stops the process at start, like
+  every other setting (app/config.py), and never prints a token.
+
+Without the file (absent or empty: compose mounts /dev/null by default) there is one cluster, described by the
+environment: OVERVISOR_CLUSTER_ID (required: it is in every URL and audit line, so it is never guessed),
+OVERVISOR_CLUSTER_NAME (default: the id), OVERVISOR_SITE (default: none), PVE_ENDPOINTS, PVE_TOKEN_ID,
+PVE_TOKEN_FILE, PVE_CA_FILE, PVE_OPS_TOKEN_ID and PVE_OPS_TOKEN_FILE.
+
+The first entry is the default cluster: the old un-prefixed routes (`/api/v1/vms/…`) are aliases for it.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+from dataclasses import dataclass, replace
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from .config import TOKEN_ID_RE, ConfigError, Settings, parse_endpoints
+
+CLUSTER_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}\Z")
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,62}\Z")
+SITE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ,._()/-]{0,62}\Z")
+PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,250}\Z")
+DEFAULT_FILE = "/etc/overvisor/clusters.json"
+KEYS = {"id", "name", "site", "endpoints", "ca", "read_token_id", "read_token_file", "ops_token_id", "ops_token_file",
+        "alerts_url"}
+REQUIRED = {"id", "endpoints", "ca", "read_token_id", "read_token_file"}
+
+
+@dataclass(frozen=True)
+class ClusterEntry:
+    id: str
+    name: str
+    site: str
+    endpoints: tuple[str, ...]
+    ca: str
+    read_token_id: str
+    read_token_file: str
+    ops_token_id: str | None = None
+    ops_token_file: str | None = None
+    alerts_url: str | None = None  # None: the global setting
+
+    @property
+    def has_ops(self) -> bool:
+        return bool(self.ops_token_id and self.ops_token_file)
+
+    def settings(self, base: Settings) -> Settings:
+        """This cluster's view of the settings: its endpoints, CA and tokens; everything else (sign-in, origin, audit
+        and state directories, timeouts) is shared."""
+        return replace(base, endpoints=self.endpoints, token_id=self.read_token_id, token_file=self.read_token_file,
+                       ca_file=self.ca, ops_token_id=self.ops_token_id or "",  # never the default's (review L5)
+                       ops_token_file=self.ops_token_file or "",
+                       alerts_url=base.alerts_url if self.alerts_url is None else self.alerts_url)
+
+    def public(self) -> dict:
+        """What the UI may see: never a token file path or token id (they say nothing useful to a browser)."""
+        return {"id": self.id, "name": self.name, "site": self.site}
+
+
+def _path(entry: dict, key: str, cid: str) -> str:
+    v = entry.get(key)
+    if not isinstance(v, str) or not PATH_RE.fullmatch(v) or ".." in v:
+        raise ConfigError(f"clusters.json: {cid}: {key} must be an absolute file path")
+    return v
+
+
+def parse_registry(raw: str) -> list[ClusterEntry]:
+    """The file's text → entries. Raises ConfigError naming the entry and the key, never a value that could be a
+    secret."""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise ConfigError("clusters.json is not valid JSON") from None
+    if not isinstance(data, list) or not data:
+        raise ConfigError("clusters.json must be a non-empty JSON list of clusters")
+    if len(data) > 32:
+        raise ConfigError("clusters.json lists more than 32 clusters")
+    out: list[ClusterEntry] = []
+    seen: set[str] = set()
+    from .alerts import check_alerts_url
+    for i, e in enumerate(data):
+        if not isinstance(e, dict):
+            raise ConfigError(f"clusters.json: entry {i + 1} is not an object")
+        cid = e.get("id")
+        if not isinstance(cid, str) or not CLUSTER_ID_RE.fullmatch(cid):
+            raise ConfigError(f"clusters.json: entry {i + 1}: id must match [a-z][a-z0-9-]{{1,30}}")
+        if cid in seen:
+            raise ConfigError(f"clusters.json: id {cid} is listed twice")
+        seen.add(cid)
+        unknown = sorted(set(e) - KEYS)
+        if unknown:
+            raise ConfigError(f"clusters.json: {cid}: unknown key(s) {', '.join(unknown)}")
+        missing = sorted(REQUIRED - set(e))
+        if missing:
+            raise ConfigError(f"clusters.json: {cid}: missing {', '.join(missing)}")
+        name = e.get("name", cid)
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name):
+            raise ConfigError(f"clusters.json: {cid}: name must be 1-63 letters, digits, space . _ -")
+        site = e.get("site", "")
+        if not isinstance(site, str) or (site and not SITE_RE.fullmatch(site)):
+            raise ConfigError(f"clusters.json: {cid}: site must be plain text (63 characters at most)")
+        eps = e.get("endpoints")
+        if not isinstance(eps, list) or not all(isinstance(x, str) for x in eps):
+            raise ConfigError(f"clusters.json: {cid}: endpoints must be a list of https://host:port")
+        try:
+            endpoints = parse_endpoints(",".join(eps))
+        except ConfigError as err:
+            raise ConfigError(f"clusters.json: {cid}: {str(err).replace('PVE_ENDPOINTS', 'endpoints')}") from None
+        for ep in endpoints:
+            # Review L1: by address only, so "the same node in two clusters" is caught however it is spelled (a name
+            # and its IP cannot be compared without DNS). New-OvervisorReadToken.ps1 prints the IPs.
+            host = urlsplit(ep).hostname or ""
+            try:
+                ipaddress.ip_address(host)
+            except ValueError:
+                raise ConfigError(f"clusters.json: {cid}: endpoint {ep} must name the node by IP address, not by host name "
+                                  "(two entries for one node must be detectable)") from None
+        rid = e.get("read_token_id")
+        if not isinstance(rid, str) or not TOKEN_ID_RE.fullmatch(rid):
+            raise ConfigError(f"clusters.json: {cid}: read_token_id must look like user@realm!tokenname")
+        oid, ofile = e.get("ops_token_id"), e.get("ops_token_file")
+        if (oid is None) != (ofile is None):
+            raise ConfigError(f"clusters.json: {cid}: ops_token_id and ops_token_file go together (or neither: read-only)")
+        if oid is not None:
+            if not isinstance(oid, str) or not TOKEN_ID_RE.fullmatch(oid):
+                raise ConfigError(f"clusters.json: {cid}: ops_token_id must look like user@realm!tokenname")
+            if oid == rid:
+                raise ConfigError(f"clusters.json: {cid}: the ops token must not be the read token (two tokens, two blast radii)")
+            ofile = _path(e, "ops_token_file", cid)
+        alerts_url = e.get("alerts_url")
+        if alerts_url is not None:
+            if not isinstance(alerts_url, str):
+                raise ConfigError(f"clusters.json: {cid}: alerts_url must be a string")
+            try:
+                check_alerts_url(alerts_url.strip())
+            except ValueError as err:
+                raise ConfigError(f"clusters.json: {cid}: {err}") from None
+            alerts_url = alerts_url.strip()
+        out.append(ClusterEntry(id=cid, name=name, site=site, endpoints=endpoints, ca=_path(e, "ca", cid),
+                                read_token_id=rid, read_token_file=_path(e, "read_token_file", cid),
+                                ops_token_id=oid, ops_token_file=ofile, alerts_url=alerts_url))
+    # Two clusters sharing an endpoint would send one cluster's token to the other's nodes: refuse.
+    owner: dict[str, str] = {}
+    for c in out:
+        for ep in c.endpoints:
+            key = ipaddress.ip_address(urlsplit(ep).hostname or "").compressed  # one spelling per address (IPv6)
+            if key in owner and owner[key] != c.id:
+                raise ConfigError(f"clusters.json: {c.id} and {owner[key]} both list the node {key}")
+            owner[key] = c.id
+    return out
+
+
+def from_settings(s: Settings) -> ClusterEntry:
+    """The one cluster of a deployment without a registry file, from the environment (Settings.cluster_*)."""
+    if not CLUSTER_ID_RE.fullmatch(s.cluster_id):
+        raise ConfigError("OVERVISOR_CLUSTER_ID must be set to the cluster's id, [a-z][a-z0-9-]{1,30} "
+                          "(or list the clusters in clusters.json)")
+    if s.cluster_name and not NAME_RE.fullmatch(s.cluster_name):
+        raise ConfigError("OVERVISOR_CLUSTER_NAME must be 1-63 letters, digits, space . _ -")
+    if s.cluster_site and not SITE_RE.fullmatch(s.cluster_site):
+        raise ConfigError("OVERVISOR_SITE must be plain text (63 characters at most)")
+    return ClusterEntry(id=s.cluster_id, name=s.cluster_name or s.cluster_id, site=s.cluster_site, endpoints=s.endpoints,
+                        ca=s.ca_file, read_token_id=s.token_id, read_token_file=s.token_file,
+                        ops_token_id=s.ops_token_id, ops_token_file=s.ops_token_file)
+
+
+def registry_text(env: os._Environ | dict = os.environ) -> tuple[str, str]:
+    """(the registry file's text, its path); "" when it is absent or empty."""
+    path = env.get("OVERVISOR_CLUSTERS_FILE", DEFAULT_FILE)
+    try:
+        return Path(path).read_text(encoding="utf-8"), path
+    except FileNotFoundError:
+        return "", path
+    except (OSError, UnicodeDecodeError) as e:
+        raise ConfigError(f"cannot read {path} ({type(e).__name__})") from None
+
+
+def load_registry(s: Settings, env: os._Environ | dict = os.environ) -> tuple[list[ClusterEntry], str]:
+    """(entries, where they came from). Absent or empty file → the environment's one cluster."""
+    raw, path = registry_text(env)
+    if not raw.strip():
+        return [from_settings(s)], "environment"
+    return parse_registry(raw), path

@@ -1,0 +1,9 @@
+  PASS  vm:503 requested started at the end (is started)
+  PASS  vm:503 running at the end (running on node3)
+  PASS  vm:503 still on node3 (on node3)
+  PASS  log contains: node 'node3': state changed from 'online' => 'unknown'
+  PASS  log contains: node 'node3': state changed from 'unknown' => 'online'
+  PASS  log lacks: => 'fence'
+  PASS  log lacks: tierguard: hold
+  PASS  log lacks: ha-manager set
+  PASS  log lacks: stopping service vm:503

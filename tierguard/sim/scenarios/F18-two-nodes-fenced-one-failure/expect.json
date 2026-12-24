@@ -1,0 +1,19 @@
+{
+ "final_requested": {
+  "vm:531": "started",
+  "vm:541": "stopped"
+ },
+ "final_running": {
+  "vm:541": false
+ },
+ "log_contains": [
+  "node1/tierguard: decide: vm:531 (vm531, tier 1, 6 GiB) node node3 fenced: restart, fits on node1",
+  "node1/tierguard: hold: vm:541 (vm541, tier 1, 7 GiB) node node4 fenced: tier 1 does not fit: needs 7 GiB, the most free is 6 GiB on node2"
+ ],
+ "log_count": {
+  "ha-manager set vm:541 --state stopped": 1
+ },
+ "log_absent": [
+  "ha-manager set vm:531"
+ ]
+}

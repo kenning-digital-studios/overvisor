@@ -1,0 +1,2 @@
+# the simulator's working state (tierguard/sim/run.sh rewrites it); results/ is kept
+sim/scenarios/*/status/

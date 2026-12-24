@@ -1,0 +1,8 @@
+  PASS  vm:503 requested started at the end (is started)
+  PASS  vm:503 running at the end (running on node2)
+  PASS  vm:503 held while the CRM had it in 'fence' (was 'fence')
+  PASS  log contains: node1/tierguard: released: vm:503
+  PASS  log contains: node1/tierguard: ha-manager set vm:503 --comment 'orig'
+  PASS  vm:503 comment 'orig' at the end (is 'orig')
+  PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)
+  PASS  log has 1 line(s) with: ha-manager set vm:503 --comment 'orig' (has 1)

@@ -1,0 +1,15 @@
+  PASS  vm:501 requested started at the end (is started)
+  PASS  vm:502 requested started at the end (is started)
+  PASS  vm:503 requested started at the end (is started)
+  PASS  vm:504 requested started at the end (is started)
+  PASS  vm:501 running at the end (running on node1)
+  PASS  vm:502 running at the end (running on node2)
+  PASS  vm:503 running at the end (running on node2)
+  PASS  vm:504 running at the end (running on node3)
+  PASS  log contains: to 'freeze'
+  PASS  log contains: => 'maintenance'
+  PASS  log lacks: ha-manager set
+  PASS  log lacks: tierguard: hold
+  PASS  log lacks: late:
+  PASS  log lacks: => 'fence'
+  PASS  vm:503 comment 'keep' at the end (is 'keep')

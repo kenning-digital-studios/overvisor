@@ -1,0 +1,5 @@
+F10 (forget-prior-decisions). Five nodes, 16 GiB each. node3 fails at t=120 (fenced at 160) with vm:531 (tier 1,
+6 GiB); node4 fails at t=140 (fenced while node3 is still in fence) with vm:541 (tier 1, 7 GiB). Free memory (16 -
+guests - 2 GiB reserve): node1 8, node2 6, node5 0. At node3's fence tierguard places vm:531 on node1 (8 -> 2). At
+node4's fence that placement still counts: vm:541 needs 7 GiB, the most free is 6 on node2, so it is held. Re-planning
+from scratch at node4's fence (the mutant) would place the larger vm:541 first, on node1, and count vm:531 nowhere.

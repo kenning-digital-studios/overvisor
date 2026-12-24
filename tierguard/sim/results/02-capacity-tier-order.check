@@ -1,0 +1,13 @@
+  PASS  vm:510 requested started at the end (is started)
+  PASS  vm:511 requested started at the end (is started)
+  PASS  vm:512 requested stopped at the end (is stopped)
+  PASS  vm:510 running at the end (running on node1)
+  PASS  vm:511 running at the end (running on node2)
+  PASS  vm:512 not running at the end (not running)
+  PASS  vm:512 held while the CRM had it in 'fence' (was 'fence')
+  PASS  log contains: decide: vm:510 (vm510, tier 0, 8 GiB) node node3 fenced: restart
+  PASS  log contains: decide: vm:511 (vm511, tier 1 untagged, 6 GiB) node node3 fenced: restart
+  PASS  log contains: hold: vm:512 (vm512, tier 2, 6 GiB) node node3 fenced: tier 2 does not fit: needs 6 GiB, the most free is 2 GiB on node2
+  PASS  log lacks: ha-manager set vm:510
+  PASS  log lacks: ha-manager set vm:511
+  PASS  log lacks: ALERT

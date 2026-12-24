@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// PROV-01: a job's progress page (create as template, deploy from template). Every VM with its step status, live;
+// when done, a link to each VM. The tray polls the job; this page reads it from the tray's store.
+import { ChevronRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useParams } from '../lib/router'
+import { JobSteps, StepIcon, stepLook } from '../components/prov/JobSteps'
+import { TaskLogDialog } from '../components/TaskTray'
+import { Loading, PageError, card, focusRing, muted } from '../components/ui'
+import { IS_LIVE } from '../data'
+import { jobProgress } from '../lib/tasks'
+import { followJob, jobOf, knowTask, useTaskState } from '../lib/taskStore'
+import { formatTimestamp } from '../lib/time'
+
+export default function Job() {
+  const { id } = useParams()
+  const state = useTaskState()
+  const job = jobOf(state, id)
+  const [error, setError] = useState(null)
+  const [log, setLog] = useState(null)
+  useEffect(() => {
+    if (!IS_LIVE || !/^[0-9a-f]{16}$/.test(id ?? '')) return
+    followJob(id).catch(setError)
+  }, [id])
+  if (!IS_LIVE) return <p className={muted}>Prototype data: there are no jobs.</p>
+  if (!/^[0-9a-f]{16}$/.test(id ?? '')) return <PageError error={new Error('Not a job id')} />
+  if (error && !job?.chains?.length) return <PageError error={error} />
+  if (!job || !job.chains?.length) return <Loading />
+  const p = jobProgress(job)
+  const running = job.phase === 'running'
+  return (
+    <div className="space-y-6" data-testid="job-page" data-status={job.status}>
+      <nav aria-label="Breadcrumb" className={`flex items-center gap-1 text-sm ${muted}`}>
+        <Link to="/guests" className={`rounded hover:underline ${focusRing}`}>Guests</Link>
+        <ChevronRight aria-hidden="true" className="h-4 w-4" />
+        <span aria-current="page">{job.title}</span>
+      </nav>
+      <header className={`space-y-3 p-5 ${card}`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <StepIcon status={job.status === 'interrupted' ? 'interrupted' : job.status} className="h-6 w-6" />
+          <h1 className="text-2xl font-semibold">{job.title}</h1>
+          <span className="text-sm font-medium" data-testid="job-status" aria-live="polite">{stepLook(job.status).text}</span>
+        </div>
+        <div role="progressbar" aria-label="Progress" aria-valuenow={running ? p.pct : 100} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+          <span className={`block h-full ${job.phase === 'failed' ? 'bg-rose-600' : 'bg-cobalt dark:bg-cobalt-soft'}`} style={{ width: `${running ? p.pct : 100}%` }} />
+        </div>
+        <p className={`text-sm ${muted}`}>
+          {running ? (p.line ?? 'Starting…') : job.ended ? `Ended ${formatTimestamp(job.ended)}` : ''}
+          {job.user ? ` · by ${job.user}` : ''}{job.created ? ` · started ${formatTimestamp(job.created)}` : ''}
+          {job.chains.length > 1 ? ' · one VM at a time' : ''}
+        </p>
+      </header>
+      <JobSteps job={job} onLog={(s) => { knowTask(s.upid, s.node); setLog(s.upid) }} />
+      {log && <TaskLogDialog upid={log} onClose={() => setLog(null)} />}
+    </div>
+  )
+}

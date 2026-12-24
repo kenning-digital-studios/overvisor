@@ -1,0 +1,3 @@
+A non-master node (node3) loses its network and is fenced. tierguard (on the master, node1) sees the CRM's `fence`
+state and holds the tier-3 guest vm:503 (ha-manager set --state stopped). The CRM recovers it to a survivor and leaves
+it stopped; vm:504 (tier 1, fits) is recovered and started. Nodes 32 GiB, guests 4 GiB.

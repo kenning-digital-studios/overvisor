@@ -1,0 +1,21 @@
+{
+ "final_requested": {
+  "vm:503": "started"
+ },
+ "final_running": {
+  "vm:503": true
+ },
+ "stayed_on": {
+  "vm:503": "node3"
+ },
+ "log_contains": [
+  "node 'node3': state changed from 'online' => 'unknown'",
+  "node 'node3': state changed from 'unknown' => 'online'"
+ ],
+ "log_absent": [
+  "=> 'fence'",
+  "tierguard: hold",
+  "ha-manager set",
+  "stopping service vm:503"
+ ]
+}

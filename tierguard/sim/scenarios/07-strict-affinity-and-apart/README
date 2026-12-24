@@ -1,0 +1,6 @@
+A strict node-affinity rule keeps vm:502 (tier 0, "db1") on node3 (priority 2) or else
+node1/node2 (priority 1), never node4, and a negative
+resource-affinity rule keeps vm:512 and vm:522 (tier 0, "gw1/gw2") apart. node3 fails with vm:502 (4 GiB), vm:522
+(2 GiB) and vm:530 (tier 1, 12 GiB). Survivors 16 GiB: node1 runs vm:512 (2) → 12 free; node2 runs 4 GiB → 10 free;
+node4 runs 6 → 8 free. vm:502 → node1 (most free among node1/node2: 12 → 8); vm:522 must avoid node1 (vm:512) → node2
+(10 → 8); vm:530 needs 12, most free 8 → held.

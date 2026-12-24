@@ -1,0 +1,12 @@
+  PASS  vm:505 requested stopped at the end (is stopped)
+  PASS  vm:506 requested started at the end (is started)
+  PASS  vm:505 not running at the end (not running)
+  PASS  vm:506 running at the end (running on node4)
+  PASS  vm:505 recovered off node5 (now on node3)
+  PASS  vm:506 recovered off node5 (now on node4)
+  PASS  vm:505 never started after 'network node5 off'
+  PASS  log contains: node5': state changed from 'unknown' => 'fence'
+  PASS  log contains: node1/tierguard: hold: vm:505
+  PASS  log contains: sim_actions: execute power node1 off
+  PASS  log lacks: late:
+  PASS  log lacks: ha-manager set vm:506

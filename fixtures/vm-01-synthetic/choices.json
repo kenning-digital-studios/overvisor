@@ -1,0 +1,244 @@
+{
+ "_comment": "Stand-ins in the shapes apidoc gives (docs/reference/pve-9.3.1-apidoc.js.gz). The CPU flag descriptions are qemu-server's own text (Proxmox Server Solutions GmbH, AGPL-3.0-or-later); the rest is hand-written. Used only by api/tests/pvemock.py and e2e/mock-api.mjs (VM-01).",
+ "cpu": [
+  {
+   "name": "host",
+   "vendor": "default",
+   "custom": false
+  },
+  {
+   "name": "max",
+   "vendor": "default",
+   "custom": false
+  },
+  {
+   "name": "kvm64",
+   "vendor": "GenuineIntel",
+   "custom": false
+  },
+  {
+   "name": "qemu64",
+   "vendor": "AuthenticAMD",
+   "custom": false
+  },
+  {
+   "name": "x86-64-v2",
+   "vendor": "default",
+   "custom": false,
+   "abstract": true
+  },
+  {
+   "name": "x86-64-v2-AES",
+   "vendor": "default",
+   "custom": false,
+   "abstract": true
+  },
+  {
+   "name": "x86-64-v3",
+   "vendor": "default",
+   "custom": false,
+   "abstract": true
+  },
+  {
+   "name": "x86-64-v4",
+   "vendor": "default",
+   "custom": false,
+   "abstract": true
+  },
+  {
+   "name": "Broadwell",
+   "vendor": "GenuineIntel",
+   "custom": false
+  },
+  {
+   "name": "Cascadelake-Server",
+   "vendor": "GenuineIntel",
+   "custom": false
+  },
+  {
+   "name": "Haswell",
+   "vendor": "GenuineIntel",
+   "custom": false
+  },
+  {
+   "name": "Icelake-Server",
+   "vendor": "GenuineIntel",
+   "custom": false
+  },
+  {
+   "name": "SapphireRapids",
+   "vendor": "GenuineIntel",
+   "custom": false
+  },
+  {
+   "name": "Skylake-Client",
+   "vendor": "GenuineIntel",
+   "custom": false
+  },
+  {
+   "name": "Skylake-Server",
+   "vendor": "GenuineIntel",
+   "custom": false
+  },
+  {
+   "name": "EPYC",
+   "vendor": "AuthenticAMD",
+   "custom": false
+  },
+  {
+   "name": "EPYC-Genoa",
+   "vendor": "AuthenticAMD",
+   "custom": false
+  },
+  {
+   "name": "EPYC-Milan",
+   "vendor": "AuthenticAMD",
+   "custom": false
+  },
+  {
+   "name": "EPYC-Rome",
+   "vendor": "AuthenticAMD",
+   "custom": false
+  }
+ ],
+ "cpu_flags": [
+  {
+   "name": "md-clear",
+   "description": "Required to let the guest OS know if MDS is mitigated correctly"
+  },
+  {
+   "name": "pcid",
+   "description": "Meltdown fix cost reduction on Westmere, Sandy-, and IvyBridge Intel CPUs"
+  },
+  {
+   "name": "spec-ctrl",
+   "description": "Allows improved Spectre mitigation with Intel CPUs"
+  },
+  {
+   "name": "ssbd",
+   "description": "Protection for \"Speculative Store Bypass\" for Intel models"
+  },
+  {
+   "name": "ibpb",
+   "description": "Allows improved Spectre mitigation with AMD CPUs"
+  },
+  {
+   "name": "virt-ssbd",
+   "description": "Basis for \"Speculative Store Bypass\" protection for AMD models"
+  },
+  {
+   "name": "amd-ssbd",
+   "description": "Improves Spectre mitigation performance with AMD CPUs, best used with \"virt-ssbd\""
+  },
+  {
+   "name": "amd-no-ssb",
+   "description": "Notifies guest OS that host is not vulnerable for Spectre on AMD CPUs"
+  },
+  {
+   "name": "pdpe1gb",
+   "description": "Allow guest OS to use 1GB size pages, if host HW supports it"
+  },
+  {
+   "name": "hv-tlbflush",
+   "description": "Improve performance in overcommitted Windows guests. May lead to guest bluescreens on old CPUs."
+  },
+  {
+   "name": "hv-evmcs",
+   "description": "Improve performance for nested virtualization. Only supported on Intel CPUs."
+  },
+  {
+   "name": "aes",
+   "description": "Activate AES instruction set for HW acceleration."
+  }
+ ],
+ "machines": [
+  {
+   "id": "pc-q35-10.1+pve0",
+   "type": "q35",
+   "version": "10.1"
+  },
+  {
+   "id": "pc-i440fx-10.1+pve0",
+   "type": "i440fx",
+   "version": "10.1"
+  },
+  {
+   "id": "pc-q35-10.0",
+   "type": "q35",
+   "version": "10.0"
+  },
+  {
+   "id": "pc-i440fx-10.0",
+   "type": "i440fx",
+   "version": "10.0"
+  },
+  {
+   "id": "pc-q35-9.2",
+   "type": "q35",
+   "version": "9.2"
+  },
+  {
+   "id": "pc-i440fx-9.2",
+   "type": "i440fx",
+   "version": "9.2"
+  }
+ ],
+ "mapping_pci": [
+  {
+   "id": "gpu-render",
+   "description": "Render GPU",
+   "map": [
+    "node=node1,path=0000:41:00,id=10de:26b1,iommugroup=14,subsystem-id=10de:16a1"
+   ]
+  },
+  {
+   "id": "nic-x710",
+   "description": "Intel X710 port 2",
+   "map": [
+    "node=node2,path=0000:03:00.1,id=8086:1572,iommugroup=21"
+   ]
+  }
+ ],
+ "mapping_usb": [
+  {
+   "id": "zigbee",
+   "description": "Sonoff Zigbee 3.0 dongle",
+   "map": [
+    "node=node4,id=10c4:ea60",
+    "node=node5,id=10c4:ea60,path=1-2"
+   ]
+  }
+ ],
+ "isos": {
+  "local": [
+   {
+    "volid": "local:iso/ubuntu-26.04-live-server-amd64.iso",
+    "format": "iso",
+    "size": 3221225472,
+    "ctime": 1789074400,
+    "content": "iso"
+   },
+   {
+    "volid": "local:iso/debian-13.2.0-amd64-netinst.iso",
+    "format": "iso",
+    "size": 754974720,
+    "ctime": 1788074400,
+    "content": "iso"
+   },
+   {
+    "volid": "local:iso/virtio-win-0.1.285.iso",
+    "format": "iso",
+    "size": 754974720,
+    "ctime": 1787074400,
+    "content": "iso"
+   },
+   {
+    "volid": "local:iso/Win2025_STD_EN.iso",
+    "format": "iso",
+    "size": 6442450944,
+    "ctime": 1784074400,
+    "content": "iso"
+   }
+  ]
+ }
+}

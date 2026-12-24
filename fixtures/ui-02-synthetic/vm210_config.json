@@ -1,0 +1,23 @@
+{
+  "agent": "enabled=1",
+  "balloon": 0,
+  "bios": "ovmf",
+  "boot": "order=scsi0;ide2;net0",
+  "cores": 4,
+  "cpu": "x86-64-v2-AES",
+  "description": "The ERP server (an invented configuration).",
+  "digest": "5a1c0de0cafe00000000000000000000000c0210",
+  "efidisk0": "san-vm:vm-210-disk-0,efitype=4m,pre-enrolled-keys=1,size=4M",
+  "ide2": "none,media=cdrom",
+  "machine": "pc-q35-11.0",
+  "memory": "16384",
+  "name": "erp1",
+  "net0": "virtio=BC:24:11:00:02:10,bridge=vmbr0",
+  "onboot": 1,
+  "ostype": "win11",
+  "scsi0": "san-vm:vm-210-disk-1,discard=on,iothread=1,size=150G",
+  "scsihw": "virtio-scsi-single",
+  "sockets": 1,
+  "tags": "critical;erp;windows",
+  "tpmstate0": "san-vm:vm-210-disk-2,size=4M,version=v2.0"
+}

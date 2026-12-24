@@ -1,0 +1,34 @@
+overvisor
+Copyright 2026 Kenning Digital Studios LLC and contributors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any
+later version. It comes WITHOUT ANY WARRANTY. The full text is in LICENSE.
+
+Parts derived from pve-ha-manager 5.2.8
+  Copyright (C) 2015-2026 Proxmox Server Solutions GmbH <support@proxmox.com>
+  AGPL-3.0-or-later, https://git.proxmox.com/git/pve-ha-manager.git, commit c86bca477f4e10763c470526ca33f8e2d656593b
+
+    api/app/pveha.py                     re-implemented in Python, 2026-12-18
+    api/app/balancestate.py              in part; re-implemented in Python, 2026-12-17 and 2026-12-18
+    api/app/nodes.py                     in part; re-implemented in Python, 2026-12-18
+    tierguard/sim/tierguard-tester.pl    extended to run tierguard in the simulator's loop, 2026-12-16
+
+Proxmox files used as reference and test data (AGPL-3.0-or-later, Proxmox Server Solutions GmbH)
+    docs/reference/pve-ha-manager-5.2.8/      pve-ha-manager 5.2.8, unmodified, licence in its COPYRIGHT file
+    docs/reference/pve-9.3.1-apidoc.js.gz     the Proxmox VE 9.3.1 API document (pve-docs, proxmox-widget-toolkit)
+
+    The CPU flag descriptions in fixtures/vm-01-synthetic/choices.json are Proxmox's (qemu-server, AGPL-3.0-or-later).
+
+noVNC 1.7.0
+    src/vendor/novnc/, Copyright (C) 2022 The noVNC authors, MPL-2.0, licence in src/vendor/novnc/LICENSE.txt.
+    One file is changed: core/util/browser.js. It includes pako (MIT, src/vendor/novnc/vendor/pako/LICENSE).
+
+The Overvisor name and logo (docs/brand/, public/favicon.svg)
+    The AGPL covers the code, and the copyright in the logo files as far as there is one. It gives no right to use the
+    Overvisor name or logo as the name or logo of another product.
+
+Other third-party software is listed, with its licences, in THIRD_PARTY_LICENSES.md.
+
+Proxmox is a registered trademark of Proxmox Server Solutions GmbH. This project is not affiliated with or endorsed by
+Proxmox Server Solutions GmbH.

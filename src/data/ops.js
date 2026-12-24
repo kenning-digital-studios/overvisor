@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// @ts-check
+// The write client (ACT-01): one function per overvisor-api write route, plus who is signed in (/me) and the task
+// routes. Same origin, same session as the reads. Every change carries `X-Overvisor-Intent: 1` (the API's CSRF
+// check; a cross-site form cannot set it) and returns the API's answer, normally {upid, node}; a refusal throws an
+// OpsError with the API's own message.
+//
+// Only the pve build talks to the API. In the fixture build (the example data, `npm run dev`, the screenshots of the
+// prototype) there is no cluster to change: getMe() says so and every write throws.
+
+import { apiBase } from '../lib/cluster'
+
+/** @typedef {import('./types').Me} Me */
+/** @typedef {import('./types').TaskStarted} TaskStarted */
+/** @typedef {import('./types').Task} Task */
+
+export class OpsError extends Error {
+  /** @param {string} message @param {{ status?: number, code?: string, body?: any }} [info] */
+  constructor(message, info = {}) {
+    super(message)
+    this.name = 'OpsError'
+    this.status = info.status ?? null
+    this.code = info.code ?? null
+    this.body = info.body ?? null
+  }
+}
+
+const NODE_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/
+const UPID_RE = /^UPID:[A-Za-z0-9][A-Za-z0-9-]{0,62}:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:[0-9A-Fa-f]{8}:[A-Za-z0-9_-]{1,32}:[A-Za-z0-9._-]{0,64}:[A-Za-z0-9._@!-]{1,128}:$/
+const SNAP_RE = /^[A-Za-z][A-Za-z0-9_-]{1,39}$/
+const JOB_RE = /^[0-9a-f]{16}$/
+const KEYID_RE = /^[0-9a-f]{12}$/
+/** @param {string} n */
+const node_ = (n) => { if (!NODE_RE.test(n)) throw new TypeError(`invalid node ${JSON.stringify(n)}`); return n }
+/** @param {number} v */
+const vmid_ = (v) => { if (!Number.isInteger(v) || v < 100 || v > 999999999) throw new TypeError(`invalid VMID ${v}`); return String(v) }
+/** @param {string} u */
+const upid_ = (u) => { if (!UPID_RE.test(u)) throw new TypeError('invalid task id'); return encodeURIComponent(u) }
+const STORAGE_RE = /^[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]$/
+const SID_RE = /^vm:[0-9]{3,9}$/
+const RULE_RE = /^[A-Za-z][A-Za-z0-9_-]{1,127}$/
+/** @param {string} s */
+const storage_ = (s) => { if (!STORAGE_RE.test(s) || s.length > 64) throw new TypeError(`invalid storage ${JSON.stringify(s)}`); return s }
+/** @param {string} s */
+const sid_ = (s) => { if (!SID_RE.test(s)) throw new TypeError(`invalid HA resource ${JSON.stringify(s)}`); return encodeURIComponent(s) }
+/** @param {string} s */
+const rule_ = (s) => { if (!RULE_RE.test(s)) throw new TypeError(`invalid rule ${JSON.stringify(s)}`); return s }
+/** Query string from the set values. @param {Record<string, any>} q */
+const qs = (q) => {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== null && v !== '' && v !== false) p.set(k, v === true ? '1' : String(v))
+  const t = p.toString()
+  return t ? `?${t}` : ''
+}
+/** @param {string} s */
+const snap_ = (s) => { if (!SNAP_RE.test(s)) throw new TypeError(`invalid snapshot name ${JSON.stringify(s)}`); return s }
+// VM-01: a disk key in a path (scsi0, virtio3, efidisk0, unused2, …).
+const DISK_RE = /^(?:(?:scsi|virtio|sata|ide|unused)(?:0|[1-9][0-9]{0,2})|efidisk0|tpmstate0)$/
+/** @param {string} d */
+const disk_ = (d) => { if (!DISK_RE.test(d)) throw new TypeError(`invalid disk ${JSON.stringify(d)}`); return d }
+/** @param {string} s */
+/** @param {string} s */
+const job_ = (s) => { if (!JOB_RE.test(s)) throw new TypeError('invalid job id'); return s }
+/** @param {string} s */
+const key_ = (s) => { if (!KEYID_RE.test(s)) throw new TypeError('invalid key id'); return s }
+
+/** A plain sentence from an API error body. */
+export function messageOf(status, body) {
+  if (status === 401) return 'Your session has expired: sign in again'
+  if (body && typeof body === 'object') {
+    if (Array.isArray(body.detail)) return body.detail.map((d) => (d.field ? `${d.field}: ${d.msg}` : d.msg)).join('; ')
+    if (typeof body.detail === 'string' && body.detail) return body.detail
+    if (body.error === 'pve_unauthorized') return 'Proxmox refused the write token'
+  }
+  if (status === 403) return 'Not allowed'
+  if (status === 429) return 'Too many changes in a minute; wait a moment'
+  if (status === 503) return 'Writes not configured or the cluster is unreachable'
+  return `The API answered ${status}`
+}
+
+/**
+ * @param {{ fetch?: typeof fetch, base?: string, cluster?: string, xhr?: any }} [opts]
+ */
+export function createOpsClient(opts = {}) {
+  // CLU-01: /api/v1/clusters/<cid>, the given cluster's or the one being looked at when the call is made.
+  const baseOf = () => opts.base ?? apiBase(opts.cluster)
+
+  /** @param {'GET'|'POST'|'PUT'|'DELETE'} method @param {string} path @param {any} [body] */
+  async function call(method, path, body) {
+    const doFetch = opts.fetch ?? globalThis.fetch
+    /** @type {Record<string, string>} */
+    const headers = { Accept: 'application/json' }
+    if (method !== 'GET') headers['X-Overvisor-Intent'] = '1'
+    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    let res
+    try {
+      res = await doFetch(`${baseOf()}${path}`, {
+        method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    } catch {
+      throw new OpsError('Cannot reach overvisor-api', { code: 'network' })
+    }
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) throw new OpsError(messageOf(401, null), { status: 401, code: 'signed_out' })
+    let data = null
+    try { data = await res.json() } catch { /* empty or not JSON */ }
+    if (!res.ok) throw new OpsError(messageOf(res.status, data), { status: res.status, code: data?.error ?? null, body: data })
+    return data
+  }
+
+  return {
+    /** @returns {Promise<Me>} */
+    getMe: () => call('GET', '/me'),
+
+    /** @param {string} node @param {number} vmid @param {{ action: string, timeout?: number, force_stop?: boolean, confirm?: string }} body @returns {Promise<TaskStarted>} */
+    power: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/power`, body),
+    /** @param {string} node @param {number} vmid @param {{ name: string, description?: string, vmstate?: boolean }} body @returns {Promise<TaskStarted>} */
+    snapshot: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/snapshots`, body),
+    /** @param {string} node @param {number} vmid @param {string} name @param {{ start?: boolean, confirm: string }} body @returns {Promise<TaskStarted>} */
+    rollback: (node, vmid, name, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/snapshots/${snap_(name)}/rollback`, body),
+    /** @param {string} node @param {number} vmid @param {string} name @returns {Promise<TaskStarted>} */
+    deleteSnapshot: (node, vmid, name) => call('DELETE', `/vms/${node_(node)}/${vmid_(vmid)}/snapshots/${snap_(name)}`),
+    /** @param {string} node @param {number} vmid @param {{ storage: string, mode: string, notes?: string, protected?: boolean }} body @returns {Promise<TaskStarted>} */
+    backup: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/backup`, body),
+    /** @param {string} node @param {number} vmid @param {string} target */
+    migrateCheck: async (node, vmid, target) => (await call('GET', `/vms/${node_(node)}/${vmid_(vmid)}/migrate?target=${node_(target)}`)).data,
+    /** @param {string} node @param {number} vmid @param {{ target: string, online?: boolean, with_local_disks?: boolean, targetstorage?: string|Record<string,string> }} body @returns {Promise<TaskStarted>} */
+    migrate: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/migrate`, body),
+    /** @param {string} node @param {number} vmid @param {Record<string, any>} body */
+    setOptions: (node, vmid, body) => call('PUT', `/vms/${node_(node)}/${vmid_(vmid)}/options`, body),
+    /** @param {string} node @param {number} vmid @param {{ purge: boolean, destroy_unreferenced_disks: boolean, confirm: string }} body @returns {Promise<TaskStarted>} */
+    deleteVm: (node, vmid, body) => call('DELETE', `/vms/${node_(node)}/${vmid_(vmid)}`, body),
+
+    // VM-01: hardware, disks, cloud-init, pending changes.
+    /** @param {string} node @param {number} vmid @param {import('./types').HardwareBody} body @returns {Promise<import('./types').HardwareAnswer>} */
+    setHardware: (node, vmid, body) => call('PUT', `/vms/${node_(node)}/${vmid_(vmid)}/hardware`, body),
+    /** @param {string} node @param {number} vmid @param {string} disk @param {{ grow_gb: number, digest?: string }} body @returns {Promise<TaskStarted>} */
+    resizeDisk: (node, vmid, disk, body) => call('PUT', `/vms/${node_(node)}/${vmid_(vmid)}/disks/${disk_(disk)}/resize`, body),
+    /** @param {string} node @param {number} vmid @param {string} disk @param {{ storage: string, delete_source: boolean, format?: string, digest?: string }} body @returns {Promise<TaskStarted>} */
+    moveDisk: (node, vmid, disk, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/disks/${disk_(disk)}/move`, body),
+    /** @param {string} node @param {number} vmid @param {string} disk @param {{ digest?: string, confirm?: string }} body */
+    detachDisk: (node, vmid, disk, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/disks/${disk_(disk)}/detach`, body),
+    /** @param {string} node @param {number} vmid @param {string} disk unusedN @param {{ confirm: string }} body */
+    destroyDisk: (node, vmid, disk, body) => call('DELETE', `/vms/${node_(node)}/${vmid_(vmid)}/disks/${disk_(disk)}`, body),
+    /** @param {string} node @param {number} vmid */
+    regenerateCloudinit: (node, vmid) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/cloudinit/regenerate`),
+    /** @param {string} node @param {number} vmid @param {string[]} keys */
+    revertPending: (node, vmid, keys) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/pending/revert`, { keys }),
+
+    /** @param {number} [since] @returns {Promise<Task[]>} */
+    listTasks: async (since) => (await call('GET', `/tasks${since ? `?since=${Math.floor(since)}` : ''}`)).data ?? [],
+    /** @param {string} node @param {string} upid @returns {Promise<Task>} */
+    taskStatus: async (node, upid) => (await call('GET', `/tasks/${node_(node)}/${upid_(upid)}`)).data,
+    /** @param {string} node @param {string} upid @param {number} [start] @returns {Promise<Array<{n: number, t: string}>>} */
+    taskLog: async (node, upid, start = 0) => (await call('GET', `/tasks/${node_(node)}/${upid_(upid)}/log?start=${Math.max(0, Math.floor(start))}`)).data ?? [],
+    /** @param {string} node @param {string} upid */
+    stopTask: (node, upid) => call('DELETE', `/tasks/${node_(node)}/${upid_(upid)}`),
+
+    // ---- OPS-01 reads (the API only: the example data have none of this) ----
+    /** @param {string} node */
+    nodeDetail: async (node) => (await call('GET', `/nodes/${node_(node)}/detail`)).data,
+    /** @param {string} node @param {'hour'|'day'|'week'} timeframe */
+    nodeRrd: async (node, timeframe) => (await call('GET', `/nodes/${node_(node)}/rrd${qs({ timeframe })}`)).data ?? [],
+    /** @param {string} node */
+    maintenancePlan: async (node) => (await call('GET', `/nodes/${node_(node)}/maintenance`)).data,
+    haResources: async () => (await call('GET', '/cluster/ha/resources')).data ?? [],
+    // BAL-01: Proxmox CRS settings (api/app/balsettings.py)
+    balanceSettings: async () => (await call('GET', '/cluster/balance/settings')).data,
+    /** @param {Record<string, any> & { digest: string }} body */
+    setCrs: (body) => call('PUT', '/cluster/balance/crs', body),
+    /** @param {Record<string, any>} body */
+    haManager: async () => (await call('GET', '/cluster/ha/manager')).data ?? {},
+    /** @param {string} node @param {string} storage @param {'iso'|'vztmpl'|'backup'} content */
+    content: async (node, storage, content) => (await call('GET', `/nodes/${node_(node)}/storage/${storage_(storage)}/content${qs({ content })}`)).data ?? [],
+    /** @param {string} node @param {number} vmid @returns {Promise<{ backups: any[], errors: any[] }>} */
+    backups: async (node, vmid) => (await call('GET', `/vms/${node_(node)}/${vmid_(vmid)}/backups`)).data,
+    /** @param {{ limit?: number, cursor?: string|null, user?: string, vmid?: number|string, node?: string, type?: string, failed?: boolean }} [q] */
+    activity: (q = {}) => call('GET', `/activity${qs(q)}`),
+    /** The CSV export's URL for the same filters (a plain link: the browser downloads it with the session cookie). */
+    activityCsvUrl: (q = {}) => `${baseOf()}/activity.csv${qs(q)}`,
+    /** @returns {Promise<{ data: any[], configured: boolean, error?: string, stale: boolean }>} */
+    alerts: () => call('GET', '/alerts'),
+
+    // ---- OPS-01 writes ----
+    /** @param {string} node @param {number} vmid @returns {Promise<{ port: number, ticket: string, expires_in: number }>} */
+    consoleTicket: (node, vmid) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/console`),
+    /** The console websocket's URL (same origin, wss on https). @param {string} node @param {number} vmid @param {{ port: number, ticket: string }} t */
+    consoleUrl: (node, vmid, t) => {
+      const loc = globalThis.location
+      const scheme = loc?.protocol === 'https:' ? 'wss:' : 'ws:'
+      return `${scheme}//${loc?.host}${baseOf()}/vms/${node_(node)}/${vmid_(vmid)}/console/ws${qs({ port: t.port, ticket: t.ticket })}`
+    },
+    /** @param {string} node @param {boolean} enable */
+    setMaintenance: (node, enable) => call('PUT', `/nodes/${node_(node)}/maintenance`, { enable }),
+    /** @param {string} node @param {{ command: 'reboot'|'shutdown', confirm: string, ignore_ha?: boolean }} body */
+    nodePower: (node, body) => call('POST', `/nodes/${node_(node)}/power`, body),
+    /** @param {Record<string, any>} body */
+    haAdd: (body) => call('POST', '/cluster/ha/resources', body),
+    /** @param {string} sid @param {Record<string, any>} body */
+    haUpdate: (sid, body) => call('PUT', `/cluster/ha/resources/${sid_(sid)}`, body),
+    /** @param {string} sid @param {{ purge: boolean }} body */
+    haRemove: (sid, body) => call('DELETE', `/cluster/ha/resources/${sid_(sid)}`, body),
+    /** @param {string} sid @param {'migrate'|'relocate'} how @param {{ node: string }} body */
+    haMove: (sid, how, body) => call('POST', `/cluster/ha/resources/${sid_(sid)}/${how === 'relocate' ? 'relocate' : 'migrate'}`, body),
+    /** @param {Record<string, any>} body */
+    ruleAdd: (body) => call('POST', '/cluster/ha/rules', body),
+    /** @param {string} rule @param {Record<string, any>} body */
+    ruleUpdate: (rule, body) => call('PUT', `/cluster/ha/rules/${rule_(rule)}`, body),
+    /** @param {string} rule */
+    ruleRemove: (rule) => call('DELETE', `/cluster/ha/rules/${rule_(rule)}`),
+    haArm: () => call('POST', '/cluster/ha/arm', {}),
+    /** @param {{ resource_mode: 'freeze'|'ignore', confirm: string }} body */
+    haDisarm: (body) => call('POST', '/cluster/ha/disarm', body),
+    /** @param {string} node @param {string} storage @param {{ url: string, filename: string, content: string, checksum?: string, checksum_algorithm?: string }} body @returns {Promise<TaskStarted>} */
+    downloadUrl: (node, storage, body) => call('POST', `/nodes/${node_(node)}/storage/${storage_(storage)}/download-url`, body),
+    /** @param {string} node @param {string} storage @param {{ volume: string, confirm: string }} body @returns {Promise<TaskStarted>} */
+    deleteContent: (node, storage, body) => call('DELETE', `/nodes/${node_(node)}/storage/${storage_(storage)}/content`, body),
+    /** @param {string} node @param {{ archive: string, vmid: number, storage?: string, unique?: boolean, start?: boolean, overwrite?: boolean, confirm?: string }} body @returns {Promise<TaskStarted>} */
+    restore: (node, body) => call('POST', `/vms/${node_(node)}/restore`, body),
+    /**
+     * Upload a file as the request body (streamed by the browser; the API streams it on to Proxmox). XHR, not fetch,
+     * for the upload progress. Resolves with {upid, node}.
+     * @param {string} node @param {string} storage
+     * @param {{ file: Blob, content: 'iso'|'vztmpl', filename: string, checksum?: string, checksum_algorithm?: string }} what
+     * @param {{ onProgress?: (sent: number, total: number) => void, signal?: AbortSignal }} [hooks]
+     * @returns {Promise<TaskStarted>}
+     */
+    upload: (node, storage, what, hooks = {}) => new Promise((resolve, reject) => {
+      const url = `${baseOf()}/nodes/${node_(node)}/storage/${storage_(storage)}/upload${qs({ content: what.content, filename: what.filename, checksum: what.checksum, checksum_algorithm: what.checksum ? what.checksum_algorithm : undefined })}`
+      const X = opts.xhr ?? globalThis.XMLHttpRequest
+      const xhr = new X()
+      xhr.open('POST', url)
+      xhr.setRequestHeader('X-Overvisor-Intent', '1')
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+      xhr.setRequestHeader('Accept', 'application/json')
+      xhr.withCredentials = false
+      if (hooks.onProgress) xhr.upload.onprogress = (e) => hooks.onProgress?.(e.loaded, e.total || what.file.size)
+      hooks.signal?.addEventListener('abort', () => xhr.abort())
+      xhr.onerror = () => reject(new OpsError('Cannot reach overvisor-api', { code: 'network' }))
+      xhr.onabort = () => reject(new OpsError('Upload cancelled', { code: 'aborted' }))
+      xhr.onload = () => {
+        let data = null
+        try { data = JSON.parse(xhr.responseText) } catch { /* not JSON */ }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data)
+        else reject(new OpsError(messageOf(xhr.status, data), { status: xhr.status, code: data?.error ?? null, body: data }))
+      }
+      xhr.send(what.file)
+    }),
+
+    // PROV-01: create, template, deploy. Bridges and ISOs are read through VM-01's routes (src/data getBridges, getIsos).
+    /** @returns {Promise<number>} */
+    nextId: async () => (await call('GET', '/nextid')).data,
+    /** @returns {Promise<any[]>} */
+    templates: async () => (await call('GET', '/templates')).data ?? [],
+    /** @returns {Promise<Array<{poolid: string, comment?: string}>>} */
+    pools: async () => (await call('GET', '/pools')).data ?? [],
+    /** @param {any} body */
+    planCreate: async (body) => (await call('POST', '/vms/plan', body)).data,
+    /** @param {any} body @returns {Promise<{upid?: string, job?: string, node: string, vmid: number, placement: any, warnings: string[]}>} */
+    createVm: (body) => call('POST', '/vms', body),
+    /** @param {string} node @param {number} vmid @param {{ confirm: string }} body @returns {Promise<TaskStarted>} */
+    convertToTemplate: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/template`, body),
+    // PROV-02: a template back to a VM (only where its disks are not base images and nothing links to them).
+    /** @param {string} node @param {number} vmid @returns {Promise<{possible: boolean, blockers: string[], advice: string|null, name: string, call: {method: string, path: string, params: Record<string, string>}}>} */
+    planConvertToVm: async (node, vmid) => (await call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/convert-to-vm/plan`)).data,
+    /** @param {string} node @param {number} vmid @param {{ confirm: string }} body @returns {Promise<{ok: boolean, node: string, vmid: number}>} */
+    convertToVm: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/convert-to-vm`, body),
+    /** @param {string} node @param {number} vmid @param {any} body */
+    planDeploy: async (node, vmid, body) => (await call('POST', `/templates/${node_(node)}/${vmid_(vmid)}/deploy/plan`, body)).data,
+    /** @param {string} node @param {number} vmid @param {any} body @returns {Promise<{job: string, node: string, vms: Array<{vmid: number, name: string, node: string}>, warnings: string[]}>} */
+    deploy: (node, vmid, body) => call('POST', `/templates/${node_(node)}/${vmid_(vmid)}/deploy`, body),
+    /** @param {number} [since] @returns {Promise<any[]>} */
+    listJobs: async (since) => (await call('GET', `/jobs${since ? `?since=${Math.floor(since)}` : ''}`)).data ?? [],
+    /** @param {string} id */
+    getJob: async (id) => (await call('GET', `/jobs/${job_(id)}`)).data,
+    /** @returns {Promise<Array<{id: string, label: string, sshkey: string, type: string, sha256: string, added: number}>>} */
+    sshKeys: async () => (await call('GET', '/me/sshkeys')).data ?? [],
+    /** @param {{ label: string, sshkey: string }} body */
+    addSshKey: (body) => call('POST', '/me/sshkeys', body),
+    /** @param {string} id */
+    deleteSshKey: (id) => call('DELETE', `/me/sshkeys/${key_(id)}`),
+  }
+}
+
+/** @typedef {ReturnType<typeof createOpsClient>} OpsClient */
+
+/** The fixture build: nothing to change, and it says why. */
+export const PROTOTYPE_ME = /** @type {Me} */ ({
+  user: null, name: 'Prototype', roles: [], writes: false, writes_reason: 'Prototype data: there is no cluster to change',
+})
+
+/** @returns {OpsClient} */
+export function createPrototypeOps() {
+  const refuse = () => Promise.reject(new OpsError(PROTOTYPE_ME.writes_reason ?? 'No cluster', { code: 'prototype' }))
+  return {
+    getMe: async () => PROTOTYPE_ME,
+    power: refuse, snapshot: refuse, rollback: refuse, deleteSnapshot: refuse, backup: refuse, migrateCheck: refuse,
+    migrate: refuse, setOptions: refuse, deleteVm: refuse, stopTask: refuse,
+    setHardware: refuse, resizeDisk: refuse, moveDisk: refuse, detachDisk: refuse, destroyDisk: refuse,
+    regenerateCloudinit: refuse, revertPending: refuse,
+    listTasks: async () => [], taskStatus: refuse, taskLog: async () => [],
+    // OPS-01: the example data have no node details, HA configuration, storage content, activity or alerts.
+    nodeDetail: refuse, nodeRrd: refuse, maintenancePlan: refuse, haResources: refuse, haManager: refuse, content: refuse,
+    balanceSettings: refuse, setCrs: refuse,
+    backups: refuse, activity: refuse, activityCsvUrl: () => '#', alerts: async () => ({ data: [], configured: false, stale: false }),
+    consoleTicket: refuse, consoleUrl: () => '', setMaintenance: refuse, nodePower: refuse, haAdd: refuse, haUpdate: refuse,
+    haRemove: refuse, haMove: refuse, ruleAdd: refuse, ruleUpdate: refuse, ruleRemove: refuse, haArm: refuse, haDisarm: refuse,
+    downloadUrl: refuse, deleteContent: refuse, restore: refuse, upload: refuse,
+    nextId: refuse, templates: refuse, pools: refuse, planCreate: refuse, createVm: refuse,
+    convertToTemplate: refuse, planConvertToVm: refuse, convertToVm: refuse, planDeploy: refuse, deploy: refuse, listJobs: async () => [], getJob: refuse,
+    sshKeys: refuse, addSshKey: refuse, deleteSshKey: refuse,
+  }
+}

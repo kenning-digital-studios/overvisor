@@ -1,0 +1,374 @@
+{
+ "balanced": {
+  "blockers": [],
+  "colour": "green",
+  "detail": "6.0 % \u00b7 at or below 15 %",
+  "hold_s": 300.0,
+  "imbalance_pct": 6.0,
+  "last_move": null,
+  "measured": {
+   "known": true,
+   "last": 1791188200.0,
+   "start": null
+  },
+  "nodes": [
+   {
+    "cores": 64,
+    "cpu": 0.0435,
+    "guests": 7,
+    "mem": 0.6875,
+    "mem_total": 137438953472,
+    "mem_used": 94489280512,
+    "node": "node1"
+   },
+   {
+    "cores": 32,
+    "cpu": 0.0487,
+    "guests": 4,
+    "mem": 0.5687,
+    "mem_total": 171798691840,
+    "mem_used": 97710505984,
+    "node": "node2"
+   },
+   {
+    "cores": 48,
+    "cpu": 0.1074,
+    "guests": 4,
+    "mem": 0.5938,
+    "mem_total": 137438953472,
+    "mem_used": 81604378624,
+    "node": "node3"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0366,
+    "guests": 3,
+    "mem": 0.3438,
+    "mem_total": 103079215104,
+    "mem_used": 35433480192,
+    "node": "node4"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0161,
+    "guests": 5,
+    "mem": 0.4479,
+    "mem_total": 103079215104,
+    "mem_used": 46170898432,
+    "node": "node5"
+   }
+  ],
+  "settings": "Auto-rebalance on \u00b7 dynamic \u00b7 threshold 15 % \u00b7 margin 10 % \u00b7 hold 30 rounds (5 min)",
+  "state": "Balanced",
+  "threshold_pct": 15.0
+ },
+ "rebalancing": {
+  "blockers": [],
+  "colour": "neutral",
+  "detail": "18.6 % \u00b7 above 15 % for 2 of 5 min, as measured by Overvisor",
+  "hold_s": 300.0,
+  "imbalance_pct": 18.6,
+  "last_move": null,
+  "measured": {
+   "known": true,
+   "last": 1791188200.0,
+   "start": 1791188070.0
+  },
+  "nodes": [
+   {
+    "cores": 64,
+    "cpu": 0.0435,
+    "guests": 7,
+    "mem": 0.6875,
+    "mem_total": 137438953472,
+    "mem_used": 94489280512,
+    "node": "node1"
+   },
+   {
+    "cores": 32,
+    "cpu": 0.0487,
+    "guests": 4,
+    "mem": 0.5687,
+    "mem_total": 171798691840,
+    "mem_used": 97710505984,
+    "node": "node2"
+   },
+   {
+    "cores": 48,
+    "cpu": 0.1074,
+    "guests": 4,
+    "mem": 0.5938,
+    "mem_total": 137438953472,
+    "mem_used": 81604378624,
+    "node": "node3"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0366,
+    "guests": 3,
+    "mem": 0.3438,
+    "mem_total": 103079215104,
+    "mem_used": 35433480192,
+    "node": "node4"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0161,
+    "guests": 5,
+    "mem": 0.4479,
+    "mem_total": 103079215104,
+    "mem_used": 46170898432,
+    "node": "node5"
+   }
+  ],
+  "settings": "Auto-rebalance on \u00b7 dynamic \u00b7 threshold 15 % \u00b7 margin 10 % \u00b7 hold 30 rounds (5 min)",
+  "state": "Rebalancing",
+  "threshold_pct": 15.0
+ },
+ "uneven": {
+  "blockers": [
+   {
+    "candidates": 20,
+    "code": "no_move",
+    "fix": "Lower the margin (now 10 %) in Balancing settings; Allow auto-rebalance on erp1; Add license1 to HA or move it by hand",
+    "limits": [
+     {
+      "auto_off": [],
+      "ha_state": [],
+      "kept_with": [],
+      "no_target": [],
+      "node": "node1",
+      "not_ha": [
+       {
+        "mem": 68719476736.0,
+        "name": "render1",
+        "passthrough": true,
+        "sid": "vm:290",
+        "vmid": 290
+       },
+       {
+        "mem": 6442450944.0,
+        "name": "license1",
+        "passthrough": false,
+        "sid": "vm:291",
+        "vmid": 291
+       }
+      ]
+     },
+     {
+      "auto_off": [
+       {
+        "mem": 17179869184.0,
+        "name": "erp1",
+        "sid": "vm:210",
+        "vmid": 210
+       }
+      ],
+      "ha_state": [],
+      "kept_with": [],
+      "no_target": [],
+      "node": "node5",
+      "not_ha": []
+     }
+    ],
+    "limits_text": [
+     "node1: not HA: render1 64 GiB, license1 6 GiB",
+     "node5: auto-rebalance off: erp1 16 GiB"
+    ],
+    "why": "18.6 % has stayed above 15 % for 9 min and Proxmox started no move: no single move lowers it to 16.7 % or less (by the 10 % margin)"
+   }
+  ],
+  "colour": "amber",
+  "detail": "18.6 % \u00b7 above 15 % for 9 min",
+  "hold_s": 300.0,
+  "imbalance_pct": 18.6,
+  "last_move": null,
+  "measured": {
+   "known": true,
+   "last": 1791188200.0,
+   "start": 1791187660.0
+  },
+  "nodes": [
+   {
+    "cores": 64,
+    "cpu": 0.0435,
+    "guests": 7,
+    "mem": 0.6875,
+    "mem_total": 137438953472,
+    "mem_used": 94489280512,
+    "node": "node1"
+   },
+   {
+    "cores": 32,
+    "cpu": 0.0487,
+    "guests": 4,
+    "mem": 0.5687,
+    "mem_total": 171798691840,
+    "mem_used": 97710505984,
+    "node": "node2"
+   },
+   {
+    "cores": 48,
+    "cpu": 0.1074,
+    "guests": 4,
+    "mem": 0.5938,
+    "mem_total": 137438953472,
+    "mem_used": 81604378624,
+    "node": "node3"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0366,
+    "guests": 3,
+    "mem": 0.3438,
+    "mem_total": 103079215104,
+    "mem_used": 35433480192,
+    "node": "node4"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0161,
+    "guests": 5,
+    "mem": 0.4479,
+    "mem_total": 103079215104,
+    "mem_used": 46170898432,
+    "node": "node5"
+   }
+  ],
+  "settings": "Auto-rebalance on \u00b7 dynamic \u00b7 threshold 15 % \u00b7 margin 10 % \u00b7 hold 30 rounds (5 min)",
+  "state": "Uneven",
+  "threshold_pct": 15.0
+ },
+ "uneven-off": {
+  "blockers": [
+   {
+    "code": "off",
+    "fix": "Turn it on in Balancing settings",
+    "why": "Automatic rebalancing is off"
+   }
+  ],
+  "colour": "amber",
+  "detail": "18.6 % \u00b7 above 15 %",
+  "hold_s": 300.0,
+  "imbalance_pct": 18.6,
+  "last_move": null,
+  "measured": {
+   "known": true,
+   "last": 1791188200.0,
+   "start": 1791187660.0
+  },
+  "nodes": [
+   {
+    "cores": 64,
+    "cpu": 0.0435,
+    "guests": 7,
+    "mem": 0.6875,
+    "mem_total": 137438953472,
+    "mem_used": 94489280512,
+    "node": "node1"
+   },
+   {
+    "cores": 32,
+    "cpu": 0.0487,
+    "guests": 4,
+    "mem": 0.5687,
+    "mem_total": 171798691840,
+    "mem_used": 97710505984,
+    "node": "node2"
+   },
+   {
+    "cores": 48,
+    "cpu": 0.1074,
+    "guests": 4,
+    "mem": 0.5938,
+    "mem_total": 137438953472,
+    "mem_used": 81604378624,
+    "node": "node3"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0366,
+    "guests": 3,
+    "mem": 0.3438,
+    "mem_total": 103079215104,
+    "mem_used": 35433480192,
+    "node": "node4"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0161,
+    "guests": 5,
+    "mem": 0.4479,
+    "mem_total": 103079215104,
+    "mem_used": 46170898432,
+    "node": "node5"
+   }
+  ],
+  "settings": "Auto-rebalance off \u00b7 dynamic",
+  "state": "Uneven",
+  "threshold_pct": 15.0
+ },
+ "unknown": {
+  "blockers": [],
+  "colour": "neutral",
+  "detail": "The HA manager reports no imbalance (no CRM master, or its status could not be read)",
+  "hold_s": 300.0,
+  "imbalance_pct": null,
+  "last_move": null,
+  "measured": {
+   "known": null,
+   "last": null,
+   "start": null
+  },
+  "nodes": [
+   {
+    "cores": 64,
+    "cpu": 0.0435,
+    "guests": 7,
+    "mem": 0.6875,
+    "mem_total": 137438953472,
+    "mem_used": 94489280512,
+    "node": "node1"
+   },
+   {
+    "cores": 32,
+    "cpu": 0.0487,
+    "guests": 4,
+    "mem": 0.5687,
+    "mem_total": 171798691840,
+    "mem_used": 97710505984,
+    "node": "node2"
+   },
+   {
+    "cores": 48,
+    "cpu": 0.1074,
+    "guests": 4,
+    "mem": 0.5938,
+    "mem_total": 137438953472,
+    "mem_used": 81604378624,
+    "node": "node3"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0366,
+    "guests": 3,
+    "mem": 0.3438,
+    "mem_total": 103079215104,
+    "mem_used": 35433480192,
+    "node": "node4"
+   },
+   {
+    "cores": 24,
+    "cpu": 0.0161,
+    "guests": 5,
+    "mem": 0.4479,
+    "mem_total": 103079215104,
+    "mem_used": 46170898432,
+    "node": "node5"
+   }
+  ],
+  "settings": "Auto-rebalance on \u00b7 dynamic \u00b7 threshold 15 % \u00b7 margin 10 % \u00b7 hold 30 rounds (5 min)",
+  "state": "Unknown",
+  "threshold_pct": 15.0
+ }
+}

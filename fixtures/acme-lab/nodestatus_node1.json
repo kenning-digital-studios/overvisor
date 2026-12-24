@@ -1,0 +1,55 @@
+{
+ "boot-info": {
+  "mode": "efi",
+  "secureboot": 1
+ },
+ "cpu": 0,
+ "cpuinfo": {
+  "cores": 32,
+  "cpus": 64,
+  "family": "25",
+  "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat clflush mmx fxsr sse sse2 ht syscall nx lm aes avx avx2 svm npt",
+  "hvm": "1",
+  "mhz": "2800.000",
+  "model": "AMD EPYC 7543P 32-Core Processor",
+  "sockets": 1,
+  "user_hz": 100,
+  "vendor": "AuthenticAMD"
+ },
+ "current-kernel": {
+  "machine": "x86_64",
+  "release": "7.0.0-1-pve",
+  "sysname": "Linux",
+  "version": "#1 SMP PREEMPT_DYNAMIC PMX 7.0.0-1 (2026-08-15T12:00Z)"
+ },
+ "idle": 46695628,
+ "ksm": {
+  "shared": 0
+ },
+ "kversion": "Linux 7.0.0-1-pve #1 SMP PREEMPT_DYNAMIC PMX 7.0.0-1 (2026-08-15T12:00Z)",
+ "loadavg": [
+  "3.56",
+  "3.10",
+  "2.94"
+ ],
+ "memory": {
+  "available": 42949672960,
+  "free": 40372690944,
+  "total": 137438953472,
+  "used": 94489280512
+ },
+ "pveversion": "pve-manager/9.3.1/0123456789abcdef",
+ "rootfs": {
+  "avail": 90838556672,
+  "free": 96636764160,
+  "total": 128849018880,
+  "used": 32212254720
+ },
+ "swap": {
+  "free": 17179865088,
+  "total": 17179865088,
+  "used": 0
+ },
+ "uptime": 763200,
+ "wait": 0
+}

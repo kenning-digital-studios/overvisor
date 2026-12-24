@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// BRAND-01: the logo in the header, the fonts, and one row where there was one row. The pve build against the mock API.
+import { expect, setTheme, test } from './helpers'
+
+const LIVE = `http://127.0.0.1:${(Number(process.env.PW_PORT) || 4173) + 1}`
+test.use({ baseURL: LIVE })
+
+const home = (page) => page.getByRole('banner').getByRole('link').first()
+
+test('the lockup in the header, the emblem alone when narrow, one file per theme', async ({ page }) => {
+  for (const [theme, shown, hidden] of [['light', 0, 1], ['dark', 1, 0]]) {
+    await setTheme(page, theme)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/guests')
+    await expect(home(page)).toHaveAccessibleName('Overvisor')
+    const lockup = page.getByTestId('logo-lockup').locator('img')
+    await expect(lockup.nth(shown)).toBeVisible()
+    await expect(lockup.nth(hidden)).toBeHidden()
+    await expect(page.getByTestId('logo-emblem')).toBeHidden()
+    // never stretched: drawn in the file's own proportions (985 x 216.5)
+    const box = await lockup.nth(shown).boundingBox()
+    expect(box.width / box.height).toBeCloseTo(985 / 216.5, 1)
+    await page.setViewportSize({ width: 400, height: 800 })
+    await expect(page.getByTestId('logo-emblem').locator('img').nth(shown)).toBeVisible()
+    await expect(page.getByTestId('logo-lockup')).toBeHidden()
+  }
+})
+
+test('a site with its own name shows the emblem and that name, never the wordmark', async ({ page }) => {
+  await page.route('**/api/v1/site', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...(await res.json()), name: 'Acme Console' } })
+  })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/guests')
+  await expect(home(page)).toHaveText('Acme Console')
+  await expect(page.getByTestId('logo-lockup')).toHaveCount(0)
+  await expect(page.getByTestId('logo-emblem')).toBeVisible()
+})
+
+test('node names and ids are set in JetBrains Mono, served by the console; names and labels in Inter', async ({ page }) => {
+  await page.goto('/guests')
+  const cells = page.locator('tr[data-vmid="218"] td')
+  const font = (l) => l.evaluate((el) => getComputedStyle(el).fontFamily.split(',')[0].replaceAll('"', ''))
+  await expect(cells.nth(3)).toHaveText('218')
+  expect(await font(cells.nth(3))).toBe('JetBrains Mono Variable')
+  expect(await font(cells.nth(4))).toBe('JetBrains Mono Variable')
+  expect(await font(cells.nth(1))).toBe('Inter Variable')
+  await expect.poll(() => page.evaluate(() => [...document.fonts].filter((f) => f.family.includes('JetBrains') && f.status === 'loaded').length)).toBe(1)
+})
+
+test('the top bar is one row from 1920 px, two rows down to 1280 px', async ({ page }) => {
+  await page.goto('/guests')
+  const height = async (width) => { await page.setViewportSize({ width, height: 800 }); return page.getByRole('banner').evaluate((el) => el.offsetHeight) }
+  await expect(page.getByTestId('live-status')).toContainText('Live')
+  const one = await height(1920)
+  expect(one).toBeLessThan(60)
+  expect(await height(1280)).toBeLessThan(100)
+})

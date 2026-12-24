@@ -1,0 +1,4 @@
+Planned operations that must never trigger a write: a manual migration of a tier-3 guest (vm:503 node3 -> node2), a
+reboot of node3 under the default policy (conditional: a reboot freezes the guests), then node maintenance on node2
+(its guests migrate away) and back. Expected: no `ha-manager set` from any copy, no `late:`, every guest requested
+started and running at the end.

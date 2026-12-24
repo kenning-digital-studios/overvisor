@@ -1,0 +1,149 @@
+--- Log ---
+--- Config ---
+{
+   "digest" : "308a8b704d8b4dc3fb83d8c97c86133caf735755",
+   "ids" : {
+      "negative-node-affinity-defaults" : {
+         "affinity" : "positive",
+         "nodes" : {
+            "node1" : {
+               "priority" : 0
+            },
+            "node3" : {
+               "priority" : 0
+            }
+         },
+         "resources" : {
+            "vm:105" : 1
+         },
+         "type" : "node-affinity"
+      },
+      "negative-node-affinity-strict" : {
+         "affinity" : "positive",
+         "nodes" : {
+            "node1" : {
+               "priority" : 0
+            },
+            "node2" : {
+               "priority" : 0
+            }
+         },
+         "resources" : {
+            "vm:106" : 1
+         },
+         "strict" : 1,
+         "type" : "node-affinity"
+      },
+      "node-affinity-defaults" : {
+         "affinity" : "positive",
+         "nodes" : {
+            "node1" : {
+               "priority" : 0
+            }
+         },
+         "resources" : {
+            "vm:101" : 1
+         },
+         "type" : "node-affinity"
+      },
+      "node-affinity-disabled" : {
+         "affinity" : "positive",
+         "disable" : 1,
+         "nodes" : {
+            "node2" : {
+               "priority" : 0
+            }
+         },
+         "resources" : {
+            "vm:102" : 1
+         },
+         "type" : "node-affinity"
+      },
+      "node-affinity-disabled-explicit" : {
+         "affinity" : "positive",
+         "disable" : 1,
+         "nodes" : {
+            "node2" : {
+               "priority" : 0
+            }
+         },
+         "resources" : {
+            "vm:103" : 1
+         },
+         "type" : "node-affinity"
+      },
+      "node-affinity-strict" : {
+         "affinity" : "positive",
+         "nodes" : {
+            "node3" : {
+               "priority" : 0
+            }
+         },
+         "resources" : {
+            "vm:104" : 1
+         },
+         "strict" : 1,
+         "type" : "node-affinity"
+      }
+   },
+   "order" : {
+      "negative-node-affinity-defaults" : 5,
+      "negative-node-affinity-strict" : 6,
+      "node-affinity-defaults" : 1,
+      "node-affinity-disabled" : 2,
+      "node-affinity-disabled-explicit" : 3,
+      "node-affinity-strict" : 4
+   }
+}
+--- Compiled Config ---
+{
+   "node-affinity" : {
+      "vm:101" : {
+         "nodes" : {
+            "node1" : {
+               "priority" : 0
+            },
+            "node2" : {
+               "priority" : -1
+            },
+            "node3" : {
+               "priority" : -1
+            }
+         }
+      },
+      "vm:104" : {
+         "nodes" : {
+            "node3" : {
+               "priority" : 0
+            }
+         }
+      },
+      "vm:105" : {
+         "nodes" : {
+            "node1" : {
+               "priority" : 0
+            },
+            "node2" : {
+               "priority" : -1
+            },
+            "node3" : {
+               "priority" : 0
+            }
+         }
+      },
+      "vm:106" : {
+         "nodes" : {
+            "node1" : {
+               "priority" : 0
+            },
+            "node2" : {
+               "priority" : 0
+            }
+         }
+      }
+   },
+   "resource-affinity" : {
+      "negative" : {},
+      "positive" : {}
+   }
+}

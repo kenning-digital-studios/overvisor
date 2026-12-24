@@ -1,0 +1,11 @@
+  PASS  vm:503 requested stopped at the end (is stopped)
+  PASS  vm:504 requested started at the end (is started)
+  PASS  vm:503 not running at the end (not running)
+  PASS  vm:504 running at the end (running on node2)
+  PASS  vm:503 held while the CRM had it in 'fence' (was 'fence')
+  PASS  log contains: node1/tierguard: hold: vm:503
+  PASS  log contains: node1/tierguard: ha-manager set vm:503 --state stopped
+  PASS  log lacks: node2/tierguard: hold
+  PASS  log lacks: node2/tierguard: ha-manager set
+  PASS  log lacks: node3/tierguard: ha-manager set
+  PASS  log has 1 line(s) with: ha-manager set vm:503 --state stopped (has 1)

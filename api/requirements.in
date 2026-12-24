@@ -1,0 +1,10 @@
+# Runtime dependencies of overvisor-api. Compile with:
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras -o requirements.txt requirements.in
+fastapi
+httpx
+uvicorn
+# Entra ID token verification (ACT-01): RS256 signature against the tenant's published keys
+pyjwt
+cryptography
+# OPS-01: the console bridge (browser websocket ↔ Proxmox vncwebsocket); also uvicorn's websocket server
+websockets

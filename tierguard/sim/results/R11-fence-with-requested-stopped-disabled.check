@@ -1,0 +1,12 @@
+  PASS  vm:503 requested stopped at the end (is stopped)
+  PASS  vm:504 requested disabled at the end (is disabled)
+  PASS  vm:505 requested ignored at the end (is ignored)
+  PASS  vm:506 requested stopped at the end (is stopped)
+  PASS  log contains: => 'fence'
+  PASS  log contains: node1/tierguard: ha-manager set vm:506 --state stopped
+  PASS  log lacks: ha-manager set vm:503
+  PASS  log lacks: ha-manager set vm:504
+  PASS  log lacks: ha-manager set vm:505
+  PASS  vm:503 comment 'op stop' at the end (is 'op stop')
+  PASS  vm:504 comment None at the end (is None)
+  PASS  vm:505 comment 'ign' at the end (is 'ign')

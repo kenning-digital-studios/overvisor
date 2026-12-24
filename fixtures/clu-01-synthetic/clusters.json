@@ -1,0 +1,185 @@
+{
+ "attention": [
+  "edge",
+  "acme-lab",
+  "lab2"
+ ],
+ "data": [
+  {
+   "default": true,
+   "duplicate_check": "n/a",
+   "id": "acme-lab",
+   "name": "acme-lab",
+   "reachable": true,
+   "site": "Head office",
+   "state": "ok",
+   "summary": {
+    "alerts": 1,
+    "alerts_error": null,
+    "balance": {
+     "colour": "green",
+     "detail": "6.0 % \u00b7 at or below 15 %",
+     "state": "Balanced"
+    },
+    "cpu": {
+     "cores": 192,
+     "fraction": 0.056875,
+     "used": 10.92
+    },
+    "fetched_at": 1791188200.0,
+    "guests": {
+     "ha": 21,
+     "ha_errors": 0,
+     "running": 23,
+     "stopped": 0,
+     "templates": 2,
+     "total": 23
+    },
+    "memory": {
+     "total": 652835028992.0,
+     "used": 355408543744.0
+    },
+    "n1_alerts": {
+     "count": 1,
+     "lines": [
+      {
+       "guest": "shop1",
+       "kind": "guest",
+       "link": 218,
+       "name": "ClusterNPlusOneNotMet",
+       "node": "node2",
+       "reason": "no room",
+       "severity": "warning",
+       "since": "2026-10-06T04:02:00.000Z",
+       "text": "If node2 fails: shop1 (tier 1, 72 GiB) has nowhere to restart (no room)",
+       "tier": 1,
+       "vmid": 218
+      }
+     ]
+    },
+    "nodes": {
+     "online": 5,
+     "total": 5
+    },
+    "pve_cluster_id": "bgsbcjzdkmhxuqz2phu6",
+    "pve_name": "acme-lab",
+    "quorate": true,
+    "reachable": true,
+    "stale": false,
+    "storage": {
+     "local": {
+      "total": 7816840478720,
+      "used": 1592359124992
+     },
+     "pbs": {
+      "total": 52776558133248,
+      "used": 16492674416640
+     },
+     "shared": {
+      "total": 48378511622144,
+      "used": 15393162788864
+     }
+    },
+    "versions": [
+     "9.3.1"
+    ],
+    "writes": true,
+    "writes_reason": null
+   },
+   "writes": true,
+   "writes_reason": null
+  },
+  {
+   "default": false,
+   "duplicate_check": "done",
+   "duplicate_check_blocks": false,
+   "id": "lab2",
+   "name": "lab2",
+   "reachable": true,
+   "site": "Lab rack",
+   "state": "ok",
+   "summary": {
+    "alerts": 0,
+    "alerts_error": null,
+    "balance": {
+     "colour": "neutral",
+     "detail": "The HA manager reports no imbalance (no CRM master, or its status could not be read)",
+     "state": "Unknown"
+    },
+    "cpu": {
+     "cores": 16,
+     "fraction": 0.3,
+     "used": 4.8
+    },
+    "fetched_at": 1791188200.0,
+    "guests": {
+     "ha": 0,
+     "ha_errors": 0,
+     "running": 3,
+     "stopped": 1,
+     "templates": 0,
+     "total": 4
+    },
+    "memory": {
+     "total": 68719476736.0,
+     "used": 34359738368.0
+    },
+    "n1_alerts": {
+     "count": 0,
+     "lines": []
+    },
+    "nodes": {
+     "online": 2,
+     "total": 2
+    },
+    "pve_cluster_id": "lab2clusterid00000001",
+    "pve_name": "lab2",
+    "quorate": true,
+    "reachable": true,
+    "stale": false,
+    "storage": {
+     "local": {
+      "total": 858993459200,
+      "used": 161061273600
+     },
+     "pbs": {
+      "total": 0,
+      "used": 0
+     },
+     "shared": {
+      "total": 4294967296000,
+      "used": 1073741824000
+     }
+    },
+    "versions": [
+     "9.3.1"
+    ],
+    "writes": false,
+    "writes_reason": "Read-only: no ops token for lab2 in clusters.json"
+   },
+   "writes": false,
+   "writes_reason": "Read-only: no ops token for lab2 in clusters.json"
+  },
+  {
+   "default": false,
+   "duplicate_check": "pending",
+   "duplicate_check_blocks": true,
+   "duplicate_check_detail": "edge: identity not yet checked (edge's cluster-id has not been read yet); the duplicate check is pending, try again shortly",
+   "error": "unreachable",
+   "id": "edge",
+   "name": "edge",
+   "reachable": false,
+   "site": "Remote",
+   "state": "ok",
+   "writes": false
+  }
+ ],
+ "default": "acme-lab",
+ "fetched_at": 1791188200.0,
+ "order": [
+  "acme-lab",
+  "lab2",
+  "edge"
+ ],
+ "stale": false
+}

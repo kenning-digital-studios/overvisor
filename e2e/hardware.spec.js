@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// VM-01: the Hardware section. The pve build against the mock API (e2e/mock-api.mjs), which keeps pending changes
+// like Proxmox: while a VM runs, a change that cannot be hot-plugged waits for the next restart. One session per test.
+// SCREENSHOTS=1 also writes docs/screenshots/vm-hardware-*.png.
+import { expect, menuItem, panel, rowMenuItem, setTheme, test } from './helpers'
+
+const LIVE = `http://127.0.0.1:${(Number(process.env.PW_PORT) || 4173) + 1}`
+test.use({ baseURL: LIVE, viewport: { width: 1440, height: 1000 } })
+
+async function signIn(page, role = 'admin') {
+  await page.goto(`/__mock/session?role=${role}&task_ms=800`)
+}
+const writes = async (page) => (await page.request.get('/__mock/writes')).json()
+// UI-02: the rows are in two places: the Hardware tab's table (trow) and the side panel that edits them (prow).
+const trow = (page, id) => page.getByTestId('hw-table').getByTestId(`hw-row-${id}`)
+const prow = (page, id) => panel(page).getByTestId(`hw-row-${id}`)
+const closePanel = async (page) => { await panel(page).getByTestId('panel-close').click(); await expect(panel(page)).toBeHidden() }
+
+test('add a disk, grow it, change cores (pending), revert', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/guests/214/hardware')
+  const hw = page.getByTestId('hardware-tab')
+  await expect(hw).toBeVisible()
+  await expect(trow(page, 'processor').getByTestId('hw-summary')).toHaveText('6 vCPU (1 socket × 6 cores) · x86-64-v2-AES')
+
+  // Add a 16 GiB disk on local-lvm: the storage list says how much is free. (Add hardware ▾ → Hard disk…)
+  await (await menuItem(page, 'add', 'add-disk')).click()
+  const form = page.getByTestId('hw-form-add:disk')
+  await form.getByTestId('hw-new-storage').selectOption('local-lvm')
+  await expect(form).toContainText('free of')
+  await form.getByTestId('hw-new-size').fill('16')
+  await panel(page).getByTestId('hw-save').click()
+  await expect(page.getByTestId('toast').filter({ hasText: 'OK' }).first()).toBeVisible({ timeout: 10_000 })
+  await closePanel(page)
+  await expect(trow(page, 'disk:scsi1')).toBeVisible()
+  await expect(trow(page, 'disk:scsi1').getByTestId('hw-summary')).toHaveText(/local-lvm:vm-214-disk-\d · 16G/)
+  let w = await writes(page)
+  expect(w.at(-1)).toMatchObject({ method: 'PUT', path: '/vms/node4/214/hardware', body: { add_disks: [{ bus: 'scsi', storage: 'local-lvm', size_gb: 16 }] } })
+  expect(w.at(-1).body.digest).toMatch(/^[0-9a-f]{40}$/)
+
+  // Grow it by 8 GiB: the line says disks only grow. (The row's ⋯ menu → Resize…)
+  await (await rowMenuItem(page, trow(page, 'disk:scsi1'), 'row-menu', 'disk-resize')).click()
+  const resize = page.getByTestId('resize-form')
+  await expect(resize).toContainText('Disks only grow')
+  await resize.getByTestId('resize-gb').fill('8')
+  await expect(resize).toContainText('→ 24 GiB')
+  await panel(page).getByTestId('inline-confirm-submit').click()
+  await expect(trow(page, 'disk:scsi1').getByTestId('hw-summary')).toHaveText(/ · 24G( · |$)/, { timeout: 10_000 })
+  w = await writes(page)
+  expect(w.at(-1)).toMatchObject({ method: 'PUT', path: '/vms/node4/214/disks/scsi1/resize', body: { grow_gb: 8 } })
+  if (await panel(page).isVisible()) await closePanel(page)
+
+  // Cores 6 → 8 on the running VM: saved, but pending until a restart. (The row's ⋯ menu → Edit…)
+  await (await rowMenuItem(page, trow(page, 'processor'), 'row-menu', 'row-edit')).click()
+  await page.getByTestId('hw-form-processor').getByTestId('hw-cores').fill('8')
+  await expect(prow(page, 'processor')).toHaveAttribute('data-dirty', 'true')
+  await expect(prow(page, 'processor').getByTestId('dirty-dot')).toBeVisible()
+  await panel(page).getByTestId('hw-save').click()
+  await expect(prow(page, 'processor').getByTestId('pending-chip')).toHaveText('pending — applies at next restart')
+  await expect(prow(page, 'processor').getByTestId('pending-lines')).toContainText('cores: 6 → 8')
+  await expect(page.getByTestId('pending-bar')).toContainText('1 change pending')
+  await expect(page.getByTestId('pending-restart')).toBeVisible()
+  w = await writes(page)
+  expect(Object.keys(w.at(-1).body).sort()).toEqual(['changes', 'digest'])
+  expect(w.at(-1).body.changes).toEqual({ cores: 8 })
+
+  // Revert: the pending change goes, 6 cores stay.
+  await prow(page, 'processor').getByTestId('row-revert').click()
+  await page.getByTestId('hw-confirm').getByTestId('confirm-submit').or(page.getByTestId('confirm-submit')).first().click()
+  await expect(prow(page, 'processor').getByTestId('pending-chip')).toHaveCount(0)
+  await expect(page.getByTestId('pending-bar')).toHaveCount(0)
+  await expect(prow(page, 'processor').getByTestId('hw-summary')).toHaveText(/^6 vCPU/)
+  w = await writes(page)
+  expect(w.at(-1)).toMatchObject({ method: 'POST', path: '/vms/node4/214/pending/revert', body: { keys: ['cores'] } })
+})
+
+// VM-01's test, as written on main, reached through the panels (review M4 restored batching across groups):
+// Processor edited, "Keep for one Save", Memory edited in its panel: one review bar, one request.
+test('two rows edited: one review bar saves both in one request', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/guests/214')
+  await (await menuItem(page, 'edit', 'edit-cpu')).click()
+  await page.getByTestId('hw-cores').fill('2')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('panel-keep-later').click()
+  await expect(panel(page)).toBeHidden()
+  await expect(page.getByTestId('header-edits')).toContainText('1 unsaved hardware edit')
+  await (await menuItem(page, 'edit', 'edit-memory')).click()
+  await page.getByTestId('hw-memory').fill('4096')
+  const bar = page.getByTestId('review-bar')
+  await expect(bar).toContainText('2 rows edited')
+  await bar.getByTestId('review-open').click()
+  await expect(page.getByTestId('review-list')).toContainText('cores: 2')
+  await expect(page.getByTestId('review-list')).toContainText('memory: 4096')
+  await page.getByTestId('confirm-submit').click()
+  await expect(bar).toHaveCount(0)
+  const w = await writes(page)
+  expect(w.filter((x) => x.path.endsWith('/hardware'))).toHaveLength(1)
+  expect(w.at(-1).body.changes).toEqual({ cores: 2, memory: 4096 })
+  await expect(page.getByTestId('pending-bar')).toContainText('2 changes pending')
+  await expect(page.getByTestId('header-edits')).toHaveCount(0)
+})
+
+// The UI-02 variant: two rows of one panel (render1's Storage: scsi0 and scsi3). Still one review, one request.
+test('two rows of one panel: one review bar saves both in one request', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/guests/290')
+  await (await menuItem(page, 'edit', 'edit-storage')).click()
+  await (await rowMenuItem(page, prow(page, 'disk:scsi0'), 'row-menu', 'row-edit')).click()
+  await page.getByTestId('hw-form-disk:scsi0').getByTestId('hw-disk-cache').selectOption('writeback')
+  await (await rowMenuItem(page, prow(page, 'disk:scsi3'), 'row-menu', 'row-edit')).click()
+  await page.getByTestId('hw-form-disk:scsi3').getByTestId('hw-disk-cache').selectOption('writeback')
+  const bar = page.getByTestId('review-bar')
+  await expect(bar).toContainText('2 rows edited')
+  await bar.getByTestId('review-open').click()
+  await expect(page.getByTestId('review-list')).toContainText('scsi0')
+  await expect(page.getByTestId('review-list')).toContainText('scsi3')
+  await page.getByTestId('confirm-submit').click()
+  await expect(bar).toHaveCount(0)
+  const w = await writes(page)
+  expect(w.filter((x) => x.path.endsWith('/hardware'))).toHaveLength(1)
+  expect(Object.keys(w.at(-1).body.changes).sort()).toEqual(['scsi0', 'scsi3'])
+  for (const k of ['scsi0', 'scsi3']) expect(w.at(-1).body.changes[k]).toMatchObject({ cache: 'writeback' })
+  for (const k of ['scsi0', 'scsi3']) await expect(prow(page, `disk:${k}`).getByTestId('hw-summary')).toContainText('cache=writeback')
+})
+
+test('someone else saved meanwhile: 409, the page reloads and says what changed', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/guests/214')
+  await (await menuItem(page, 'edit', 'edit-cpu')).click()  // opens with the processor form open
+  await page.getByTestId('hw-cores').fill('3')
+  await page.request.get('/__mock/touch?vmid=214')
+  await page.getByTestId('hw-save').click()
+  await expect(page.getByTestId('hw-conflict')).toContainText('description')
+  await expect(page.getByTestId('hw-error')).toBeVisible()
+  // The open edit is kept; saving again now works.
+  await page.getByTestId('hw-save').click()
+  await expect(prow(page, 'processor').getByTestId('pending-chip')).toBeVisible()
+})
+
+test("render1's raw hostpci0 is read-only with the root@pam note; saving cores leaves it alone; migrate stays blocked", async ({ page }) => {
+  await signIn(page)
+  await page.goto('/guests/290/hardware')
+  const pci = trow(page, 'device:hostpci0')
+  await expect(pci.getByTestId('hw-summary')).toHaveText('host 0000:41:00')
+  await expect(pci.getByTestId('hw-raw-device')).toContainText('Only root@pam can change raw device IDs')
+  await expect(pci.getByTestId('row-menu')).toHaveCount(0)  // UI-02: no ⋯ menu at all, so no Edit and no Remove
+  await expect(pci.getByTestId('row-edit')).toHaveCount(0)
+  await expect(pci.getByTestId('row-remove')).toHaveCount(0)
+  // the same in Edit Settings → Devices
+  await (await menuItem(page, 'edit', 'edit-devices')).click()
+  await expect(prow(page, 'device:hostpci0').getByTestId('hw-raw-device')).toContainText('Only root@pam can change raw device IDs')
+  await expect(prow(page, 'device:hostpci0').getByTestId('row-menu')).toHaveCount(0)
+  await closePanel(page)
+  await (await menuItem(page, 'edit', 'edit-cpu')).click()
+  await page.getByTestId('hw-cores').fill('14')
+  await page.getByTestId('hw-save').click()
+  await expect(prow(page, 'processor').getByTestId('pending-chip')).toBeVisible()
+  const w = await writes(page)
+  expect(w.at(-1).body).toEqual({ changes: { cores: 14 }, digest: expect.stringMatching(/^[0-9a-f]{40}$/) })
+  await closePanel(page)
+  await expect(page.getByRole('button', { name: /Migrate/ })).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('templates: hardware read-only, options limited to name, tags and notes', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/guests/901/hardware')
+  await expect(page.getByTestId('template-note')).toContainText('Deploy from template')
+  // UI-02: a template's header offers Deploy, Edit Settings → Options only, and More → Delete.
+  await page.getByTestId('menu-edit').click()
+  await expect(page.getByTestId('menu-edit-menu').getByRole('menuitem')).toHaveText(['Options…'])
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('menu-add')).toHaveCount(0)
+  await expect(page.getByTestId('tab-add-hardware')).toHaveCount(0)
+  // read-only with the reason: each row's Edit is disabled (VM-01 checked the first row's)
+  await expect(await rowMenuItem(page, page.getByTestId('hw-table').locator('tr[data-testid^=hw-row-]').first(), 'row-menu', 'row-edit')).toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('menu-more').click()
+  await expect(page.getByTestId('menu-more-menu').getByRole('menuitem')).toHaveText(['Convert to VM…', 'Delete template…'])  // PROV-02
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('hw-add-disk')).toHaveCount(0)
+  await (await menuItem(page, 'edit', 'edit-options')).click()
+  await expect(page.getByTestId('vm-options')).not.toContainText('Start at boot')
+  await expect(page.getByTestId('danger-zone')).toHaveCount(0)
+  // Review L2: protection is an option, not hardware, and can be changed on a template.
+  await page.getByTestId('opt-protection').check()
+  await page.getByTestId('options-save').click()
+  await expect(page.getByTestId('vm-options')).toContainText('On: cannot be deleted')
+  const w = await writes(page)
+  expect(w.at(-1)).toMatchObject({ method: 'PUT', path: '/vms/node4/901/options', body: { protection: true } })
+})
+
+test('review L1: render1 says a cloud-init password is set and can remove it; the value never reaches the page', async ({ page }) => {
+  await signIn(page)
+  const cfg = (await (await page.request.get('/api/v1/vms/node1/290')).json()).data.config
+  expect(cfg.cipassword_set).toBe(true)
+  expect(cfg).not.toHaveProperty('cipassword')
+  await page.goto('/guests/290')
+  await (await menuItem(page, 'edit', 'edit-cloudinit')).click()
+  await expect(prow(page, 'cloudinit').getByTestId('hw-summary')).toContainText('password set')
+  const form = page.getByTestId('hw-form-cloudinit')
+  await expect(form).toContainText('A password is set. It is never shown')
+  await expect(form.getByTestId('hw-cipassword')).toHaveValue('')
+  await form.getByLabel('Remove the password').check()
+  await panel(page).getByTestId('hw-save').click()
+  await expect(prow(page, 'cloudinit').getByTestId('hw-summary')).not.toContainText('password set')
+  const w = await writes(page)
+  expect(w.at(-1).body).toEqual({ delete: ['cipassword'], digest: expect.stringMatching(/^[0-9a-f]{40}$/) })
+})
+
+test('a viewer sees the rows but no edit', async ({ page }) => {
+  await signIn(page, 'viewer')
+  await page.goto('/guests/214/hardware')
+  await expect(trow(page, 'processor')).toBeVisible()
+  await expect(await rowMenuItem(page, trow(page, 'processor'), 'row-menu', 'row-edit')).toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('Escape')
+  // Edit Settings opens for reading: the row is there, its Edit disabled with the reason, no form opened
+  await (await menuItem(page, 'edit', 'edit-cpu')).click()
+  await expect(prow(page, 'processor').getByTestId('hw-summary')).toContainText('vCPU')
+  await expect(page.getByTestId('hw-cores')).toHaveCount(0)
+  await expect(await rowMenuItem(page, prow(page, 'processor'), 'row-menu', 'row-edit')).toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toBeHidden()
+  for (const id of ['add-disk', 'add-net', 'add-cdrom']) await expect(await menuItem(page, 'add', id)).toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('hw-add-disk')).toHaveCount(0)
+})
+
+for (const scheme of ['light', 'dark']) {
+  test(`screenshots ${scheme}`, async ({ page }) => {
+    test.skip(!process.env.SCREENSHOTS, 'set SCREENSHOTS=1')
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await setTheme(page, scheme)
+    await signIn(page)
+    // UI-02: VM-01's screenshots, through the Edit Settings panels (the UI-02 set is e2e/ui02.spec.js)
+    await page.goto('/guests/214')
+    await (await menuItem(page, 'edit', 'edit-cpu')).click()
+    await page.getByTestId('hw-cores').fill('8')
+    await page.getByTestId('hw-save').click()
+    await expect(prow(page, 'processor').getByTestId('pending-chip')).toBeVisible()
+    await closePanel(page)
+    await (await menuItem(page, 'edit', 'edit-network')).click()
+    await (await rowMenuItem(page, prow(page, 'net:net0'), 'row-menu', 'row-edit')).click()
+    await expect(page.getByTestId('hw-net-bridge')).toContainText('vmbr0')
+    await page.getByTestId('hw-net-tag').fill('20')
+    await page.screenshot({ path: `docs/screenshots/vm-hardware-${scheme}.png` })
+    await page.goto('/guests/290')
+    await (await menuItem(page, 'edit', 'edit-devices')).click()
+    await page.screenshot({ path: `docs/screenshots/vm-hardware-raw-pci-${scheme}.png` })
+  })
+}

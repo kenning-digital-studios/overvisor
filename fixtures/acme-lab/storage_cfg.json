@@ -1,0 +1,93 @@
+[
+ {
+  "content": "backup",
+  "datastore": "store1",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "fingerprint": "6b:76:bf:54:be:b9:ac:ff:a6:aa:22:46:c1:90:c2:0d:4d:47:4a:9e:77:dc:d9:56:07:cc:f2:58:c9:01:f5:ad",
+  "server": "10.20.30.34",
+  "shared": 1,
+  "storage": "backup-a",
+  "type": "pbs",
+  "username": "backup@pbs!acme-lab"
+ },
+ {
+  "content": "import,iso,backup,vztmpl",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "path": "/var/lib/vz",
+  "storage": "local",
+  "type": "dir"
+ },
+ {
+  "content": "none",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "portal": "10.20.30.32",
+  "shared": 1,
+  "storage": "san-iscsi",
+  "target": "iqn.2020-01.example.acme:san",
+  "type": "iscsi"
+ },
+ {
+  "content": "backup",
+  "datastore": "store1",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "encryption-key": "<redacted>",
+  "fingerprint": "6b:76:bf:54:be:b9:ac:ff:a6:aa:22:46:c1:90:c2:0d:4d:47:4a:9e:77:dc:d9:56:07:cc:f2:58:c9:01:f5:ad",
+  "server": "10.20.30.34",
+  "shared": 1,
+  "storage": "backup-a-enc",
+  "type": "pbs",
+  "username": "backup@pbs!acme-lab"
+ },
+ {
+  "content": "rootdir,images",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "nodes": "node1",
+  "storage": "scratch",
+  "thinpool": "data",
+  "type": "lvmthin",
+  "vgname": "scratch"
+ },
+ {
+  "content": "backup",
+  "datastore": "store1",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "encryption-key": "<redacted>",
+  "fingerprint": "6b:76:bf:54:be:b9:ac:ff:a6:aa:22:46:c1:90:c2:0d:4d:47:4a:9e:77:dc:d9:56:07:cc:f2:58:c9:01:f5:ad",
+  "server": "10.20.30.34",
+  "shared": 1,
+  "storage": "backup-b-enc",
+  "type": "pbs",
+  "username": "backup@pbs!acme-lab"
+ },
+ {
+  "base": "san-iscsi:0.0.2.scsi-3f51b925dd32aa99226e0f5b0b8bd180d",
+  "content": "rootdir,images",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "saferemove": 0,
+  "shared": 1,
+  "snapshot-as-volume-chain": 1,
+  "storage": "san-vm",
+  "type": "lvm",
+  "vgname": "vg_vm"
+ },
+ {
+  "content": "images",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "path": "/mnt/pve/files-smb",
+  "prune-backups": "keep-all=1",
+  "server": "10.20.0.38",
+  "share": "images",
+  "shared": 1,
+  "storage": "files-smb",
+  "type": "cifs",
+  "username": "proxmox"
+ },
+ {
+  "content": "rootdir,images",
+  "digest": "84862bf1b20c3a26fafa012b3a44b04c54bde962",
+  "storage": "local-lvm",
+  "thinpool": "data",
+  "type": "lvmthin",
+  "vgname": "pve"
+ }
+]

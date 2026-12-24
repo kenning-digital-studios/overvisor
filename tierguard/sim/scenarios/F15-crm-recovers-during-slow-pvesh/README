@@ -1,0 +1,5 @@
+F1. node3 is fenced at t=160. node1 (the CRM master) starts its poll at t=161, reads manager_status (vm:503, tier 3,
+in `fence`) and calls pvesh, which takes 100 s here (slow_pvesh.json). Meanwhile the CRM fences node3, moves vm:503
+to `recovery` and starts it on a survivor (t=240). When pvesh returns, tierguard re-reads quorum, manager_status and
+resources.cfg just before the write: vm:503 is no longer in fence/recovery, so it writes nothing (`skip:`) and the guest
+HA just started keeps running. Before the fix the hold was written here and HA then stopped the running guest.

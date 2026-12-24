@@ -1,0 +1,196 @@
+{
+ "_about": "Characters refused by api/app/inputs.py and src/lib/inputs.js (PROV-01 review M1). Each case: the string as code points, multiline, refused code point or null.",
+ "cases": [
+  {
+   "name": "plain ASCII",
+   "cps": [
+    97,
+    32,
+    98
+   ],
+   "multiline": false,
+   "refused": null
+  },
+  {
+   "name": "accented letters and emoji",
+   "cps": [
+    74,
+    111,
+    115,
+    233,
+    32,
+    128512
+   ],
+   "multiline": false,
+   "refused": null
+  },
+  {
+   "name": "CJK",
+   "cps": [
+    31508,
+    35760,
+    26412
+   ],
+   "multiline": false,
+   "refused": null
+  },
+  {
+   "name": "newline in one line",
+   "cps": [
+    97,
+    10,
+    98
+   ],
+   "multiline": false,
+   "refused": 10
+  },
+  {
+   "name": "newline in notes",
+   "cps": [
+    97,
+    10,
+    9,
+    13,
+    98
+   ],
+   "multiline": true,
+   "refused": null
+  },
+  {
+   "name": "NUL in notes",
+   "cps": [
+    97,
+    0
+   ],
+   "multiline": true,
+   "refused": 0
+  },
+  {
+   "name": "DEL",
+   "cps": [
+    97,
+    127
+   ],
+   "multiline": false,
+   "refused": 127
+  },
+  {
+   "name": "NEL (C1)",
+   "cps": [
+    97,
+    133,
+    98
+   ],
+   "multiline": false,
+   "refused": 133
+  },
+  {
+   "name": "NEL in notes",
+   "cps": [
+    97,
+    133,
+    98
+   ],
+   "multiline": true,
+   "refused": 133
+  },
+  {
+   "name": "C1 CSI",
+   "cps": [
+    155
+   ],
+   "multiline": false,
+   "refused": 155
+  },
+  {
+   "name": "line separator",
+   "cps": [
+    120,
+    8232,
+    114
+   ],
+   "multiline": false,
+   "refused": 8232
+  },
+  {
+   "name": "paragraph separator in notes",
+   "cps": [
+    120,
+    8233
+   ],
+   "multiline": true,
+   "refused": 8233
+  },
+  {
+   "name": "no-break space",
+   "cps": [
+    97,
+    160,
+    98
+   ],
+   "multiline": false,
+   "refused": 160
+  },
+  {
+   "name": "ideographic space",
+   "cps": [
+    12288
+   ],
+   "multiline": false,
+   "refused": 12288
+  },
+  {
+   "name": "zero-width space",
+   "cps": [
+    97,
+    8203
+   ],
+   "multiline": false,
+   "refused": 8203
+  },
+  {
+   "name": "right-to-left override",
+   "cps": [
+    8238,
+    97
+   ],
+   "multiline": false,
+   "refused": 8238
+  },
+  {
+   "name": "BOM",
+   "cps": [
+    65279,
+    97
+   ],
+   "multiline": false,
+   "refused": 65279
+  },
+  {
+   "name": "soft hyphen",
+   "cps": [
+    97,
+    173,
+    98
+   ],
+   "multiline": false,
+   "refused": 173
+  },
+  {
+   "name": "vertical tab",
+   "cps": [
+    11
+   ],
+   "multiline": true,
+   "refused": 11
+  },
+  {
+   "name": "form feed",
+   "cps": [
+    12
+   ],
+   "multiline": false,
+   "refused": 12
+  }
+ ]
+}

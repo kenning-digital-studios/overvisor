@@ -1,0 +1,18 @@
+{
+ "final_requested": {
+  "vm:501": "started",
+  "vm:503": "stopped"
+ },
+ "final_running": {
+  "vm:503": false,
+  "vm:501": true
+ },
+ "log_count": {
+  "ha-manager set vm:503 --state stopped": 1
+ },
+ "log_absent": [
+  "ha-manager set vm:501",
+  "ha-manager set vm:502",
+  "ha-manager set vm:504"
+ ]
+}

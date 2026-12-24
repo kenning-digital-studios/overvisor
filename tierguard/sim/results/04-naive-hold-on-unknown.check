@@ -1,0 +1,5 @@
+  PASS  vm:503 requested stopped at the end (is stopped)
+  PASS  vm:503 not running at the end (not running)
+  PASS  vm:503 still on node3 (on node3)
+  PASS  log contains: node3/lrm: stopping service vm:503
+  PASS  log lacks: => 'fence'

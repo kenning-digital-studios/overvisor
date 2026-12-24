@@ -1,0 +1,10 @@
+[
+ {
+  "at": 160,
+  "cmd": "network node3 on"
+ },
+ {
+  "at": 160,
+  "cmd": "network node4 on"
+ }
+]

@@ -1,0 +1,98 @@
+{
+ "agent": 1,
+ "balloon": 77309411328,
+ "balloon_min": 77309411328,
+ "ballooninfo": {
+  "actual": 77309411328,
+  "free_mem": 4638564352,
+  "last_update": 1791187198,
+  "major_page_faults": 6515,
+  "max_mem": 77309411328,
+  "mem_swapped_in": 0,
+  "mem_swapped_out": 0,
+  "minor_page_faults": 209817916,
+  "total_mem": 74990125056
+ },
+ "blockstat": {
+  "ide2": {
+   "account_failed": true,
+   "account_invalid": true,
+   "failed_rd_operations": 0,
+   "failed_wr_operations": 0,
+   "flush_operations": 0,
+   "idle_time_ns": 4000000000,
+   "rd_bytes": 460104,
+   "rd_operations": 13,
+   "rd_total_time_ns": 1380312,
+   "timed_stats": [],
+   "wr_bytes": 0,
+   "wr_highest_offset": 0,
+   "wr_operations": 0,
+   "wr_total_time_ns": 0
+  },
+  "scsi0": {
+   "account_failed": true,
+   "account_invalid": true,
+   "failed_rd_operations": 0,
+   "failed_wr_operations": 0,
+   "flush_operations": 43772,
+   "idle_time_ns": 4000000000,
+   "rd_bytes": 10553494985,
+   "rd_operations": 310396,
+   "rd_total_time_ns": 31660484955,
+   "timed_stats": [],
+   "wr_bytes": 65658488768,
+   "wr_highest_offset": 85899345920,
+   "wr_operations": 1875956,
+   "wr_total_time_ns": 5252679101440
+  }
+ },
+ "clipboard": null,
+ "cpu": 0,
+ "cpus": 8,
+ "disk": 0,
+ "diskread": 10553494985,
+ "diskwrite": 65658488768,
+ "freemem": 4638564352,
+ "ha": {
+  "managed": 1,
+  "state": "started"
+ },
+ "maxdisk": 214748364800,
+ "maxmem": 77309411328,
+ "mem": 70351560704,
+ "memhost": 76536315904,
+ "name": "shop1",
+ "netin": 48314738947,
+ "netout": 75336151229,
+ "nics": {
+  "tap218i0": {
+   "netin": 48314738947,
+   "netout": 75336151229
+  }
+ },
+ "pid": 3016,
+ "pressurecpufull": 0,
+ "pressurecpusome": 0,
+ "pressureiofull": 0,
+ "pressureiosome": 0,
+ "pressurememoryfull": 0,
+ "pressurememorysome": 0,
+ "proxmox-support": {
+  "backup-fleecing": true,
+  "backup-max-workers": true,
+  "pbs-dirty-bitmap": true,
+  "pbs-masterkey": true,
+  "query-bitmap-info": true
+ },
+ "qmpstatus": "running",
+ "running-machine": "pc-i440fx-11.1+pve0",
+ "running-qemu": "11.1.0",
+ "serial": 1,
+ "shares": 1000,
+ "status": "running",
+ "tags": "prod;shop;ubuntu",
+ "uid": "bd54wgxvyfnzzu3ejzmf",
+ "uptime": 929018,
+ "vmid": 218
+}

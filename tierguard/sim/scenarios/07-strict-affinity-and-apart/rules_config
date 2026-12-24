@@ -1,0 +1,8 @@
+node-affinity: db-home
+	nodes node3:2,node1:1,node2:1
+	resources vm:502
+	strict 1
+
+resource-affinity: gw-apart
+	resources vm:512,vm:522
+	affinity negative

@@ -1,0 +1,440 @@
+# overvisor-api
+
+The backend of Overvisor. Reads since LIVE-01, writes since ACT-01. It holds the two Proxmox API tokens, so the
+browser never does, and it answers a fixed list of routes. Each read route maps to one `FleetReader` method of the
+front end (`src/data/types.js`); each write route to one function of `src/data/ops.js`. It is not a Proxmox proxy: no
+client path or query string is ever forwarded.
+
+```
+browser ─▶ host nginx ─▶ oauth2-proxy (Entra) ─▶ app nginx /api/ ─▶ overvisor-api:8000 ─▶ Proxmox :8006
+                         ID token in              172.31.255.3            172.31.255.4         reads:  overvisor@pve!console
+                         Authorization                                                       writes: overvisor-ops@pve!console
+                                     172.31.255.2
+```
+
+## Sign-in and roles (ACT-01)
+
+oauth2-proxy passes the Entra **ID token** as `Authorization: Bearer …` (`pass_authorization_header`), and the app
+nginx forwards it on `/api/` only. The API checks it on every request except `/healthz`:
+
+- RS256 signature against Entra's keys (`https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys`, cached 1 h,
+  fetched again for an unknown `kid`). At most one fetch attempt per 60 s, failed or not. While fetching fails, the
+  cached keys stay in use for up to 24 h after the last successful fetch; after that every token is 401 "signing keys
+  unavailable" until Entra answers again;
+- `iss` = `https://login.microsoftonline.com/<tenant>/v2.0`, `aud` = the app's client id, `exp` and `nbf` with 60 s
+  leeway; `oid` must be present.
+
+Missing or invalid → **401** `{"error":"unauthenticated","detail":<reason>}` for every route. Identity comes from the
+token (`oid`, `preferred_username`, `name`, `groups`), never from `X-Forwarded-Email`, which nginx no longer forwards.
+
+Roles come from the `groups` claim: **viewer** = `OVERVISOR_VIEW_GROUP` (overvisor-users), **admin** =
+`OVERVISOR_ADMIN_GROUP` (overvisor-admins). Reads need a role (403 "Needs overvisor-users" otherwise); `/me`
+needs only a valid token; writes need admin. A token with `_claim_names` (group overage, more than 200 groups) has
+no groups: the API logs one warning and does not call Graph.
+
+ID tokens live about an hour. oauth2-proxy has a refresh token (scope `offline_access`) and renews the session every 50
+minutes (`cookie_refresh`). When it cannot, the API answers 401 "token expired" and the UI offers **Sign in again** (`/oauth2/start?rd=<page>`), which goes through
+Microsoft silently while the Entra session lasts.
+
+## Clusters (CLU-01)
+
+The API serves one or more Proxmox clusters, listed in `/etc/overvisor/clusters.json` (`OVERVISOR_CLUSTERS_FILE`,
+mounted read-only; format and checks in `app/clusters.py`). Without the file (compose mounts `/dev/null` by default)
+there is one cluster, named by `OVERVISOR_CLUSTER_ID`, built from the `PVE_*` variables.
+
+- Every route below lives under **`/api/v1/clusters/{cid}/…`** (`/api/v1/clusters/acme-lab/vms/node2/218`). Each cluster
+  has its own endpoints and failover, CA, read and ops tokens, caches, single-flight, rate limits, guest-agent cache and
+  jobs file (`jobs-<cid>.json`; the default cluster keeps `jobs.json`). A request is only ever sent with the token of
+  the cluster in its path, to that cluster's endpoints (`tests/test_clu01.py` pairs every upstream request's token with
+  its endpoint).
+- **Deprecated**: the old un-prefixed routes (`/api/v1/vms/…`, `/api/v1/cluster/resources`, …) are aliases for the
+  default cluster (the first entry). The UI no longer uses them; they stay, tested, until the next breaking change.
+- An unknown `cid` answers 404 `unknown_cluster`; a cluster whose token or CA file cannot be read at start answers 503
+  `cluster_misconfigured` (the others still work); a second entry for the same Proxmox cluster (same `cluster-id` in
+  `/cluster/status`, checked on start) answers 409 `duplicate_cluster` and is logged.
+- A cluster without `ops_*` is read-only: writes answer 503 `writes_not_configured` with
+  `"Read-only: no ops token for <cid> in clusters.json"`, and `/me` says so in `writes_reason`.
+- Audit lines and access-log lines carry `cluster`. `/audit` and `/activity` of a cluster show its own lines (lines
+  from before CLU-01, without the field, belong to the default cluster).
+- Alerts: a non-default cluster shows only the alerts whose target matches one of its nodes or guests; the rest
+  belong to the default cluster.
+
+| Route | What | Cache |
+|---|---|---|
+| `GET /api/v1/clusters` | The registry and a live summary per cluster: `{data: [{id, name, site, default, state (ok\|misconfigured\|duplicate), reachable, writes, writes_reason, error, summary: {quorate, nodes, guests, cpu, memory, storage, alerts, versions, balance: {state, colour, detail}}}], default, attention, order}`. `attention` is the ids sorted by attention needed (unreachable/misconfigured/duplicate, no quorum, alerts, N+1 failing, balance). The default cluster's summary has 8 s; the others have **2 s in all** (re-review R5): one that has not answered by then is shown from its last summary (`slow: true`, `summary.stale: true`) or, with none yet, as `reachable: null, error: "slow", pending: true`, and its summary goes on in the background (8 s; an unreachable answer holds it "unreachable" for 30 s). Non-default rows carry `duplicate_check` (`done` \| `pending`, with `duplicate_check_detail`; re-review R3), the default `n/a` | the summary's parts (5–60 s) |
+| `GET /api/v1/clusters/{cid}/cluster/overview` | The cluster view: quorum, versions (`mixed`), CRS mode and options, HA master, aggregates (nodes, CPU weighted by cores, memory, storage: shared once, local per node, PBS separately; guests running/stopped/templates/HA/HA errors), alerts, backup freshness (36 h), the nodes table, and the balance state below | 30 s |
+| `GET /api/v1/clusters/{cid}/cluster/rrd?timeframe=hour\|day\|week` | Every online node's `rrddata`, combined per time bucket: `{cluster: [{time, cpu (weighted by cores), cpu_used, cores, mem, memused, memtotal, nodes}], nodes: {<node>: [{time, cpu, mem, load, …}]}}` | 60 s (hour), 300 s |
+
+**Balance** (`app/balancestate.py`): what Proxmox's own balancer (CRS) is doing, never a rating of ours. `balance` in the
+overview is Balanced, Rebalancing, Uneven or Unknown, from the HA manager's imbalance figure and the CRS threshold,
+margin and hold duration; Uneven comes with the reasons and what would fix them.
+
+**Failover** (`app/balance.py`, pure): the per-tier N+1 (would the guests of tiers 0 and 1 fit on the surviving nodes,
+under the HA rules?) and the guests held after a failure.
+
+| Route | What |
+|---|---|
+| `GET /api/v1/clusters/{cid}/cluster/balance/settings` | Proxmox CRS (`crs` of `/cluster/options`: each key's set/value/effective, unknown keys, digest, notes), the schema and the live imbalance; `can_edit_crs`, `why_not`. Any signed-in user |
+| `PUT /api/v1/clusters/{cid}/cluster/balance/crs` | `{digest, mode?, auto_rebalance?, threshold?, margin?, hold_duration?, method?, rebalance_on_start?}`: the current value plus these changes (unknown keys kept), with the ops token (`PUT /cluster/options crs=…`, Sys.Modify on `/`); 409 `changed` when the digest is not the current value's. Admin, audited |
+
+## Routes
+
+CLU-01: the paths below are relative to `/api/v1/clusters/{cid}`; written here in their old (deprecated alias) form.
+
+Every answer is `{"data": …, "fetched_at": <epoch s>, "stale": <bool>}`. `/meta` and `/healthz` are the exceptions.
+
+| Route | Proxmox call(s) | Cache TTL |
+|---|---|---|
+| `GET /api/v1/cluster/resources` | `/cluster/resources` | 5 s |
+| `GET /api/v1/cluster/status` | `/cluster/status` (also refreshes the list of valid node names) | 5 s |
+| `GET /api/v1/cluster/ha/status` | `/cluster/ha/status/current` | 5 s |
+| `GET /api/v1/cluster/ha/rules` | `/cluster/ha/rules` | 5 s |
+| `GET /api/v1/nodes` | `/nodes`, reduced to `node status cpu maxcpu mem maxmem uptime` and sorted | 5 s |
+| `GET /api/v1/storage/config` | `/storage` | 15 s |
+| `GET /api/v1/nodes/{node}/storage` | `/nodes/{node}/storage` | 15 s |
+| `GET /api/v1/vms/{node}/{vmid}` | `{qemu\|lxc}/{vmid}/config`, `status/current` and `snapshot` → `{config, status, snapshots}` | 10 s |
+| `GET /api/v1/vms/{node}/{vmid}/rrd?timeframe=hour\|day\|week` | `…/rrddata?timeframe=…&cf=AVERAGE` | 30 s (hour), 300 s (day, week) |
+| `GET /api/v1/live` | `/cluster/resources`, plus `status/current` and hour `rrddata` for every running guest, and `/nodes/{n}/status` and hour `rrddata` for every online node; shaped like `fixtures/acme-lab/metrics.json` | 30 s |
+| `GET /api/v1/remotes` | none: `[]` until PDM | |
+| `GET /api/v1/meta` | `/version` (60 s); `{version, ref, source_url, endpoint_in_use, pve_version, fetched_at, stale}`. `fetched_at` is the age of `/cluster/resources` | |
+| `GET /api/v1/site` | none: the browser's part of `site.json` (name, time zone, `source_url`, tag meanings and colours, which addresses are never a VM's own, the usual template) and `default_cluster`. No sign-in ids, no alert address | |
+| `GET /healthz` | none: `{"ok": true}`. Liveness only; `/api/v1/meta` is the deep check | |
+| `GET /api/v1/me` | none: `{user, name, roles, writes, groups_claim, writes_reason?}` | |
+| `GET /api/v1/tasks?since=` | `/cluster/tasks`, since (default now − 1 h, at most 7 days back); Overvisor's tasks first, with `overvisor: true` and `by` (the admin who started it, from the audit log) | 3 s |
+| `GET /api/v1/tasks/{node}/{upid}` | `/nodes/{node}/tasks/{upid}/status`; a task that has just ended drops the cached guest data | |
+| `GET /api/v1/tasks/{node}/{upid}/log?start=` | `…/log?start=&limit=500` → `[{n, t}]` | |
+| `GET /api/v1/audit?limit=&before=` | none: the audit log, newest first (admin only) | |
+| `GET /api/v1/vms/{node}/{vmid}/pending` | `qemu/{vmid}/pending` (VMs only); `cipassword`'s value is never returned | 10 s |
+| `GET /api/v1/nodes/{node}/storage?content=images\|iso\|…` | `/nodes/{node}/storage?content=` | 15 s |
+| `GET /api/v1/nodes/{node}/storage/{storage}/isos` | `…/storage/{storage}/content?content=iso`; only well-formed `<storage>:iso/<file>.iso` volumes of that storage | 30 s |
+| `GET /api/v1/nodes/{node}/capabilities/cpu\|cpu-flags\|machines` | `/nodes/{node}/capabilities/qemu/…` | 300 s |
+| `GET /api/v1/nodes/{node}/bridges` | `/nodes/{node}/network?type=any_bridge`, reduced to `iface type active bridge_vlan_aware bridge_vids comments cidr`; only `bridge`/`OVSBridge` rows with a valid name | 60 s |
+| `GET /api/v1/mappings/pci\|usb?node=` | `/cluster/mapping/{pci,usb}` (with `check-node` when `node` is given) | 60 s |
+| `GET /api/v1/vms/{node}/{vmid}/ips` | UI-02: `qemu/{vmid}/agent/network-get-interfaces` (read token, its own 5 s timeout; an agent error never marks the endpoint bad) → `{interfaces: [{name, mac, ipv4: [{address, prefix}], ipv6: […]}], reason}`; loopback dropped, names and counts bounded; `reason` is `not configured`, `not running`, `timeout`, `not permitted`, `VM not running`, `template` or `agent error` and never fails the request; containers 400 | 60 s, single-flight |
+| `GET /api/v1/ips` | UI-02: the same for every running QEMU guest of `cluster/resources`, at most 6 agent calls at a time; one row per guest `{vmid, node, interfaces, reason}`, a guest's failure is its reason | 60 s, single-flight |
+
+## Write routes (ACT-01)
+
+Admin only. Each one: checks the request (below), re-reads what it guards from Proxmox with the read token, writes the
+audit line, sends **one** request with the ops token, writes the result line, and drops the cached reads of that guest.
+Routes that start a Proxmox task answer **202** `{"upid", "node"}`; the UI follows the task through the task routes.
+Bodies are strict pydantic models (unknown keys, wrong types and coercions are 400); the formats come from apidoc
+(`docs/reference/pve-9.3.1-apidoc.js.gz`) and pve-common. Every format check matches the whole value
+(`re.fullmatch` / `\Z`; Python's `$` would let a trailing newline through), in the path, the query and the body.
+Every string in a body, keys and nested values included, is refused if it holds a character `app/inputs.py` refuses:
+any control character (C0, DEL and C1, so NEL U+0085 too), format character (zero-width, bidi overrides, BOM), line
+or paragraph separator (U+2028, U+2029) or space other than the plain space (no-break, ideographic, …). Only
+`description` may also hold tab, newline and carriage return. The 400 names the character (`U+2028 (LINE SEPARATOR)
+is not allowed …`). The ops client checks the same again before sending, and SSH keys (pasted or saved) are held to it
+too. One rule, one module (PROV-01 review M1); `src/lib/inputs.js` is its twin for the forms, and
+`src/lib/inputs.cases.json` is checked against both.
+
+**SSH keys and cloud-init values: one rule for every route** (`app/inputs.py`, since PROV-01's L2): deploy's
+`cloudinit` and VM-01's `PUT …/hardware` cloud-init fields (and `/me/sshkeys`) all call it, and `src/lib/inputs.js`
+is the forms' twin. A key is `type base64 [comment]`: an allowed type; base64 of 40–8000 characters that decodes and
+names the same type inside; a comment of at most 200 **printable ASCII** characters (VM-01's rule). At most 8 keys, none
+twice. `ciuser` is a Linux user name (`[a-z_][a-z0-9_-]{0,31}`, lower case). `nameserver`: 1–3 IP addresses, no
+IPv6 scope ID (`%eth0`). `searchdomain`: 1–6 DNS names. Errors name the rule, never the value.
+
+| Route | Body | Proxmox call | Guard rails |
+|---|---|---|---|
+| `POST /api/v1/vms/{node}/{vmid}/power` | `action` start/shutdown/reboot/stop/reset/suspend/resume, `timeout?` (start, shutdown, reboot, stop; 0–3600), `force_stop?` (shutdown), `confirm?` | `POST qemu/{vmid}/status/{action}` | stop, reset: `confirm` = the current name |
+| `POST …/snapshots` | `name` (pve-configid, 2–40, not `current`), `description?` ≤ 8192, `vmstate?` | `POST qemu/{vmid}/snapshot` | |
+| `POST …/snapshots/{name}/rollback` | `start?`, `confirm` | `POST …/snapshot/{name}/rollback` | `confirm` = the current name |
+| `DELETE …/snapshots/{name}` | none | `DELETE …/snapshot/{name}` | |
+| `POST …/backup` | `storage`, `mode` snapshot/suspend/stop, `notes?` (one line ≤ 1024), `protected?`, `confirm?` | `POST nodes/{node}/vzdump` with `vmid`, `remove=0`, `notes-template` | storage takes backups, is enabled and on that node; `mode: stop` on a running VM: `confirm` = the current name. Never sent: `tmpdir`, `dumpdir`, `script`, `job-id`, `prune-backups` |
+| `GET …/migrate?target=` | | `GET qemu/{vmid}/migrate` → Proxmox's answer plus `blockers` | read only, **not audited** (the access log has it). Admin; an `Origin` other than ours is 403; no intent header needed (a GET); its own limit of 30 a minute per user (429). Sent with the ops token, because apidoc requires VM.Migrate for this GET and the read token (PVEAuditor) lacks it; `PveOpsClient.migrate_precondition` can send only this GET |
+| `POST …/migrate` | `target`, `online?`, `with_local_disks?`, `targetstorage?` (storage or `{source: target}`) | the precondition GET, then `POST qemu/{vmid}/migrate` | blockers → 409 `migrate_blocked` with the list |
+| `PUT …/options` | any of `name` (dns-name), `tags[]` (pve-tag, ≤ 32), `description`, `onboot`, `startup {order, up, down}`, `protection`; `digest?` | `PUT qemu/{vmid}/config` (synchronous, 200 `{"ok": true}`); empty tags/description and null startup → `delete=` | at least one change; the name cannot be removed; a template takes only `name`, `tags`, `description` and `protection` (409 `template`; VM-01) |
+| `DELETE /api/v1/vms/{node}/{vmid}` | `purge`, `destroy_unreferenced_disks` (both required), `confirm` | `DELETE qemu/{vmid}` | refused while `protection=1`; `confirm` = the current name |
+| `DELETE /api/v1/tasks/{node}/{upid}` | none | `DELETE nodes/{node}/tasks/{upid}` | only tasks Overvisor's token started |
+
+### VM-01: hardware, disks, cloud-init, pending
+
+| Route | Body | Proxmox call | Guard rails |
+|---|---|---|---|
+| `PUT …/hardware` | `changes {key: value}`, `delete [keys]`, `add_disks [NewDisk]`, `digest` (**required**), `confirm?` | `POST qemu/{vmid}/config` with only those keys, `delete=`, `digest`; 202 task or 200 `{"ok", "added"}` | one strict model per key family (below); unknown key 400. Template 409 `template`. Digest differs from the fresh config, or Proxmox refuses it: 409 `conflict`. Bridges, mappings (with a device on this node), CPU models and flags, machine types, ISOs and storages are checked against the live lists. cores × sockets ≤ node CPUs, memory ≤ node memory, balloon ≤ memory. Boot order only names devices that exist. Removing the boot disk or the last NIC: `confirm` = the current name. A key holding a raw host device: 409 `raw_device` |
+| `PUT …/disks/{disk}/resize` | `grow_gb` 1–65536, `digest?` | `PUT qemu/{vmid}/resize` `size=+NG` | grow only (Proxmox cannot shrink) |
+| `POST …/disks/{disk}/move` | `storage`, `delete_source`, `digest?` | `POST qemu/{vmid}/move_disk` | target takes images, enabled, on that node, not the same |
+| `POST …/disks/{disk}/detach` | `digest?`, `confirm?` | `POST qemu/{vmid}/config` `delete={disk}` | the volume is kept as `unusedN`; the boot disk needs `confirm` |
+| `DELETE …/disks/{unusedN}` | `confirm` | `PUT qemu/{vmid}/unlink` `idlist=…&force=1` (200) | only `unusedN`; refused while `protection=1`; `confirm` = the current name always |
+| `POST …/cloudinit/regenerate` | none | `PUT qemu/{vmid}/cloudinit` (200) | needs a cloud-init drive |
+| `POST …/pending/revert` | `keys [..]` | `POST qemu/{vmid}/config` `revert=` | every key must be pending |
+
+Key families in `changes` (formats from apidoc; the API builds the property strings, so a comma in a value cannot add
+an option): `cores sockets vcpus cpulimit cpuunits affinity numa cpu{type, flags}`; `memory balloon shares`;
+`scsiN virtioN sataN ideN` as `{media: disk, cache?, discard?, iothread?, ssd?, backup?}` (options only; the volume and
+size are kept), `{media: cdrom, iso|null}` or `{media: cloudinit, storage}`; `efidisk0 {storage, efitype,
+pre_enrolled_keys}`, `tpmstate0 {storage, version}` (new only); `netN {model, bridge, macaddr?, tag?, firewall?,
+link_down?, mtu?, rate?, queues?, trunks?}` (the MAC is kept when not given); `boot {order}`; `bios machine{type,
+viommu?} ostype scsihw vga{type, memory?} serialN (socket only) agent{…} hotplug tablet`; `hostpciN {mapping, pcie?,
+rombar?, x_vga?}` (mapping only), `usbN {mapping, usb3?}` or `{spice: true}`; cloud-init `ciuser cipassword citype
+ciupgrade sshkeys[] ipconfigN{ip, gw, ip6, gw6} nameserver[] searchdomain[]`. NewDisk: `{bus, storage, size_gb,
+format?, cache?, discard?, iothread?, ssd?, backup?}`.
+
+**`cipassword` is write-only**: it goes to Proxmox and nowhere else. The audit line has `"write_only_set":
+["cipassword"]` instead; responses, refusals and logs never hold it (a Proxmox refusal is scrubbed of it); the
+pending route returns `{"key": "cipassword", "set": true}` without a value. `GET /vms/{node}/{vmid}` drops the value
+(redaction) and adds `"cipassword_set": true` to the config when one is set, so the UI can say so and offer Remove.
+
+**Control characters** (ACT-01 rule, widened by the VM-01 review): every string in a body is refused if it holds a
+Unicode control character (Cc: C0, DEL and C1, which includes NEL U+0085) or a line/paragraph separator (U+2028,
+U+2029); the multi-line notes may hold only tab, newline and carriage return of those. The ops client checks the
+same again. SSH key comments are printable ASCII. `ipconfig` addresses are digits, hex, `:` and `.` with an optional
+`/prefix`: no IPv6 scope ID. A built property-string value can never hold `,` or `=` (400).
+
+**Raw host devices** (`hostpci0: 0000:41:00,pcie=1` on render1): only root@pam may set or change a host PCI address or
+USB id. A change or delete of a key that holds one is 409 `raw_device`; saving any other key never touches it,
+because only the keys in `changes`/`delete` are sent. `args` is not a key the API accepts.
+
+For every guest route: a container is 400 (LXC is out of scope); a VMID that is now on another node is 409 `moved`
+`{"detail": "VM 218 moved to node4", "node": "node4"}`; an unknown VMID is 404.
+
+**Before any write route runs** (in this order, and before the body is parsed: a FastAPI dependency): `X-Overvisor-Intent: 1` header (403 `csrf`); `Origin`, when present,
+equals `OVERVISOR_ORIGIN` (403 `csrf`); admin role (403 "Needs overvisor-admins"); the ops token is configured
+(503 `writes_not_configured`); at most 30 writes a minute per user (429 `rate_limited`). Then the body (400). The body is at most 64 KB
+(413; a chunked body is 411), as in the app nginx. These refusals are in the access log, not the audit log: nothing was
+attempted.
+
+**No retry after send.** The ops client tries the next endpoint only when the connection could not be made (connect
+error or connect timeout). Once the request may have reached Proxmox (read timeout 30 s, a dropped connection), it is
+not sent again: 504 `write_uncertain`, "check the task list before retrying". Writes are never cached. The one
+exception is a **401**: Proxmox refused the token, so it did nothing. The API then reads the token file again and
+sends the request once more only if the file holds a different secret.
+
+**The ops token file is read before every request**, so a remint by `scripts/Set-OvervisorOpsToken.ps1` (which
+rewrites the file in place, keeping the inode the bind mount points at) is used from the next write on, without a
+restart. An empty or unreadable file keeps the secret in use. If the file was missing when the API started, writes
+stay off (503) until it is restarted.
+
+**Proxmox refusals** come back as 502 `pve_refused` with Proxmox's message (clipped, token scrubbed) and its per-field
+`errors` if any.
+
+## Create, template, deploy (PROV-01)
+
+Same gate, same audit path as the write routes above (intent header, `Origin`, admin, writes configured, 30 a minute;
+then the body; strict models, `fullmatch` formats, no control characters). Code: `app/prov.py`, `app/jobs.py`,
+`app/state.py`. The planning functions are mirrored in `src/lib/prov.js`; `src/lib/prov.cases.json` holds cases both
+pytest and vitest check, so the UI's preview, the e2e mock and the API agree.
+
+| Route | Body | Proxmox calls | Guard rails |
+|---|---|---|---|
+| `POST /api/v1/vms/plan` | as `POST /vms` | none (reads only) | the plan gate: intent, `Origin`, admin, 120 a minute; answers `{vmid, node, placement, params, warnings, steps, template_build, call}`: exactly what `POST /vms` would send. PROV-02 warnings: Windows on VirtIO SCSI/block/net without `virtio_iso` (naming the virtio-win ISO found on the node's ISO storages, or none); `convert_now` (a template never runs) |
+| `POST /api/v1/vms` | `node` (a node or `auto`), `vmid?`, `name` (DNS label), `ostype`, `iso?` (`<storage>:iso/<file>.iso`), `cores`, `sockets`, `cpu` (model only, no flags), `memory`, `balloon?`, `disks[]` (VM-01's `NewDisk`: bus, storage, size_gb, format?, cache?, discard? `on`/`ignore`, iothread?, ssd?, backup?), `nets[]` (VM-01's `NetValue`: model, bridge, tag?, firewall?, link_down?, macaddr?, mtu? (VirtIO only), queues?, rate?, trunks?), `efidisk?` (VM-01's `EfiDisk`; pre-enrolled keys only with `4m`; no `ms-cert` is sent: Proxmox sets that marker itself, and a body with `ms_cert` is refused), `tpm?` (`TpmState`), `bios`, `machine` (apidoc's x86 pattern), `scsihw`, `efidisk?`, `tpm?`, `agent`, `start_after`, `as_template`, `convert_now?` (PROV-02, with `as_template` only), `virtio_iso?` (PROV-02: a `virtio-win*.iso` volume, ide0), `pool?`, `tags?`, `description?` | `POST nodes/{node}/qemu`. PROV-02: `as_template` alone makes a **template-build VM** (tags: the form's without `template`, plus `template-build`; no template step; answers the task with `template_build: true`): install it, generalise it, then Convert to template. With `convert_now`, `POST …/qemu/{vmid}/template` follows in one job (PROV-01's behaviour). Boot order: the first disk, the install ISO (ide2), net0; never the drivers CD | name unique in the cluster; `vmid` free (`cluster/nextid?vmid=`); every storage holds images (the ISO's: iso) on the chosen node; an ISO on a node-local storage limits the nodes to those that have it; bridges exist there; memory ≤ the node's; `pool` exists; no `args`, `hookscript`, `cipassword` or any other key |
+| `POST /api/v1/vms/{node}/{vmid}/template` | `confirm` (the current name) | `POST …/qemu/{vmid}/template` (202 `{upid, node}`). PROV-02 (review R4): for a VM tagged `template-build` the answer also has `job`: a `convert-template` job waits for the task and only when it ended OK PUTs `tags` (template-build → `template`) with the digest of the config read then (its own audit lines, `…#tags`); a refused call or a failed task leaves the tag | stopped; not already a template; a digest refusal fails the tag step, nothing overwritten |
+| `POST /api/v1/vms/{node}/{vmid}/convert-to-vm/plan` | none | none (reads only) | PROV-02, plan gate. `{vmid, node, name, possible, blockers[], advice, volumes, checked, call: {method: PUT, path, params}}`; 409 `not_template`, 409 `running` |
+| `POST /api/v1/vms/{node}/{vmid}/convert-to-vm` | `confirm` (the template's current name) | `PUT …/qemu/{vmid}/config` `delete=template` (+ `tags` without `template`, or `delete=template,tags`), `digest` (compare-and-set). Synchronous: 200 `{ok, node, vmid, call}` | PROV-02. Proxmox has no "untemplate": `template` is a general option. A QEMU template; stopped; **every volume** (disks, efidisk0, tpmstate0, unusedN; CD-ROMs aside) is the VM's own `vm-<vmid>-…` with no `base-` part, i.e. a storage without base images (LVM thick: 903's case); not locked (review R1: `lock` in its config); **no guest config** in the cluster uses a `base-<vmid>-` volume (every QEMU and LXC config is read, current (`current=1`) and with pending changes; rootfs/mpN/unusedN for containers; one that cannot be read refuses too; the write scans again right before the PUT). Else 409 `not_convertible` with `reasons` and `advice` ("Deploy from template with a full clone"). Digest refused: 409 `conflict` |
+| `GET /api/v1/templates` | | `cluster/resources`, each template's config | summary per template: OS, disks and sizes, volumes, NICs, cloud-init drive yes/no, `ciuser`, `ci_pass_set` / `ci_ssh_set` (whether, never what), `created` (the config's `meta` ctime: Proxmox keeps no "last changed") |
+| `GET /api/v1/nextid`, `/pools` | | read token | for the forms; bridges and ISOs come from VM-01's read routes (`/nodes/{node}/bridges`, `…/storage/{storage}/isos`, above) |
+| `POST /api/v1/templates/{node}/{vmid}/deploy/plan` | as deploy | none | plan gate; `{template, vms: [{vmid, name, node, placement, ipconfig0}], calls, steps, warnings, linked_possible, linked_blockers, template_local}` |
+| `POST /api/v1/templates/{node}/{vmid}/deploy` | `count` 1–10, `names[]` **or** `name_pattern` (with `{n}` once) and `first?`, `target_node` (node or `auto`), `full`, `storage?` (full only), `pool?`, `cloudinit?` {user?, sshkeys[] ≤ 8, ipconfig0? {mode: dhcp} or {mode: static, ip: a.b.c.d/p, gw}, nameserver?, searchdomain?}, `resize?` {disk, grow_gb}, `cores?`, `memory?`, `start_after`, `ha?` {state?, rule?} | per VM, one after another: `POST …/clone`, `POST …/config`, `PUT …/resize`, `POST cluster/ha/resources` (+ `PUT cluster/ha/rules/{rule}`), `POST …/status/start` (not when HA-managed: requested state `started` starts it, and the step follows the HA manager's `qmstart` on whichever node HA picked: OK only when it ends OK, failed on HA `error`, a warning "not confirmed" after 5 min) | the source is a template on that node; names unique; cloud-init only with a cloud-init drive; linked only when every disk's storage can hold linked clones, else 400 `linked_impossible` with `reasons`; a template on local storage clones only on its node; static addresses count up per VM, must be host addresses and not the gateway, and inside the bridge's subnet when it is known (untagged NIC on a bridge with an address), else a warning; there is no password field: `cipassword` is never sent |
+| `GET /api/v1/jobs?since=`, `GET /api/v1/jobs/{id}` | | | any signed-in user; a job without the person's oid |
+| `GET /api/v1/me/sshkeys`, `POST` {label, sshkey}, `DELETE /api/v1/me/sshkeys/{id}` | | none | the signed-in person's own list (≤ 20); public keys of an allowed type whose blob names the same type; the audit records the SHA256 fingerprint, not the key; a key saved earlier that fails today's character rule is listed with `problem` (deletable, not selectable) |
+
+**Jobs.** A create-as-template or a deploy answers 202 `{job, …}` at once and runs as a job: steps in order, each step
+one Proxmox call with **its own audit attempt and result line** (route `…#clone`, `#configure`, …; target with the job
+id), then the API waits for that task to end (polling its status every 2 s, at most 2 h) before the next. A failed step
+stops its VM's chain; in a deploy, the VMs after it are skipped (they would clone the same template). Clones of one
+template never run at the same time. Before each clone the name and VM ID are checked again; an ID taken meanwhile
+moves to the next free one (the step says so). A write that may have reached Proxmox without an answer is not sent
+again. Jobs are kept in memory and in `jobs.json` on the state volume (newest 100); a job that was running when the
+API restarted is `interrupted`. The UI shows a job as one tray entry with its steps and a progress page `/jobs/{id}`.
+
+**State volume** (`OVERVISOR_STATE_DIR`): `sshkeys-<oid>.json` per person, `jobs.json` (the default cluster's jobs)
+and `jobs-<cid>.json` (each other cluster's, CLU-01), written atomically (temp file, fsync, rename, 0640). If it is
+missing or not writable, saved keys answer 500 `state_failed` and jobs run but are not kept across a restart.
+`legacy-cluster` (CLU-01 review L4) is written once, at the first start with CLU-01 (0640, never rewritten): it names the
+cluster that audit lines from before CLU-01 (they have no `cluster` field) belong to, so reordering `clusters.json`
+later does not move that history. If it cannot be written, the API logs one warning per start and uses the current
+default cluster; if it names no entry of the registry, the API logs a warning and uses the default cluster too.
+`cluster-ids.json` (CLU-01 verification V1, W2) holds each registry entry's last-read Proxmox cluster-id with a
+fingerprint of the entry it was read through (`{"acme-lab": {"id": "abcd…", "entry": "<sha256 of the sorted endpoints
+and the CA file's SHA-256>"}, …}`, 0640, rewritten atomically when a read finds a new value). A persisted id whose
+entry has changed since (other endpoints or another CA), or one written without a fingerprint (before W2), is ignored
+with a warning, so a corrected entry never claims the id it had before. While an earlier entry
+does not answer, a later one is compared with that entry's recorded cluster-id (a match is refused 409
+`duplicate_cluster`), so an unreachable cluster never blocks the others. Only an earlier entry that has never been read
+makes a later one wait, and only for `IDENTITY_DEADLINE` (20 s) after start-up; after that the later one is served and
+`/api/v1/clusters` shows `"duplicate_check": "pending"` with `"duplicate_check_blocks": false`. A decision made on a
+recorded id is re-made when that entry answers. If the file cannot be written, the API logs a warning and the check
+uses only what it reads in this run; entries naming no registry entry, or not a cluster-id, are ignored with a warning.
+
+## OPS-01 routes
+
+Reads (viewer role; read token unless noted):
+
+| Route | Proxmox | Cache |
+|---|---|---|
+| `GET /api/v1/nodes/{node}/detail` | `nodes/{node}/status` (CPU flags dropped), `disks/list` (300 s), `subscription` (status, level, product, due date, check time, message only: never the key or server id), `apt/repositories` (summary), `apt/update` (300 s; the pending list), `network` | 30 s |
+| `GET /api/v1/nodes/{node}/rrd?timeframe=` | `nodes/{node}/rrddata?cf=AVERAGE` | 30 s / 300 s |
+| `GET /api/v1/nodes/{node}/maintenance` | HA status, rules, resources, cluster status → `{maintenance, moves[{sid, name, target, why}], stays, not_ha, remaining, empty, candidates}`: a prediction of what maintenance mode does | 3–5 s inputs |
+| `GET /api/v1/cluster/ha/resources`, `GET /api/v1/cluster/ha/manager` | `cluster/ha/resources`, `cluster/ha/status/manager_status` | 5 s |
+| `GET /api/v1/nodes/{node}/storage/{storage}/content?content=iso\|vztmpl\|backup` | `nodes/{node}/storage/{storage}/content` (shaped; verification state only) | 15 s |
+| `GET /api/v1/vms/{node}/{vmid}/backups` | the content of every enabled backup storage the node sees, for that VMID → `{backups, errors}` | 30 s |
+| `GET /api/v1/activity?limit=&cursor=&user=&vmid=&node=&type=&failed=1` | the audit log (admins only; attempt and result joined) merged with `nodes/{n}/tasks` of every node, newest first; `cursor` is `<ms>~<key>`, so rows with the same time are neither lost nor repeated | |
+| `GET /api/v1/activity.csv?…` | the same, at most 5000 rows; cells starting with `= + - @` get a leading `'` | |
+| `GET /api/v1/alerts` | `OVERVISOR_ALERTS_URL` (the monitoring's Alertmanager v2): active, not silenced or inhibited, Watchdog dropped; vulnerability alerts (alertgroup `vulns` / digest `vuln`) flagged `vuln: true` with no target; the rest matched by the `instance` host to a guest name, then a node name, else `target: null` (cluster-level) → `{data, configured, error?}`; unreachable is an empty list with `error`, never a page error | 15 s |
+
+Writes (every one through the same gate as ACT-01's: intent header and Origin, admin, ops token, rate limit, before
+the body is read; then audited before and after; then the guard rails):
+
+| Route | Body | Proxmox | Guard rails |
+|---|---|---|---|
+| `POST /api/v1/vms/{node}/{vmid}/console` | none | `POST qemu/{vmid}/vncproxy websocket=1` at **that node's own endpoint** (vncproxy and vncwebsocket have no proxyto) | VM running; returns `{port, ticket, expires_in: 30}`: `ticket` is ours (32 random bytes), single use, bound to the user (Entra `oid`), node, VMID and port. The vncticket and the VNC password stay in the API |
+| `WEBSOCKET /api/v1/vms/{node}/{vmid}/console/ws?port=&ticket=` | | `GET qemu/{vmid}/vncwebsocket` (wss, ops token, the node's endpoint, CA-verified) | peer, Origin, token, admin and ops token checked by the route itself (middleware does not run for websockets); exactly `port` and `ticket` in the query. The API does the VNC authentication with Proxmox (QEMU's password is the vncticket) and offers the browser RFB 3.8 security type None. Audited: "console opened", then "console closed" with the duration and who closed it. 30 min without keyboard or mouse input closes it (code 4000); a client message of an unknown RFB type closes it at once, unforwarded (code 4001) |
+| `PUT /api/v1/nodes/{node}/maintenance` | `enable` | `PUT nodes/{node}/maintenance maintenance-mode=enable\|disable` | node online; enabling needs another online node outside maintenance (409 `no_target`) |
+| `POST /api/v1/nodes/{node}/power` | `command` reboot/shutdown, `confirm` (the node name), `ignore_ha?` | `POST nodes/{node}/status` | node online; the rest of the cluster keeps quorum (409 `quorum`); no started HA guest on it unless `ignore_ha`: outside maintenance 409 `ha_guests_running`, in maintenance until HA has moved them all 409 `still_moving` (both with `sids`) |
+| `POST /api/v1/cluster/ha/resources` | `sid` (`vm:<id>`), `state` started/stopped/disabled/ignored, `max_restart`, `max_relocate` (0–10), `failback`, `auto_rebalance`, `comment`, `confirm?` | `POST cluster/ha/resources` | the VM exists, is a VM (not a container or a template), not HA-managed yet; `state` stopped/disabled on a running VM: `confirm` = its current name |
+| `PUT /api/v1/cluster/ha/resources/{sid}` | the same fields (at least one), `digest?`, `confirm?` | `PUT cluster/ha/resources/{sid}` | `state` stopped/disabled on a running VM: `confirm` = its current name |
+| `DELETE /api/v1/cluster/ha/resources/{sid}` | `purge` | `DELETE …?purge=` | |
+| `POST …/{sid}/migrate`, `…/relocate` | `node`, `with_conntrack_state?` (migrate) | `POST cluster/ha/resources/{sid}/migrate\|relocate` | not already there; Proxmox's `blocking-resources` → 409 `ha_blocked` with the list |
+| `POST /api/v1/cluster/ha/rules`, `PUT …/{rule}`, `DELETE …/{rule}` | `rule`, `type` node-affinity (`resources`, `nodes[{node, priority}]`, `strict`, `affinity`) or resource-affinity (`resources`, `affinity`), `disable`, `comment`, `digest?` | `cluster/ha/rules` | type cannot change; a rule cannot be renamed |
+| `POST /api/v1/cluster/ha/arm`, `POST …/disarm` | disarm: `resource_mode` freeze/ignore, `confirm` (the cluster name) | `cluster/ha/status/arm-ha`, `…/disarm-ha` | |
+| `POST /api/v1/nodes/{node}/storage/{storage}/upload?content=&filename=&checksum=&checksum_algorithm=` | **the file itself** (Content-Length, ≤ 16 GiB; chunked is 411) | `POST nodes/{node}/storage/{storage}/upload` as multipart, streamed chunk by chunk, sent to the node's own endpoint when known | storage holds that content and is on that node; the name is not taken (409 `exists`); a short body is 400 `upload_incomplete`. 256 MB measured at 2.6 MB peak Python memory (tests/test_upload.py) |
+| `POST /api/v1/nodes/{node}/storage/{storage}/download-url` | `url` (https only, no credentials, not a private/local address or name; a numeric host is read as glibc's inet_aton reads it and must be a canonical public dotted quad, port 443 or above 1023), `filename`, `content`, `checksum` + `checksum_algorithm` (**required for ISOs**) | `POST nodes/{node}/storage/{storage}/download-url` | as upload |
+| `DELETE /api/v1/nodes/{node}/storage/{storage}/content` | `volume` (`<storage>:iso/…` or `:vztmpl/…` only), `confirm` (the file name) | `DELETE nodes/{node}/storage/{storage}/content/{volume}` (percent-encoded) | the file exists |
+| `POST /api/v1/vms/{node}/restore` | `archive` (a VM backup volume), `vmid`, `storage?`, `unique` (default true), `start`, `overwrite`, `confirm?` | `POST nodes/{node}/qemu` with `archive`, `force=1` when overwriting | the backup exists and is seen from that node; a new id must be free (409 `exists`); over a VM: it is on that node, stopped, not protected, and its current name is typed |
+
+## Audit log
+
+`OVERVISOR_AUDIT_DIR/audit-YYYY-MM.jsonl` (UTC month; on the Docker host: `/var/lib/overvisor/audit`, owner 10098, 0750),
+and the same lines on stdout (logger `overvisor.audit`). Two lines per write: `attempt` before Proxmox is called,
+then the result (the same fields plus `result`: status, and `upid` or `error`), linked by `id`:
+
+```json
+{"id":"…","user":"admin@…","oid":"…","method":"POST","route":"/api/v1/vms/{node}/{vmid}/power","target":{"node":"node4","vmid":214},"params":{"action":"shutdown"},"phase":"attempt","time":"2026-10-06T00:02:11.120+00:00"}
+{"id":"…","user":"admin@…","oid":"…","method":"POST","route":"/api/v1/vms/{node}/{vmid}/power","target":{"node":"node4","vmid":214},"params":{"action":"shutdown"},"phase":"result","time":"2026-10-06T00:02:11.410+00:00","result":{"status":202,"upid":"UPID:node4:…"}}
+```
+
+Parameters go through the redaction rule below. If the attempt line cannot be written (disk full, permissions), the
+route answers 500 `audit_failed` and Proxmox is not called. A failed result line is reported on stderr. Guard-rail
+refusals after the attempt line (409 confirm mismatch, protected, moved) are audited with their result.
+
+Notes on the routes:
+- **Guest type.** For `/vms/…` the guest's type (qemu or lxc) and node come from `/cluster/resources`. A VMID that is
+  not on that node answers 404 and is never sent to Proxmox.
+- **`/live` details.** At most 8 Proxmox calls run at a time. A guest or node that Proxmox cannot answer for is left
+  out, and the UI falls back to the resource list. The per-disk and per-NIC counters, QEMU feature flags and CPU flag
+  list are dropped, as in the fixture build.
+
+Status codes:
+
+| Code | Body | When |
+|---|---|---|
+| 400 | `bad_request` | Bad node, VMID, timeframe or body (`detail` lists `{field, msg}`, never the values). Nothing is sent to Proxmox. |
+| 401 | `unauthenticated` | Missing, invalid or expired ID token. |
+| 403 | `forbidden`, `csrf` | A caller other than the app container; no role; a write without admin; a write without the intent header or from another origin. |
+| 404 | `not_found` | No such guest on that node. |
+| 405 | | A method other than GET, POST, PUT or DELETE (the app nginx answers it first). |
+| 409 | `moved`, `confirm_mismatch`, `protected`, `migrate_blocked` | Write guard rails. |
+| 411, 413 | `length_required`, `too_large` | Chunked body; body over 64 KB. |
+| 429 | `rate_limited` | More than 30 writes a minute by one user. |
+| 500 | `audit_failed` | The audit line could not be written; Proxmox was not called. |
+| 502 | `pve_refused` | Proxmox refused a write (its message in `detail`). |
+| 503 | `writes_not_configured` | No ops token file. |
+| 504 | `write_uncertain` | A write was sent and no answer came back; it was not repeated. |
+| 502 | `pve_unauthorized` (+ `upstream_status`) | Proxmox answered 401 or 403: the token is wrong or revoked. |
+| 502 | `pve_error` | Any other 4xx from Proxmox. |
+| 503 | `cluster_unreachable` | No endpoint answered, and nothing usable is cached. |
+| 503 | `identity_not_checked` | CLU-01 re-review R3: a non-default cluster before its own cluster-id, and that of every registry entry before it, has been read and compared (so a duplicate entry is never served). A request starts that check (once per cluster, shared) and waits up to the read timeout for it; the default cluster never answers this. |
+
+## Configuration (environment)
+
+| Variable | Default | |
+|---|---|---|
+| `PVE_ENDPOINTS` | (required) | Comma list of `https://host:port`. Must be https, with no path. |
+| `PVE_TOKEN_ID` | (required) | `user@realm!name`, e.g. `overvisor@pve!console`. |
+| `PVE_TOKEN_FILE` | `/run/secrets/pve_token` | The raw secret, no newline. Read once at start. |
+| `PVE_CA_FILE` | `/run/secrets/pve-root-ca.pem` | The cluster CA. Every node certificate is verified against it. |
+| `OVERVISOR_GATE_APP_IP` | `172.31.255.3` | The only client address allowed. `/healthz` is also allowed from 127.0.0.1. |
+| `APP_VERSION`, `GIT_REF` | empty | Reported by `/meta`. Set from the image's build args. |
+| `OVERVISOR_TENANT_ID` | (required) | Entra tenant (GUID); or `sign_in.tenant_id` in `site.json`. |
+| `OVERVISOR_CLIENT_ID` | (required) | The app registration's client id: the ID token's `aud`. |
+| `OVERVISOR_VIEW_GROUP` | (required) | Object id of overvisor-users. |
+| `OVERVISOR_ADMIN_GROUP` | (required) | Object id of overvisor-admins. Must differ from the view group. |
+| `OVERVISOR_ORIGIN` | (required) | `https://` and the console's host name: the only `Origin` a write may come from. |
+| `PVE_OPS_TOKEN_ID` | `overvisor-ops@pve!console` | The write token. Must differ from `PVE_TOKEN_ID`. |
+| `PVE_OPS_TOKEN_FILE` | `/run/secrets/pve_ops_token` | Its secret. Missing or unreadable at start: the API starts, writes answer 503, `/me` says `writes: false`. Read again before every write. |
+| `OVERVISOR_AUDIT_DIR` | `/var/lib/overvisor-api/audit` | Where the audit files go. |
+| `OVERVISOR_STATE_DIR` | `/var/lib/overvisor-api/state` | PROV-01: saved SSH public keys and jobs. |
+| `OVERVISOR_SITE_FILE` | `/etc/overvisor/site.json` | GEN-01: tags, time zone, `source_url` and the rest of this deployment's policy ([docs/CONFIG.md](../docs/CONFIG.md)). Required. |
+| `OVERVISOR_CLUSTERS_FILE` | `/etc/overvisor/clusters.json` | CLU-01: the cluster registry. Absent or empty: one cluster from the `PVE_*` variables. |
+| `OVERVISOR_CLUSTER_ID`, `OVERVISOR_CLUSTER_NAME` | (required without a registry), the id | That cluster's id, in every URL and audit line, and its name. |
+| `OVERVISOR_SITE` | none | CLU-01: the site shown for the cluster built from the environment. |
+| `OVERVISOR_ALERTS_URL` | `alerts_url` in `site.json`, else alerts off | OPS-01: Alertmanager `…/api/v2/alerts`; http(s), no credentials, no query. Fetched with a plain GET, no token. Set but empty: alerts off. |
+
+A bad or missing value stops the process at start, with a message that names the variable or file but never the
+secret.
+
+## Behaviour
+
+- **Failover.** Endpoints are tried in order. A connect error, a timeout (connect 3 s, read 10 s), a 5xx or a
+  non-JSON answer marks an endpoint bad for 60 s, and the next one is tried. 401 and 403 are not failover reasons:
+  they go straight to the caller. When every healthy endpoint fails, the penalised ones are tried last, oldest
+  penalty first. Each skip is logged to stderr with its reason.
+- **Cache.** Per-route TTLs (table above). One fetch per key at a time (single-flight): callers waiting on the same
+  key share it, and a caller that disconnects does not cancel it. If the cluster is unreachable, the last value is
+  served with `"stale": true` for up to 60 s after it expired. After that the route answers 503. A 401 or 403 is
+  never hidden behind stale data.
+- **Access log.** One JSON line per request on stdout. Fields: time, user and oid (from the verified ID token), auth
+  (`ok` or the refusal reason), client, method, route, path, status, ms, upstream_ms, upstream_calls, endpoint and
+  cache (hit, miss or stale). Headers are never logged wholesale; the token never.
+
+## The redaction rule
+
+`app/redact.py`, applied to every payload before it is cached. Any key at any depth whose name matches
+`/(password|passwd|secret|token|key|cipassword)/i` is dropped. `keyboard` and `sshkeys` are kept, because public
+keys are not secrets. Over the test data in `fixtures/acme-lab/`, the rule removes `cipassword` (VM 290's config) and the
+PBS storage's `encryption-key` and `pbs-masterkey`. Nothing else is removed (`tests/test_redact.py`).
+
+## Guarantees
+
+- **Reads stay read-only.** The read client (`app/pve.py`) has a single request method, `get`, and uses the read token.
+- **Writes go through one door.** Write methods exist only in `app/pve_ops.py`, whose one public method, `call`, needs
+  an open audit record. `tests/test_static.py` fails the build if a write-method call appears anywhere else in `api/`
+  outside the tests, if `pve_ops.py` grows another public method, or if any of its calls bypasses the audited wrapper.
+- **Fixed paths.** Paths sent to Proxmox come from fixed templates and validated values: node names from the
+  cluster's own list (a strict name pattern until it is known), VMIDs 100–999999999, and the three timeframes. As a last
+  check, the client refuses any path or parameter outside a strict character set.
+- **No generic route.** The routes are exactly the lists above (`test_static.py` compares the app's route table).
+- **TLS is always verified.** `CERT_REQUIRED` with hostname checking, against `PVE_CA_FILE`. There is no setting,
+  variable or code path that turns verification off. The client refuses a context that does not verify, and the tests
+  grep the source for the usual ways to disable it.
+- **Who may call.** The tokens never leave the process: no log, error, `/meta` or response contains them. The tests
+  capture every log at DEBUG and every response, and check. Only the app container's gate address may call
+  (middleware, 403 otherwise). uvicorn runs with `--no-proxy-headers`, so the address is the TCP peer and cannot be
+  spoofed with `X-Forwarded-For`.
+
+## Route check (DEPLOY-01)
+
+`python -m app.routecheck` builds this code's route table offline (a throwaway configuration: no token, no host file,
+no network) and reads the app image's `api-calls.json` (the path families the UI bundle calls, written at build time by
+`scripts/api-calls.mjs`) on stdin. It prints `{"ok", "routes", "calls", "unmatched"}` and exits 1 when the bundle calls a
+path that has no route, which would get 404 "unmatched". `scripts/smoke.sh` runs it inside the running
+`overvisor-api` on every deploy:
+
+```sh
+docker exec overvisor cat /usr/share/nginx/html/api-calls.json | docker exec -i overvisor-api python -m app.routecheck
+```
+
+The deploy and smoke scripts' own tests live here too (`tests/test_deploy_script.py`, `test_smoke_script.py`,
+`test_deploy_manifest.py`). They run `scripts/deploy.sh` and `scripts/smoke.sh` against stub git, docker, sudo, nginx,
+curl and stat (`tests/deployharness.py`, `tests/deploy_fixtures/stub.py`); nothing real is called.
+
+## Develop and test
+
+Python 3.13 in the image. The tests also pass on 3.14.
+
+```sh
+cd api
+python3 -m venv .venv
+.venv/bin/pip install --require-hashes -r requirements.txt -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+```
+
+The tests mock Proxmox with respx and answer from `fixtures/acme-lab/` (`tests/pvemock.py`, which also keeps a task table
+for the write routes), and sign their own ID tokens with throwaway RSA keys against a fake JWKS (`tests/entra.py`). No
+request leaves the process.
+
+To update a pin, edit `requirements.in` and run `pip-compile --generate-hashes --allow-unsafe --strip-extras -o
+requirements.txt requirements.in`. Then compile `requirements-dev.in` the same way.

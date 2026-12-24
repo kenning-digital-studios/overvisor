@@ -1,0 +1,183 @@
+{
+  "about": "DEPLOY-01: every host-side change a release needs, as data. scripts/deploy.sh runs every step's check (read-only shell, with the helpers in scripts/deploy-lib.sh) before it changes anything, and stops on a failing one unless it is fixed, installed (--install-host-files, for a host_file the repo owns) or explicitly --confirm'ed. host_files are drift-checked (exact compare) on every deploy and on --check; host_paths are checked by stat only (owner, mode, type): no secret is ever read. A new host step in docs/DEPLOY.md needs an entry here (api/tests/test_deploy_manifest.py fails otherwise); see CONTRIBUTING.md. introduced_in is the date of the change that needs the step (UTC).",
+  "host_files": [
+    {
+      "repo": "deploy/nginx-overvisor.conf",
+      "host": "/etc/nginx/sites-available/overvisor",
+      "owner": "0:0",
+      "mode": "644",
+      "reload": "nginx",
+      "env": "OVERVISOR_NGINX_SITE_FILE",
+      "template": {"overvisor.acme.example": "OVERVISOR_PUBLIC_HOST"},
+      "docs": "§8, §16, §18"
+    }
+  ],
+  "host_paths": [
+    {"path": "/etc/nginx/sites-enabled/overvisor", "type": "symbolic link", "docs": "§8",
+     "env": "OVERVISOR_NGINX_SITE_FILE", "env_default": "(only none matters here)", "unused_if": "none",
+     "fix": "sudo ln -s /etc/nginx/sites-available/overvisor /etc/nginx/sites-enabled/overvisor && sudo nginx -t && sudo systemctl reload nginx"},
+    {"path": "/etc/overvisor/oauth2", "type": "directory", "owner": "65532:65532", "mode": "700", "docs": "§4", "env": "OVERVISOR_OAUTH2_SECRETS_DIR", "env_default": "/etc/overvisor/oauth2"},
+    {"path": "/etc/overvisor/oauth2/client_secret", "type": "regular file", "owner": "65532:65532", "mode": "400", "secret": true, "docs": "§4",
+     "env": "OVERVISOR_OAUTH2_SECRETS_DIR", "env_default": "/etc/overvisor/oauth2"},
+    {"path": "/etc/overvisor/oauth2/cookie_secret", "type": "regular file", "owner": "65532:65532", "mode": "400", "secret": true, "docs": "§4",
+     "env": "OVERVISOR_OAUTH2_SECRETS_DIR", "env_default": "/etc/overvisor/oauth2"},
+    {"path": "/etc/overvisor/pve/token", "type": "regular file", "owner": "10098:10098", "mode": "400", "secret": true, "docs": "§12.1",
+     "env": "OVERVISOR_PVE_SECRETS_DIR", "env_default": "/etc/overvisor/pve", "env_file": "OVERVISOR_PVE_READ_TOKEN", "unused_if": "/dev/null"},
+    {"path": "/etc/overvisor/pve/pve-root-ca.pem", "type": "regular file", "mode_re": "[0-7]?[0-7][0-7][4-7]", "mode_note": "readable by uid 10098: world-readable, e.g. 444", "docs": "§12.1",
+     "fix": "sudo chmod 0444 /etc/overvisor/pve/pve-root-ca.pem", "env": "OVERVISOR_PVE_SECRETS_DIR", "env_default": "/etc/overvisor/pve", "env_file": "OVERVISOR_PVE_CA", "unused_if": "/dev/null"},
+    {"path": "/etc/overvisor/pve/ops-token", "type": "regular file", "owner": "10098:10098", "mode": "400", "secret": true, "docs": "§13.1",
+     "env": "OVERVISOR_PVE_OPS_TOKEN", "env_default": "/etc/overvisor/pve/ops-token", "unused_if": "/dev/null"},
+    {"path": "/var/lib/overvisor/audit", "type": "directory", "owner": "10098:10098", "mode": "750", "docs": "§13.2",
+     "fix": "sudo install -d -o 10098 -g 10098 -m 0750 /var/lib/overvisor/audit",
+     "env": "OVERVISOR_AUDIT_HOST_DIR", "env_default": "/var/lib/overvisor/audit"},
+    {"path": "/var/lib/overvisor/state", "type": "directory", "owner": "10098:10098", "mode": "750", "docs": "§15.1",
+     "fix": "sudo install -d -o 10098 -g 10098 -m 0750 /var/lib/overvisor/state",
+     "env": "OVERVISOR_STATE_HOST_DIR", "env_default": "/var/lib/overvisor/state"}
+  ],
+  "steps": [
+    {
+      "id": "gen01-env-required",
+      "work_order": "GEN-01",
+      "introduced_in": "2026-12-24",
+      "description": "the public host name, the Entra tenant, the sign-in domains and the path of site.json in .env (compose requires them)",
+      "docs": "§5",
+      "check": "env_valid OVERVISOR_PUBLIC_HOST host && env_has OVERVISOR_TENANT_ID && env_valid OVERVISOR_SIGNIN_DOMAINS domains && env_has OVERVISOR_SITE_FILE"
+    },
+    {
+      "id": "gen01-site-file",
+      "work_order": "GEN-01",
+      "introduced_in": "2026-12-24",
+      "description": "this deployment's site.json, readable by the API (root:root 0644; tag meanings, time zone, source link: no secret)",
+      "docs": "§5",
+      "check": "env_file_ok OVERVISOR_SITE_FILE 'regular file|0:0|644'"
+    },
+    {
+      "id": "gen01-env-cluster",
+      "work_order": "GEN-01",
+      "introduced_in": "2026-12-24",
+      "description": "the cluster in .env: a clusters file, or OVERVISOR_CLUSTER_ID and PVE_ENDPOINTS (there is no built-in cluster)",
+      "docs": "§5",
+      "check": "cluster_configured"
+    },
+    {
+      "id": "dep01-oauth2-secret-files",
+      "work_order": "DEP-01",
+      "introduced_in": "2026-12-13",
+      "description": "oauth2-proxy's client and cookie secret files in /etc/overvisor/oauth2 (dir 0700, files 0400, owner 65532)",
+      "docs": "§4",
+      "check": "path_ok /etc/overvisor/oauth2 && path_ok /etc/overvisor/oauth2/client_secret && path_ok /etc/overvisor/oauth2/cookie_secret"
+    },
+    {
+      "id": "dep01-env-oauth2-ids",
+      "work_order": "DEP-01",
+      "introduced_in": "2026-12-13",
+      "description": "the Entra client id and the viewers' group id in .env",
+      "docs": "§5",
+      "check": "env_has OVERVISOR_OAUTH2_CLIENT_ID && env_has OVERVISOR_OAUTH2_ALLOWED_GROUP"
+    },
+    {
+      "id": "dep01-host-nginx-site-enabled",
+      "work_order": "DEP-01",
+      "introduced_in": "2026-12-13",
+      "description": "host nginx: the overvisor site is enabled (sites-enabled symlink) and serves OVERVISOR_PUBLIC_HOST on 443; not with another reverse proxy (OVERVISOR_NGINX_SITE_FILE=none)",
+      "docs": "§8",
+      "check": "path_ok /etc/nginx/sites-enabled/overvisor && host_nginx_has_site"
+    },
+    {
+      "id": "live01-pve-read-token-and-ca",
+      "work_order": "LIVE-01",
+      "introduced_in": "2026-12-13",
+      "description": "the PVEAuditor token file (10098:10098 0400) and the cluster CA (world-readable) in /etc/overvisor/pve, unless .env sets OVERVISOR_PVE_READ_TOKEN and OVERVISOR_PVE_CA to /dev/null (a clusters file with its own directories)",
+      "docs": "§12.1",
+      "check": "path_ok /etc/overvisor/pve/token && path_ok /etc/overvisor/pve/pve-root-ca.pem"
+    },
+    {
+      "id": "act01-ops-token",
+      "work_order": "ACT-01",
+      "introduced_in": "2026-12-13",
+      "description": "the write token file /etc/overvisor/pve/ops-token (10098:10098 0400; written by scripts/overvisor-token.sh ops or scripts/Set-OvervisorOpsToken.ps1)",
+      "docs": "§13.1",
+      "check": "env_is OVERVISOR_PVE_OPS_TOKEN /dev/null || path_ok /etc/overvisor/pve/ops-token"
+    },
+    {
+      "id": "act01-audit-dir",
+      "work_order": "ACT-01",
+      "introduced_in": "2026-12-13",
+      "description": "the audit log directory /var/lib/overvisor/audit (10098:10098 0750)",
+      "docs": "§13.2",
+      "check": "path_ok /var/lib/overvisor/audit"
+    },
+    {
+      "id": "act01-env-admin-group",
+      "work_order": "ACT-01",
+      "introduced_in": "2026-12-13",
+      "description": "OVERVISOR_ADMIN_GROUP (the admins' group id) in .env",
+      "docs": "§13.2",
+      "check": "env_has OVERVISOR_ADMIN_GROUP"
+    },
+    {
+      "id": "prov01-state-dir",
+      "work_order": "PROV-01",
+      "introduced_in": "2026-12-14",
+      "description": "the state directory /var/lib/overvisor/state for saved SSH keys and jobs (10098:10098 0750)",
+      "docs": "§15.1",
+      "check": "path_ok /var/lib/overvisor/state"
+    },
+    {
+      "id": "ops01-host-nginx-console-upload",
+      "work_order": "OPS-01",
+      "introduced_in": "2026-12-14",
+      "description": "host nginx: the console websocket location (Upgrade, long reads) and the upload location (16g, unbuffered) for the old /api/v1/vms/… and /api/v1/nodes/…/upload paths",
+      "docs": "§16",
+      "host_file": "deploy/nginx-overvisor.conf",
+      "check": "host_nginx_routes legacy"
+    },
+    {
+      "id": "clu01-host-nginx-cluster-paths",
+      "work_order": "CLU-01",
+      "introduced_in": "2026-12-15",
+      "description": "host nginx: the console websocket and upload regexes also match /api/v1/clusters/<cid>/vms/…/console/ws and /api/v1/clusters/<cid>/nodes/…/upload (the paths the UI uses since CLU-01)",
+      "docs": "§18",
+      "host_file": "deploy/nginx-overvisor.conf",
+      "check": "host_nginx_routes cluster"
+    },
+    {
+      "id": "clu01-clusters-file",
+      "work_order": "CLU-01",
+      "introduced_in": "2026-12-15",
+      "description": "optional: when .env sets OVERVISOR_CLUSTERS_FILE, that registry file exists (root:root 0644; paths and token ids, never a secret)",
+      "docs": "§18 \"Move to clusters.json\"",
+      "check": "! env_has OVERVISOR_CLUSTERS_FILE || env_file_ok OVERVISOR_CLUSTERS_FILE 'regular file|0:0|644'"
+    },
+    {
+      "id": "deploy01-checkout-writable",
+      "work_order": "DEPLOY-01",
+      "introduced_in": "2026-12-15",
+      "description": "scripts/deploy.sh runs as an ordinary user: the checkout, its .git and .env are writable by that user (git fetch and checkout, scripts/build-env.sh)",
+      "docs": "§19",
+      "check": "checkout_writable"
+    }
+  ],
+  "not_steps": [
+    {
+      "docs": "§12.2, §12.3, §13.3",
+      "reason": "What the token scripts do, and troubleshooting tables. The files and directories they name are steps here (§12.1, §13.1, §13.2)."
+    },
+    {
+      "docs": "§14.1",
+      "reason": "A read-only check of a Proxmox permission, needed only when a mapping is not offered."
+    },
+    {
+      "docs": "§18",
+      "reason": "The introduction names clusters.json; writing it is clu01-clusters-file."
+    },
+    {
+      "docs": "§18 \"Add a second cluster\"",
+      "reason": "Done when a cluster is added, not by a release. The API reports each cluster's state and refuses to start with a bad file."
+    },
+    {
+      "docs": "§20.2, §20.5",
+      "reason": "tierguard is installed on the Proxmox nodes, not on the Docker host, with its own read-only check (install.sh --check). The alert rules go to a monitoring host. scripts/deploy.sh never reaches either."
+    }
+  ]
+}

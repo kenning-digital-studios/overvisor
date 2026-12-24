@@ -1,0 +1,3 @@
+Negative control, NOT tierguard: what a guard that acted on `unknown` would do. node3 loses its network for 40 s;
+while the CRM has it `unknown`, vm:503 is set to `stopped` (what tierguard would write). node3 comes back before the
+fence delay and its LRM stops the running guest. This is why tierguard acts only on `fence`.

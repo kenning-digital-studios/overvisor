@@ -1,0 +1,23 @@
+{
+ "final_requested": {
+  "vm:503": "started",
+  "vm:504": "started"
+ },
+ "final_running": {
+  "vm:503": true,
+  "vm:504": true
+ },
+ "moved_off": [
+  "vm:503",
+  "vm:504"
+ ],
+ "log_contains": [
+  "planned: vm:503",
+  "node3's LRM was in shutdown mode"
+ ],
+ "log_absent": [
+  "ha-manager set",
+  "tierguard: hold",
+  "late:"
+ ]
+}
