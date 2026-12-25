@@ -16,7 +16,8 @@ The files are in [`docs/brand/`](brand/). The console, the README and the browse
 | `emblem.svg`, `emblem-on-dark.svg` | the emblem alone: narrow headers, collapsed states |
 | `favicon.svg` | browser tabs. It follows the system's light or dark mode. The same file is `public/favicon.svg` |
 
-In the `-on-dark` files the wordmark and the pillars are white. The arches always keep their colours.
+The emblem is a hexagon, the O, around a V: a regular hexagon in three pieces, every edge at 60°, with one width for the
+bars and one for the gaps. In the `-on-dark` files the wordmark and the hexagon are white. The V always keeps its colours.
 
 **Do** choose the file for the background, and leave clear space around it. **Don't** redraw, recolour, stretch, rotate or
 crop it, add a shadow or an outline, or set the wordmark in a font.

@@ -10,8 +10,8 @@ import { NO_SITE } from '../lib/site'
 function Pair({ light, dark, className = '', testid }) {
   return (
     <span aria-hidden="true" data-testid={testid} className={`shrink-0 ${className}`}>
-      <img src={light} alt="" className="h-[22px] w-auto max-w-none dark:hidden" />
-      <img src={dark} alt="" className="hidden h-[22px] w-auto max-w-none dark:block" />
+      <img src={light} alt="" className="h-6 w-auto max-w-none dark:hidden" />
+      <img src={dark} alt="" className="hidden h-6 w-auto max-w-none dark:block" />
     </span>
   )
 }
