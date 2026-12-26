@@ -312,7 +312,8 @@ class Cluster:
             vmid = int(m[2])
             res = next(r for r in RESOURCES if r.get("vmid") == vmid)
             others = [n for n in NODES if n != m[1]]
-            return ok({"running": int(res["status"] == "running"), "allowed_nodes": others, "not_allowed_nodes": {},
+            # MIG-01: as Proxmox 9.3.1, every other node is in not_allowed_nodes, an allowed one with an empty entry
+            return ok({"running": int(res["status"] == "running"), "allowed_nodes": others, "not_allowed_nodes": {n: {} for n in others},
                        "local_disks": [], "local_resources": [], "mapped-resources": [], "mapped-resource-info": {},
                        "has-dbus-vmstate": 1})
         return None

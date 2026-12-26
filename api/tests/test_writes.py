@@ -297,6 +297,68 @@ def test_migrate_check_route(admin, upstream):
     assert upstream.ops_calls() == [("GET", "/nodes/node2/qemu/218/migrate", {"target": "node4"})]
 
 
+# MIG-01: what Proxmox 9.3.1 answers. Every other node is in not_allowed_nodes, the allowed ones with an empty entry.
+MIG01_ALL_ALLOWED = {"allowed_nodes": ["node2"], "has-dbus-vmstate": 1, "local_disks": [], "local_resources": [], "mapped-resource-info": {},
+                     "mapped-resources": [], "not_allowed_nodes": {"node2": {}}, "running": 1}
+MIG01_ONE_REFUSED = {**MIG01_ALL_ALLOWED, "allowed_nodes": ["node2", "node3"], "not_allowed_nodes": {
+    "node2": {}, "node3": {}, "node4": {"blocking-ha-resources": [{"cause": "node-affinity", "sid": "vm:214"}]}}}
+MIG01_HA = "blocked by HA rules: vm:214 (node-affinity)"
+MIG01_URL = "/api/v1/vms/node1/291/migrate"
+
+
+def mig01_check(admin, target=None):
+    r = admin.get(MIG01_URL, params={"target": target} if target else None)
+    assert r.status_code == 200
+    return r.json()["data"]
+
+
+def test_an_empty_not_allowed_entry_of_an_allowed_node_is_no_refusal(admin, upstream):
+    upstream.cluster.migrate_pre = MIG01_ALL_ALLOWED
+    d = mig01_check(admin)
+    assert d["allowed_nodes"] == ["node2"] and d["not_allowed_nodes"] == {} and d["running"] is True
+    assert mig01_check(admin, "node2")["blockers"] == []
+    n = len(upstream.ops_calls())
+    r = admin.post(MIG01_URL, json={"target": "node2", "online": True}, headers=H)
+    assert r.status_code == 202
+    assert upstream.ops_calls()[n:] == [("GET", "/nodes/node1/qemu/291/migrate", {"target": "node2"}),
+                                        ("POST", "/nodes/node1/qemu/291/migrate", {"target": "node2", "online": "1"})]
+
+
+def test_only_the_node_with_a_reason_is_refused(admin, upstream):
+    upstream.cluster.migrate_pre = MIG01_ONE_REFUSED
+    assert mig01_check(admin)["not_allowed_nodes"] == {"node4": [MIG01_HA]}
+    assert [mig01_check(admin, t)["blockers"] for t in ("node2", "node3", "node4")] == [[], [], [f"node4: {MIG01_HA}"]]
+    r = admin.post(MIG01_URL, json={"target": "node4", "online": True}, headers=H)
+    assert (r.status_code, r.json()["error"], r.json()["blockers"]) == (409, "migrate_blocked", [f"node4: {MIG01_HA}"])
+    assert [c for c in upstream.ops_calls() if c[0] != "GET"] == []  # only the checks were sent
+
+
+@pytest.mark.parametrize("change, refused", [
+    ({"allowed_nodes": ["node3"]}, {"node2": "not allowed", "node4": MIG01_HA}),
+    ({"allowed_nodes": None}, {"node2": "not allowed", "node3": "not allowed", "node4": MIG01_HA}),
+    ({"allowed_nodes": ["node2", "node3", "node4"]}, {"node4": MIG01_HA}),
+], ids=["empty-and-not-in-allowed", "allowed-missing", "a-reason-counts-also-for-an-allowed-node"])
+def test_a_node_proxmox_does_not_clearly_allow_stays_refused(admin, upstream, change, refused):
+    upstream.cluster.migrate_pre = {k: v for k, v in {**MIG01_ONE_REFUSED, **change}.items() if v is not None}
+    assert sorted(mig01_check(admin)["not_allowed_nodes"]) == sorted(refused)
+    for target in ("node2", "node3", "node4"):
+        want = [f"{target}: {refused[target]}"] if target in refused else []
+        assert mig01_check(admin, target)["blockers"] == want
+        r = admin.post(MIG01_URL, json={"target": target, "online": True}, headers=H)
+        assert (r.status_code, r.json().get("blockers", [])) == (409 if want else 202, want)
+    assert [c[2]["target"] for c in upstream.ops_calls() if c[0] == "POST"] == [n for n in ("node2", "node3", "node4") if n not in refused]
+
+
+@pytest.mark.parametrize("allowed", [{"node2": {}}, 1, True, "node2"], ids=["object", "number", "true", "string"])
+def test_allowed_nodes_that_is_no_list_counts_as_missing(admin, upstream, allowed):
+    upstream.cluster.migrate_pre = {**MIG01_ALL_ALLOWED, "allowed_nodes": allowed}
+    d = mig01_check(admin, "node2")
+    assert (d["allowed_nodes"], d["not_allowed_nodes"], d["blockers"]) == ([], {"node2": []}, ["node2: not allowed"])
+    r = admin.post(MIG01_URL, json={"target": "node2", "online": True}, headers=H)
+    assert (r.status_code, r.json()["error"], r.json()["blockers"]) == (409, "migrate_blocked", ["node2: not allowed"])
+    assert [c for c in upstream.ops_calls() if c[0] != "GET"] == []
+
+
 def test_migrate_to_the_same_node_is_400(admin, upstream):
     assert admin.post("/api/v1/vms/node2/218/migrate", json={"target": "node2"}, headers=H).status_code == 400
 

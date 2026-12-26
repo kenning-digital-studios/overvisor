@@ -573,11 +573,13 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         """Proxmox's GET …/migrate answer → what the dialog and the blockers need."""
         raw = raw if isinstance(raw, dict) else {}
         not_allowed = raw.get("not_allowed_nodes") if isinstance(raw.get("not_allowed_nodes"), dict) else {}
+        allowed = [n for n in raw["allowed_nodes"] if isinstance(n, str)] if isinstance(raw.get("allowed_nodes"), list) else []
         info = raw.get("mapped-resource-info") if isinstance(raw.get("mapped-resource-info"), dict) else {}
         return {
             "running": bool(raw.get("running")),
-            "allowed_nodes": [n for n in raw.get("allowed_nodes") or [] if isinstance(n, str)],
-            "not_allowed_nodes": {n: reasons_text(v) for n, v in not_allowed.items()},
+            "allowed_nodes": allowed,
+            # Proxmox 9.3.1 lists every other node here, an allowed one with an empty entry: that is no refusal.
+            "not_allowed_nodes": {n: why for n, v in not_allowed.items() if (why := reasons_text(v)) or n not in allowed},
             "local_disks": [{k: d.get(k) for k in ("volid", "size", "cdrom", "is_unused") if k in d}
                             for d in raw.get("local_disks") or [] if isinstance(d, dict)],
             "local_resources": [str(x) for x in raw.get("local_resources") or []],
