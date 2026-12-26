@@ -157,11 +157,13 @@ export function createOps01(ctx) {
   // api/tests/test_ui04.py checks the API on the same example data). Facts only: an HA guest moves to one of the nodes its
   // rules allow (online, not in maintenance, not where a keep-apart partner runs); no target is predicted.
   // S.o1.moving = { vmid: target } marks a migration in progress (GET /__mock/ha-moving).
+  // PWR-01: `only_node` is true when the session's cluster is this node alone (S.oneNode, GET /__mock/one-node) and no
+  // resource and no HA row names another node.
   function plan(S, node) {
     const ha = haStatusOf(S)
     const services = ha.filter((h) => h.type === 'service')
     const bySid = new Map(services.map((h) => [h.sid, h]))
-    const online = NODES.filter((n) => n !== node && !st(S).maintenance.has(n))
+    const online = S.oneNode ? [] : NODES.filter((n) => n !== node && !st(S).maintenance.has(n))
     const inMaint = st(S).maintenance.has(node)
     const res = sessionResources(S, resources)
     const names = new Map(res.filter((r) => r.type === 'qemu' || r.type === 'lxc').map((r) => [`${r.type === 'lxc' ? 'ct' : 'vm'}:${r.vmid}`, r.name]))
@@ -215,7 +217,8 @@ export function createOps01(ctx) {
     }).sort((a, b) => (a.template - b.template) || String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()) || a.vmid - b.vmid)
     const remaining = services.filter((s) => s.node === node && (s.request_state === 'started' || s.request_state === 'enabled')).map((s) => s.sid)
     return { node, maintenance: inMaint, guests, remaining, empty: remaining.length === 0, candidates: online,
-      armed_state: disarmed ? 'disarmed' : 'armed', disarmed }
+      armed_state: disarmed ? 'disarmed' : 'armed', disarmed,
+      only_node: S.oneNode === node && [...res, ...ha].every((r) => !r.node || r.node === node) }
   }
 
   function activity(S, query) {
@@ -281,8 +284,8 @@ export function createOps01(ctx) {
     }
     if ((m = /^\/nodes\/(node\d)\/power$/.exec(path)) && req.method === 'POST') {
       if (body?.confirm !== m[1]) return refuse(409, 'confirm_mismatch', `Type the node's name (${m[1]}) to confirm`)
-      const running = plan(S, m[1]).remaining
-      if (running.length && !body.ignore_ha) {
+      const { remaining: running, only_node: only } = plan(S, m[1])
+      if (running.length && !body.ignore_ha && !only) {
         if (st(S).maintenance.has(m[1])) return refuse(409, 'still_moving', `Maintenance mode is on but HA has not moved everything off ${m[1]} yet: ${running.join(', ')}. Wait until the node is empty`, { sids: running })
         return refuse(409, 'ha_guests_running', `Started HA guests run on ${m[1]}: ${running.join(', ')}. Turn on maintenance mode first and wait until they have moved`, { sids: running })
       }

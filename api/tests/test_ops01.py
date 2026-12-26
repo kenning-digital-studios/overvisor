@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from app.nodes import only_member
 from tests import apidoc
 from tests.conftest import OPS_SECRET, OPS_TOKEN_ID, ORIGIN, WRITE_HEADERS
 
@@ -350,6 +351,156 @@ def test_node_power_refused_when_quorum_would_be_lost(admin, upstream):
     r = admin.post("/api/v1/nodes/node1/power", json={"command": "reboot", "confirm": "node1", "ignore_ha": True}, headers=H)
     assert (r.status_code, r.json()["error"]) == (409, "offline")
     assert sent(upstream) == []
+
+
+# PWR-01: an only node. /cluster/status as Proxmox VE 9.3.1 answers it on a standalone node: one row, none of type cluster.
+STANDALONE = [{"type": "node", "name": "node1", "id": "node/node1", "nodeid": 0, "online": 1, "local": 1, "level": "",
+               "ip": "10.20.0.21", "cluster-id": "abcdefghijklmnopqrst"}]
+
+
+# Its other two reads, in the real shapes: every row names the node itself. The HA rows are those of a node with one HA guest.
+OWN_RESOURCES = [
+    {"id": "node/node1", "type": "node", "node": "node1", "status": "online", "level": "", "maxcpu": 64},
+    {"id": "qemu/290", "type": "qemu", "node": "node1", "vmid": 290, "name": "render1", "status": "running", "template": 0},
+    {"id": "storage/node1/local", "type": "storage", "node": "node1", "storage": "local", "plugintype": "dir", "shared": 0},
+    {"id": "network/node1/zone/localnetwork", "type": "network", "node": "node1", "network": "localnetwork", "status": "ok"}]
+OWN_HA = [
+    {"id": "quorum", "type": "quorum", "node": "node1", "quorate": 1, "status": "OK"},
+    {"id": "master", "type": "master", "node": "node1", "status": "node1 (active, Mon Oct  5 07:59:57 2026)"},
+    {"id": "fencing", "type": "fencing", "node": "node1", "armed-state": "armed"},
+    {"id": "lrm:node1", "type": "lrm", "node": "node1", "status": "node1 (active, Mon Oct  5 08:00:02 2026)"},
+    {"id": "service:vm:290", "type": "service", "sid": "vm:290", "node": "node1", "state": "started",
+     "crm_state": "started", "request_state": "started"}]
+# One row of another node in either read: the node that answers like a standalone one is a member of a larger cluster.
+OTHER_RESOURCES = [
+    {"id": "node/node2", "type": "node", "node": "node2", "status": "unknown"},
+    {"id": "qemu/214", "type": "qemu", "node": "node2", "vmid": 214, "name": "crm1", "status": "unknown"},
+    {"id": "storage/node2/local", "type": "storage", "node": "node2", "storage": "local", "status": "unknown"}]
+OTHER_HA = [
+    {"id": "service:vm:214", "type": "service", "sid": "vm:214", "node": "node2", "state": "started",
+     "crm_state": "started", "request_state": "started"},
+    {"id": "lrm:node2", "type": "lrm", "node": "node2", "status": "node2 (old timestamp - dead?)"}]
+
+
+def test_only_member():
+    def cluster(**kw):
+        return [{"type": "cluster", "id": "cluster", "name": "acme-lab", "quorate": 1, "version": 1, **kw}]
+    node2 = {**STANDALONE[0], "name": "node2", "id": "node/node2"}
+    assert only_member(STANDALONE, "node1", OWN_RESOURCES, OWN_HA) is True
+    assert only_member(cluster(nodes=1) + STANDALONE, "node1", OWN_RESOURCES, OWN_HA) is True
+    assert only_member(STANDALONE, "node2", OWN_RESOURCES, OWN_HA) is False
+    assert only_member(STANDALONE + [node2], "node1", OWN_RESOURCES, OWN_HA) is False
+    assert only_member(cluster(nodes=3) + STANDALONE, "node1", OWN_RESOURCES, OWN_HA) is False
+    assert only_member(cluster() + STANDALONE, "node1", OWN_RESOURCES, OWN_HA) is False
+    for nodes in ("1", 1.0, True, None):  # not an integer
+        assert only_member(cluster(nodes=nodes) + STANDALONE, "node1", OWN_RESOURCES, OWN_HA) is False, nodes
+    assert only_member([], "node1", OWN_RESOURCES, OWN_HA) is False
+
+
+@pytest.mark.parametrize("row", OTHER_RESOURCES, ids=lambda r: r["type"])
+def test_a_resource_of_another_node_is_not_an_only_member(row):
+    assert only_member(STANDALONE, "node1", [*OWN_RESOURCES, row], OWN_HA) is False
+    assert only_member(STANDALONE, "node1", [row], []) is False
+
+
+@pytest.mark.parametrize("row", OTHER_HA, ids=lambda r: r["type"])
+def test_an_ha_row_of_another_node_is_not_an_only_member(row):
+    assert only_member(STANDALONE, "node1", OWN_RESOURCES, [*OWN_HA, row]) is False
+    assert only_member(STANDALONE, "node1", [], [row]) is False
+
+
+def test_rows_without_a_node_and_rows_of_the_node_itself_change_nothing():
+    unset = [{"id": "/pool/lab", "type": "pool", "pool": "lab"}, {"id": "x", "node": None}, {"id": "y", "node": ""}]
+    assert only_member(STANDALONE, "node1", [], []) is True
+    assert only_member(STANDALONE, "node1", unset, []) is True
+    assert only_member(STANDALONE, "node1", [], unset) is True
+    for row in OWN_RESOURCES:
+        assert only_member(STANDALONE, "node1", [row], []) is True, row["id"]
+    for row in OWN_HA:
+        assert only_member(STANDALONE, "node1", [], [row]) is True, row["id"]
+    assert only_member(STANDALONE, "node1", OWN_RESOURCES + unset, OWN_HA + unset) is True
+
+
+@pytest.fixture
+def one_node(upstream):
+    """node1 alone, with its two guests that HA does not manage. HA status: the quorum and fencing rows only."""
+    c = upstream.cluster
+    c.status = [dict(e) for e in STANDALONE]
+    c.resources = [r for r in c.resources if r.get("node") == "node1" and f"vm:{r.get('vmid')}" not in
+                   {e["sid"] for e in c.services()}]
+    c.ha_status = [{"id": "quorum", "type": "quorum", "node": "node1", "quorate": 1, "status": "OK"},
+                   {"id": "fencing", "type": "fencing", "node": "node1", "armed-state": "standby"}]
+    c.ha_resources, c.ha_rules = [], []
+    upstream.override = lambda path, params: (200, {"data": c.resources}) if path == "/cluster/resources" else None
+    return upstream
+
+
+@pytest.mark.parametrize("command", ["reboot", "shutdown"])
+def test_only_node_power_is_sent_after_the_audit_attempt(admin, one_node, audit_dir, command):
+    before = []
+
+    def hook(request):
+        if request.method == "POST":
+            before.extend(audit_lines(audit_dir))
+    one_node.hook = hook
+    r = admin.post("/api/v1/nodes/node1/power", json={"command": command, "confirm": "node1"}, headers=H)
+    assert r.status_code == 200, r.text
+    assert sent(one_node) == [("POST", "/nodes/node1/status", {"command": command})]
+    assert apidoc.check_call(*sent(one_node)[0]) == []
+    assert [(x["phase"], x["route"], x["target"]) for x in before] == [("attempt", "/api/v1/nodes/{node}/power", {"node": "node1"})]
+    assert [x["phase"] for x in audit_lines(audit_dir)] == ["attempt", "result"]
+
+
+def test_only_node_power_still_needs_the_name_and_an_online_node(admin, one_node):
+    r = admin.post("/api/v1/nodes/node1/power", json={"command": "reboot", "confirm": "node2"}, headers=H)
+    assert (r.status_code, r.json()["error"]) == (409, "confirm_mismatch")
+    one_node.cluster.status[0]["online"] = 0
+    r = admin.post("/api/v1/nodes/node1/power", json={"command": "reboot", "confirm": "node1"}, headers=H)
+    assert (r.status_code, r.json()["error"]) == (409, "offline")
+    assert sent(one_node) == []
+
+
+def test_only_node_power_with_a_started_ha_guest(admin, one_node):
+    one_node.cluster.ha_status.append({"id": "service:vm:290", "type": "service", "sid": "vm:290", "node": "node1",
+                                       "state": "started", "crm_state": "started", "request_state": "started"})
+    r = admin.post("/api/v1/nodes/node1/power", json={"command": "reboot", "confirm": "node1"}, headers=H)
+    assert r.status_code == 200, r.text
+    assert sent(one_node) == [("POST", "/nodes/node1/status", {"command": "reboot"})]
+
+
+def test_maintenance_plan_says_only_node(admin, one_node):
+    assert admin.get("/api/v1/nodes/node1/maintenance").json()["data"]["only_node"] is True
+
+
+@pytest.mark.parametrize("read,row", [("resources", r) for r in OTHER_RESOURCES] + [("ha_status", r) for r in OTHER_HA],
+                         ids=lambda x: x if isinstance(x, str) else x["type"])
+def test_one_row_of_another_node_keeps_the_refusal_and_the_plan_says_so(admin, one_node, read, row):
+    getattr(one_node.cluster, read).append(row)
+    assert admin.get("/api/v1/nodes/node1/maintenance").json()["data"]["only_node"] is False
+    r = admin.post("/api/v1/nodes/node1/power", json={"command": "reboot", "confirm": "node1", "ignore_ha": True}, headers=H)
+    assert (r.status_code, r.json()["error"]) == (409, "quorum")
+    assert r.json()["detail"] == "Without node1 only 0 node(s) stay online and the cluster needs 1 for quorum: refused"
+    assert sent(one_node) == []
+
+
+def test_a_standalone_node_with_all_its_own_rows_is_sent(admin, one_node):
+    one_node.cluster.resources[:], one_node.cluster.ha_status[:] = OWN_RESOURCES, OWN_HA
+    assert admin.get("/api/v1/nodes/node1/maintenance").json()["data"]["only_node"] is True
+    r = admin.post("/api/v1/nodes/node1/power", json={"command": "reboot", "confirm": "node1"}, headers=H)
+    assert r.status_code == 200, r.text
+    assert sent(one_node) == [("POST", "/nodes/node1/status", {"command": "reboot"})]
+
+
+def test_maintenance_plan_of_the_example_cluster_is_not_an_only_node(admin, upstream):
+    assert admin.get("/api/v1/nodes/node1/maintenance").json()["data"]["only_node"] is False
+
+
+def test_two_node_cluster_with_the_other_node_offline_is_still_refused(admin, upstream):
+    rows = [{**e, "nodes": 2} if e["type"] == "cluster" else {**e, "online": int(e["name"] == "node1")}
+            for e in upstream.cluster.status if e["type"] == "cluster" or e["name"] in ("node1", "node2")]
+    upstream.cluster.status = rows
+    r = admin.post("/api/v1/nodes/node1/power", json={"command": "reboot", "confirm": "node1", "ignore_ha": True}, headers=H)
+    assert (r.status_code, r.json()["error"]) == (409, "quorum") and sent(upstream) == []
 
 
 def test_node_power_body_validation(admin, upstream):

@@ -314,3 +314,25 @@ test('global search: nodes open the node page; a UPID finds its task', async ({ 
   await page.getByRole('combobox', { name: /^Search guests/ }).fill('ubuntu')
   await expect(opts().filter({ hasText: 'Search ISO images and templates' })).toBeVisible()
 })
+
+test('PWR-01: an only node: no maintenance mode in the power dialog, every running guest named, one request', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/__mock/one-node')
+  await page.goto('/nodes')
+  await expect(page.getByTestId('node-card')).toHaveCount(1)
+  await page.goto('/nodes/node1')
+  await expect(page.getByTestId('node-guests')).toContainText('render1')  // the plan has loaded
+  await (await menuItem(page, 'node', 'node-reboot')).click()
+  const dlg = page.getByTestId('node-power-dialog')
+  await expect(dlg.getByTestId('power-only-node')).toHaveText('node1 is the only node: its guests cannot move to another node.')
+  await expect(dlg).toContainText('node1 restarts; it is gone for a few minutes. Guests still running on it stop.')
+  await expect(dlg).not.toContainText(/maintenance mode/i)
+  // cache1, files1, kube2, queue1 and web1 are HA-managed; license1 and render1 are not
+  await expect(dlg.getByTestId('power-running')).toHaveText('Running here: cache1, files1, kube2, license1, queue1, render1, web1.')
+  await expect(dlg.getByTestId('power-not-ha')).toHaveCount(0)
+  await page.getByTestId('confirm-input').fill('node1')
+  await page.getByTestId('confirm-submit').click()
+  await expect(page.getByTestId('toast').filter({ hasText: 'Reboot of node1 requested' })).toBeVisible()
+  await expect(page.getByTestId('node-ignore-ha')).toHaveCount(0)
+  expect((await writes(page)).map((x) => [x.method, x.path, x.body])).toEqual([['POST', '/nodes/node1/power', { command: 'reboot', confirm: 'node1' }]])
+})

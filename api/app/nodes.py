@@ -21,7 +21,8 @@ Writes (admin, audited):
 
 Guard rails for power: the typed node name, the node must be online, the rest of the cluster must stay quorate, and
 started HA guests on a node that is not in maintenance mode refuse the request (409 ha_guests_running) unless
-`ignore_ha` is set: the UI offers maintenance mode first and waits for the node to empty.
+`ignore_ha` is set: the UI offers maintenance mode first and waits for the node to empty. On an only node (no cluster,
+or a cluster of one: only_member) just the first two apply: no other node keeps a quorum or could take a guest.
 """
 
 from __future__ import annotations
@@ -306,7 +307,7 @@ def plan_maintenance(node: str, ha_status: list[dict], rules: list[dict], resour
     remaining = [e["sid"] for e in services if e.get("node") == node and e.get("request_state") in ("started", "enabled")]
     return {"node": node, "maintenance": in_maintenance(ha_status, node), "guests": rows, "remaining": remaining,
             "empty": not remaining, "candidates": candidates, "armed_state": armed_state(ha_status),
-            "disarmed": disarmed}
+            "disarmed": disarmed, "only_node": only_member(status, node, resources, ha_status)}
 
 
 def quorum_after(status: list[dict], node: str) -> tuple[bool, int, int]:
@@ -317,6 +318,16 @@ def quorum_after(status: list[dict], node: str) -> tuple[bool, int, int]:
     online_after = sum(1 for e in nodes if e.get("online") and e.get("name") != node)
     need = total // 2 + 1
     return online_after >= need, online_after, need
+
+
+def only_member(status: list[dict], node: str, resources: list[dict], ha_status: list[dict]) -> bool:
+    """PWR-01: `node` is the only node: a standalone one (cluster/status has no `cluster` row) or a cluster of one. A
+    member of a larger cluster without its member list (pmxcfs in local mode) answers cluster/status like a standalone
+    node: so no resource and no HA row may name another node either."""
+    nodes = [e for e in status if e.get("type") == "node"]
+    return (len(nodes) == 1 and nodes[0].get("name") == node
+            and all(type(e.get("nodes")) is int and e["nodes"] == 1 for e in status if e.get("type") == "cluster")
+            and all(not e.get("node") or e["node"] == node for e in [*resources, *ha_status]))
 
 
 def register(app: FastAPI, o) -> None:
@@ -449,18 +460,19 @@ def register(app: FastAPI, o) -> None:
             if body.confirm != node:
                 raise WriteRefused(409, "confirm_mismatch", f"Type the node's name ({node}) to confirm")
             o.invalidate("ha_status", "resources", "status")
-            ha, _rules, _res, status = await inputs()
+            ha, _rules, res, status = await inputs()
             if not any(e.get("type") == "node" and e.get("name") == node and e.get("online") for e in status):
                 raise WriteRefused(409, "offline", f"{node} is offline")
+            alone = only_member(status, node, res, ha)  # PWR-01: no other node keeps a quorum or could take the HA guests
             ok, after, need = quorum_after(status, node)
-            if not ok:
+            if not ok and not alone:
                 raise WriteRefused(409, "quorum", f"Without {node} only {after} node(s) stay online and the cluster needs "
                                                   f"{need} for quorum: refused")
             running = [e["sid"] for e in ha_services(ha) if e.get("node") == node
                        and e.get("request_state") in ("started", "enabled")]
             # Review L1: maintenance must have emptied the node (what the maintenance plan calls `remaining`), not
             # merely been requested; ignore_ha stays the explicit override.
-            if running and not body.ignore_ha:
+            if running and not body.ignore_ha and not alone:
                 if in_maintenance(ha, node):
                     raise WriteRefused(409, "still_moving",
                                        f"Maintenance mode is on but HA has not moved everything off {node} yet: "

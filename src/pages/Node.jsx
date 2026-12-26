@@ -258,14 +258,18 @@ function NodePowerDialog({ node, command, maintenance, plan, onClose }) {
   const [ignoreHa, setIgnoreHa] = useState(false)
   const [haBlock, setHaBlock] = useState(null)
   const verb = command === 'reboot' ? 'Reboot' : 'Shut down'
+  const alone = plan?.only_node === true // PWR-01: nothing can move, so no maintenance mode and no "anyway"
+  const here = alone ? plan.guests.filter((g) => !g.template && g.status === 'running') : []
   return (
     <ConfirmDialog title={`${verb} ${node}?`} confirmName={node} confirmLabel={`${verb} ${node}`} testid="node-power-dialog"
       summary={(
         <>
           <p>{command === 'reboot' ? `${node} restarts; it is gone for a few minutes.` : `${node} powers off and stays off until someone turns it on.`} Guests still running on it stop.</p>
-          {!maintenance && <p>Turn on maintenance mode first so HA moves its guests away; the API refuses while started HA guests run here.</p>}
-          {maintenance && plan?.remaining?.length > 0 && <p>Maintenance mode is on, but HA is still moving {plan.remaining.join(', ')}; the API refuses until the node is empty.</p>}
-          {plan && notHaRunning(plan.guests).length > 0 && <p data-testid="power-not-ha">Not HA-managed and running here: {notHaRunning(plan.guests).map((g) => g.name ?? g.vmid).join(', ')}.</p>}
+          {alone && <p data-testid="power-only-node">{node} is the only node: its guests cannot move to another node.</p>}
+          {here.length > 0 && <p data-testid="power-running">Running here: {here.map((g) => g.name ?? g.vmid).join(', ')}.</p>}
+          {!alone && !maintenance && <p>Turn on maintenance mode first so HA moves its guests away; the API refuses while started HA guests run here.</p>}
+          {!alone && maintenance && plan?.remaining?.length > 0 && <p>Maintenance mode is on, but HA is still moving {plan.remaining.join(', ')}; the API refuses until the node is empty.</p>}
+          {!alone && plan && notHaRunning(plan.guests).length > 0 && <p data-testid="power-not-ha">Not HA-managed and running here: {notHaRunning(plan.guests).map((g) => g.name ?? g.vmid).join(', ')}.</p>}
         </>
       )}
       onConfirm={async () => {
@@ -278,7 +282,7 @@ function NodePowerDialog({ node, command, maintenance, plan, onClose }) {
         toast({ tone: 'ok', title: `${verb} of ${node} requested` })
         invalidate({ node })
       }} onClose={onClose}>
-      {haBlock && (
+      {haBlock && !alone && (
         <label className="flex gap-2 rounded-lg bg-rose-50 p-2 text-rose-950 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-100 dark:ring-rose-400/30">
           <input type="checkbox" checked={ignoreHa} onChange={(e) => setIgnoreHa(e.target.checked)} data-testid="node-ignore-ha" />
           <span>{verb} anyway: HA will fence or recover {haBlock.join(', ')} the hard way.</span>

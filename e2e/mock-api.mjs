@@ -113,7 +113,7 @@ const overlayResource = (S, r) => {
   const g = S.guests[r.vmid]
   return { ...r, status: g.status, name: g.config.name ?? r.name, node: g.node, tags: g.config.tags ?? r.tags, uptime: g.status === 'running' ? r.uptime : 0, cpu: g.status === 'running' ? r.cpu : 0, ...(r.type === 'qemu' ? { template: Number(g.config.template ?? r.template ?? 0) ? 1 : 0 } : {}) }
 }
-const sessionResources = (S, list = resources) => [...list, ...S.extra].filter((r) => !S.removed.has(r.vmid)).map((r) => overlayResource(S, r))
+const sessionResources = (S, list = resources) => [...list, ...S.extra].filter((r) => !S.removed.has(r.vmid)).map((r) => overlayResource(S, r)).filter((r) => !S.oneNode || r.node === S.oneNode)
 
 // UI-02: synthetic guest-agent answers (made up).
 const AGENT = JSON.parse(readFileSync(join(root, 'fixtures/ui-02-synthetic/agent_interfaces.json'), 'utf8')).guests
@@ -140,13 +140,13 @@ function route(S, path, query) {
   const o1 = ops01.read(S, path, query)
   if (o1 !== undefined) return o1
   if (path === '/cluster/resources') return sessionResources(S, resources)
-  if (path === '/cluster/status') return F('cluster_status')
+  if (path === '/cluster/status') return clusterStatusOf(S)
   if (path === '/cluster/ha/status') return haStatusOf(S)
   if (path === '/cluster/ha/rules') return F('ha_rules')
   if (path === '/storage/config') return F('storage_cfg')
   if (path === '/remotes') return []
   if (path === '/nodes') {
-    return resources.filter((r) => r.type === 'node').map((r) => Object.fromEntries(NODE_FIELDS.map((k) => [k, r[k]]))).sort((a, b) => a.node.localeCompare(b.node))
+    return resources.filter((r) => r.type === 'node' && (!S.oneNode || r.node === S.oneNode)).map((r) => Object.fromEntries(NODE_FIELDS.map((k) => [k, r[k]]))).sort((a, b) => a.node.localeCompare(b.node))
   }
   if (path === '/live') {
     const guests = Object.fromEntries(Object.entries(capture.guests).filter(([id]) => !S.removed.has(Number(id))).map(([id, g]) => {
@@ -231,8 +231,15 @@ const HA_SERVICES = () => (F('ha_status') ?? []).filter((h) => h.type === 'servi
 const haManaged = (vmid) => HA_SERVICES().some((h) => h.sid === `vm:${vmid}`)
 // crs ha=dynamic,ha-rebalance-on-start=1: VM 231 goes to node5 before starting.
 const REBALANCE = { 231: 'node5' }
+// PWR-01: with S.oneNode the example cluster is that node alone, in no cluster: cluster/status is its one row, as Proxmox
+// 9.3.1 answers on a standalone node, and the HA status keeps the quorum and fencing rows.
+const clusterStatusOf = (S) => (S.oneNode
+  ? F('cluster_status').filter((e) => e.type === 'node' && e.name === S.oneNode).map((e) => ({ ...e, nodeid: 0, local: 1 }))
+  : F('cluster_status'))
 function haStatusOf(S) {
-  return (F('ha_status') ?? []).map((h) => {
+  const all = F('ha_status') ?? []
+  const rows = S.oneNode ? all.map((h) => (['quorum', 'fencing'].includes(h.type) ? { ...h, node: S.oneNode } : h)).filter((h) => h.node === S.oneNode) : all
+  return rows.map((h) => {
     const vmid = h.type === 'service' ? Number(h.sid.split(':')[1]) : null
     const o = vmid != null ? S.ha[vmid] : null
     return o ? { ...h, state: o.state, crm_state: o.state, node: o.node, request_state: o.request, status: `${h.sid} (${o.node}, ${o.state})` } : h
@@ -642,6 +649,7 @@ const server = createServer((req, res) => {
     S.clusters = ['one', 'two', 'three'].includes(url.searchParams.get('set')) ? url.searchParams.get('set') : 'two'
     return json({ clusters: S.clusters })
   }
+  if (url.pathname === '/__mock/one-node') return json({ node: (sessionOf(req).oneNode = 'node1') }) // PWR-01: the session's cluster is node1 alone
   if (url.pathname === '/__mock/apt') return json(ops01.aptCase(sessionOf(req), url.searchParams)) // UI-05: ?case=broken|bounds|types
   if (url.pathname === '/__mock/vnc/drop') return json(ops01.dropConsole(sessionOf(req)))
   if (url.pathname === '/__mock/vnc') return json(ops01.st(sessionOf(req)).vnc)
