@@ -18,6 +18,9 @@
 #   host_nginx_routes legacy|cluster|legacy,cluster   host nginx routes the console websocket and upload paths as such
 #   host_nginx_has_site             host nginx has a server for OVERVISOR_PUBLIC_HOST on 443
 #                                   (both pass when .env has OVERVISOR_NGINX_SITE_FILE=none: another reverse proxy)
+#   pbs_connection_ok               no backup server is connected, or each one completely: .env's directory, site.json's
+#                                   backup_servers (every required key, no "<fill in>"), and by stat every certificate and token it names, against the
+#                                   optional_host_paths of manual-steps.json
 #   checkout_writable               the live checkout, its .git and .env belong to the deploying user (git, build-env.sh)
 #
 # Environment (set by deploy.sh): PM_DEPLOY_DIR (the live deployment, /opt/overvisor: its .env and checkout, also
@@ -148,6 +151,95 @@ host_nginx_has_site() {
   out="$($PM_SUDO nginx -T 2>/dev/null | python3 "$PM_TOOL" nginx-routes --server host --kinds "" --host-name "$PM_PUBLIC_HOST")" || rc=$?
   printf '%s\n' "$out" | sed 's/^/  /' >&2
   return $rc
+}
+
+# site.json's backup_servers (paths and ids, never a secret) against .env's directory. Prints "!<what is wrong>", or
+# "<path on this host> TAB <the stat it must have>" for every file and directory that the setting needs.
+PBS_WANT_PY='
+import ipaddress, json, re, sys
+from urllib.parse import urlsplit
+manifest, site, base = sys.argv[1:4]
+off = base in ("", "/dev/null")
+MOUNT = "/run/secrets/pbs/"
+KEYS = ("id", "name", "endpoint", "tls_name", "cert", "token_id", "token_file")   # the API needs them all (api/app/site.py)
+def stop(why):
+    print("!" + why)
+    sys.exit(0)
+def unfilled(v):   # does a value still hold a "<fill this in>"?
+    if isinstance(v, (dict, list)):
+        return any(map(unfilled, v.values() if isinstance(v, dict) else v))
+    return isinstance(v, str) and "<" in v
+# The two values that people write by hand, by the rules of the API (_endpoint and parse_backup_servers in api/app/site.py).
+HOST = r"(?=.{1,253}\Z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*"
+def is_ip(v):
+    try:
+        ipaddress.ip_address(v)
+        return "%" not in v
+    except ValueError:
+        return False
+def endpoint_ok(v):
+    try:
+        u = urlsplit(v)
+        return bool(re.fullmatch(r"https://[0-9A-Fa-f.:\[\]]{2,64}/?", v)) and is_ip(u.hostname or "") and (u.port is None or 1 <= u.port <= 65535)
+    except ValueError:
+        return False
+def addresses_ok(v):
+    return isinstance(v, list) and len(v) <= 32 and all(isinstance(a, str) and (re.fullmatch(HOST, a.lower()) or is_ip(a)) for a in v)
+try:
+    with open(site, encoding="utf-8") as f:
+        servers = json.load(f).get("backup_servers") or []
+    if not isinstance(servers, list) or not all(isinstance(s, dict) for s in servers):
+        stop(site + ": backup_servers is not a list of objects")
+except (OSError, ValueError, AttributeError):
+    if off:   # gen01-site-file is the step for the file itself
+        sys.exit(0)
+    stop("cannot read %s, so it is not known which backup servers it names" % (site or "site.json (.env has no OVERVISOR_SITE_FILE)"))
+if off and not servers:
+    sys.exit(0)
+if off:
+    stop("%s names backup servers, but .env has no OVERVISOR_PBS_SECRETS_DIR" % site)
+if not servers:
+    stop(".env sets OVERVISOR_PBS_SECRETS_DIR, but %s has no backup_servers: add the entry, or take the line out of .env" % site)
+base = base.rstrip("/")
+with open(manifest, encoding="utf-8") as f:
+    want = {p["path"].rsplit("/", 1)[1]: "%s|%s|%s" % (p["type"], p["owner"], p["mode"]) for p in json.load(f)["optional_host_paths"]}
+out = [(base, want["pbs"])]
+for s in servers:
+    for key, name in (("cert", "cert.pem"), ("token_file", "token")):
+        path = s.get(key)
+        rel = path[len(MOUNT):] if isinstance(path, str) and path.startswith(MOUNT) else ""
+        if not re.fullmatch("[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*", rel):
+            stop("%s: %s of backup server %s is not a path under %s, where the API sees OVERVISOR_PBS_SECRETS_DIR" % (site, key, s.get("id"), MOUNT))
+        if "/" in rel:
+            out.append(("%s/%s" % (base, rel.rsplit("/", 1)[0]), want["<server-id>"]))
+        out.append(("%s/%s" % (base, rel), want[name]))
+    missing = [k for k in KEYS if not (isinstance(s.get(k), str) and s[k].strip())]
+    if missing:
+        stop("%s: backup server %s has no %s; the API does not start without it" % (site, s.get("id"), ", ".join(missing)))
+    blank = [k for k in s if unfilled(s[k])]
+    if blank:
+        stop("%s: %s of backup server %s still holds a < >, a place to fill in; the API does not start with it" % (site, ", ".join(blank), s["id"]))
+    if not endpoint_ok(s["endpoint"]):
+        stop("%s: endpoint of backup server %s is not https://<IP address>:<port>; the API does not start with it" % (site, s["id"]))
+    if not addresses_ok(s.get("addresses", [])):
+        stop("%s: addresses of backup server %s is not a list of addresses or host names without a port, such as [\"10.30.0.44\"]; the API does not start with it" % (site, s["id"]))
+for path, stat in dict(out).items():
+    print(path + "\t" + stat)
+'
+
+pbs_connection_ok() {
+  local dir site out path want got bad=0
+  env_readable || return 1
+  dir="$(pm_env OVERVISOR_PBS_SECRETS_DIR)" || dir=""
+  site="$(pm_env OVERVISOR_SITE_FILE)" || site=""
+  out="$(python3 -c "$PBS_WANT_PY" "$PM_MANIFEST" "$site" "$dir")" || { echo "  cannot check the backup servers of $site" >&2; return 1; }
+  case "$out" in !*) echo "  ${out#!}" >&2; return 1 ;; esac
+  while IFS=$'\t' read -r path want; do
+    [ -n "$path" ] || continue
+    got="$(pm_stat "$path")"
+    [ "$got" = "$want" ] || { echo "  $path: $got, should be $want" >&2; bad=1; }
+  done <<< "$out"
+  return $bad
 }
 
 checkout_writable() {

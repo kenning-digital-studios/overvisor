@@ -94,7 +94,7 @@ function Aggregates({ o, hour }) {
       <Agg icon={Archive} label="Backups" testid="agg-backups" to="/backups"
         value={!b.known ? 'Unknown' : b.count === 0 ? 'None late' : `${b.count} not backed up`}
         tone={b.count > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}
-        sub={b.known ? `within ${b.hours} h · ${b.count ? b.stale.slice(0, 3).map((x) => x.name).join(', ') + (b.count > 3 ? '…' : '') : 'open for jobs and verification'}` : (b.why ?? 'No backup storage could be read')} />
+        sub={b.known ? (b.count ? b.stale.slice(0, 3).map((x) => x.name).join(', ') + (b.count > 3 ? '…' : '') : 'open for jobs and verification') : (b.why ?? 'No backup storage could be read')} />
     </div>
   )
 }
@@ -409,7 +409,7 @@ export default function ClusterView() {
             { separator: true },
             { id: 'ha', label: 'Open HA', icon: ShieldCheck, testid: 'cluster-open-ha', onSelect: () => navigate('/ha') },
             { id: 'activity', label: 'Open Activity', icon: ActivityIcon, testid: 'cluster-open-activity', onSelect: () => navigate('/activity') },
-            { id: 'backups', label: 'Open Backups', icon: Database, testid: 'cluster-backups', sub: o.backups.known ? `${o.backups.count} without a backup in ${o.backups.hours} h` : 'unknown: needs the ops token', onSelect: () => navigate('/backups') },
+            { id: 'backups', label: 'Open Backups', icon: Database, testid: 'cluster-backups', sub: o.backups.known ? (o.backups.count ? `${o.backups.count} late or never backed up` : 'none late') : 'unknown: needs the ops token', onSelect: () => navigate('/backups') },
           ]} />
         </span>
       </header>

@@ -5,6 +5,7 @@
 /** @typedef {import('./types').FleetReader} FleetReader */
 
 import exampleSite from '/deploy/examples/site.json'
+import { demoCopies } from './demoCopies'
 
 const files = /** @type {Record<string, any>} */ (import.meta.glob('/fixtures/acme-lab/*.json', { eager: true, import: 'default' }))
 
@@ -75,6 +76,11 @@ export const fixturesAdapter = {
   getClusterBackups: async () => {
     const b = cluFile('backups-acme-lab')
     return give({ ...b.data, at: b.fetched_at, stale: false })
+  },
+  // BKP-03: an invented backup server for the example cluster's backups
+  getBackupCopies: async () => {
+    const b = cluFile('backups-acme-lab')
+    return give({ ...demoCopies(b.data, b.fetched_at), at: b.fetched_at, stale: false })
   },
   // TIER-01: invented (fixtures/clu-01-synthetic/held-acme-lab.json): as if tierguard had held two tier-3 guests
   getTiersHeld: async () => give(cluFile('held-acme-lab')?.data ?? []),

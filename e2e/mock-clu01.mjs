@@ -6,6 +6,7 @@
 // api/tests/test_clu01_fixtures.py wrote from the API's own model.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { NOT_CONNECTED, demoCopies } from '../src/data/demoCopies.js'
 
 export function createClu01({ root, fetchedAt }) {
   const J = (name) => JSON.parse(readFileSync(join(root, 'fixtures/clu-01-synthetic', `${name}.json`), 'utf8'))
@@ -33,6 +34,16 @@ export function createClu01({ root, fetchedAt }) {
   const ok = (data, extra = {}) => ({ status: 200, body: { data, fetched_at: fetchedAt(), stale: false, ...extra } })
   const VIEW = { 'acme-lab': () => J('overview-acme-lab'), lab2: () => J('overview-lab2') }
 
+  /** BKP-01: the generated answer, moved in time so that it was read just now (ages and "late" stay as they are). */
+  function backups(cid) {
+    const b = J(`backups-${cid}`)
+    // The screenshots' clock is the example's own day: nothing to move, and a run of a 20:00 job stays at 20:00.
+    const d = process.env.CLOCK_OFFSET_MS ? 0 : Math.round(fetchedAt() - b.fetched_at)
+    const TIMES = new Set(['ctime', 'started', 'ended', 'next_run', 'due'])
+    const moved = JSON.parse(JSON.stringify(b.data), (k, v) => (TIMES.has(k) && typeof v === 'number' ? v + d : v))
+    return { status: 200, body: { ...b, data: moved, fetched_at: fetchedAt() } }
+  }
+
   /** The cluster view's routes for acme-lab and lab2. */
   function view(cid, rest, query) {
     if (rest === '/cluster/overview') {
@@ -40,13 +51,12 @@ export function createClu01({ root, fetchedAt }) {
       return o && { status: 200, body: { ...o, fetched_at: fetchedAt() } }
     }
     if (rest === '/cluster/backups') {
-      // BKP-01: the generated answer, moved in time so that it was read just now (ages and "late" stay as they are).
-      const b = J(`backups-${cid}`)
-      // The screenshots' clock is the example's own day: nothing to move, and a run of a 20:00 job stays at 20:00.
-      const d = process.env.CLOCK_OFFSET_MS ? 0 : Math.round(fetchedAt() - b.fetched_at)
-      const TIMES = new Set(['ctime', 'started', 'ended', 'next_run'])
-      const moved = JSON.parse(JSON.stringify(b.data), (k, v) => (TIMES.has(k) && typeof v === 'number' ? v + d : v))
-      return { status: 200, body: { ...b, data: moved, fetched_at: fetchedAt() } }
+      return backups(cid)
+    }
+    if (rest === '/cluster/backup-copies') {
+      // BKP-03: acme-lab has an invented backup server; lab2 has none.
+      const b = backups(cid).body
+      return ok(cid === 'acme-lab' ? demoCopies(b.data, b.fetched_at) : NOT_CONNECTED)
     }
     if (rest === '/cluster/rrd') {
       const tf = query.get('timeframe') ?? 'hour'

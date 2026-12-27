@@ -9,7 +9,8 @@ browser ──443──▶ reverse proxy (TLS)
                  └─▶ 127.0.0.1:4183  oauth2-proxy (sign-in)                          172.31.255.2
                                      └─▶ overvisor:8080 (static app, nginx)          172.31.255.3
                                          └─ /api/ ─▶ overvisor-api:8000              172.31.255.4
-                                                     └─▶ your Proxmox nodes :8006 (TLS, the cluster's own CA)
+                                                     ├─▶ your Proxmox nodes :8006 (TLS, the cluster's own CA)
+                                                     └─▶ optional: your backup server :8007 (TLS, its own certificate)
 Docker host only: 127.0.0.1:8098 ─▶ overvisor:8080   (no sign-in; for checks; /api/ answers 403)
 ```
 
@@ -283,7 +284,14 @@ scripts/deploy.sh --rollback
 ```
 
 It goes back to the version before the last deploy: commit, images and replaced host files. Then it runs the smoke test.
-It refuses when the kept images do not belong to the recorded commit. The last line is `ROLLBACK_OK …` or `ROLLBACK_FAILED <step>`.
+It refuses when the kept images do not belong to the recorded commit.
+
+**With a backup server connected (§21):** a version from before backup servers does not start while `site.json` has the key `backup_servers`, also with an
+empty list. The script then stops before it changes anything and says so. Take the whole `backup_servers` line out, then run it again. On
+the way to such a version it also stops when `site.json` is not valid JSON. It reads the file with
+`sudo`; when even that cannot open it, it warns and goes on.
+
+The last line is `ROLLBACK_OK …` or `ROLLBACK_FAILED <step>`.
 
 **Take the site offline:** `docker compose down`, and remove the site from the reverse proxy.
 
@@ -340,7 +348,8 @@ Without these lines compose uses `/etc/overvisor/pve/token`, `/etc/overvisor/pve
 ### 12.2 Token scripts
 
 `scripts/overvisor-token.sh read|ops` (bash) and `scripts/New-OvervisorReadToken.ps1` /
-`scripts/Set-OvervisorOpsToken.ps1` (PowerShell 7) do the same. Use whichever suits you.
+`scripts/Set-OvervisorOpsToken.ps1` (PowerShell 7) do the same. Use whichever suits you. The third pair, for a backup server,
+is in §21.1.
 
 | bash | PowerShell | Meaning |
 |---|---|---|
@@ -467,8 +476,10 @@ the reason; the backup jobs are still there.
 
 The **Backups** page of a cluster shows, with the problems first:
 
-- every guest's last backup: its age, size, verification, encryption, location, how many are kept, and the jobs that cover it. A
-  guest is late when it has no backup from the last 36 hours, as on the cluster page. Templates never count as late;
+- every guest, in the columns Guest, Last backup, Age, Copies, Restore points and Jobs. A guest is late when a run of a job that covers it
+  ended, or was due and did not start, without a backup of it; the page gives the reason. Where no job covers the
+  guest, or the last run of one is not known, a fixed limit counts too: no backup from the last 36 hours. The cluster page counts
+  the same guests. Templates never count as late;
 - the guests that no backup job covers, as Proxmox reports them. Proxmox also calls a guest covered when only a disabled job
   names it; the page says so for those guests;
 - the backup jobs, to look at. Change them in Proxmox, Datacenter → Backup. The last scheduled run is "Unknown" when Proxmox's
@@ -480,6 +491,8 @@ The **Backups** page of a cluster shows, with the problems first:
 
 "OK" can be wrong if a job was changed, or a node left the cluster, since the run: Proxmox keeps no record that would show it.
 What could not be read is shown as unknown, never as fresh.
+
+Copies that a Proxmox Backup Server makes in a second place are shown once it is connected: §21.
 
 ## 18. Several clusters
 
@@ -612,6 +625,99 @@ tierguard writes metrics for node_exporter's textfile collector. Suggested Prome
   expr: increase(tierguard_errors_total[10m]) > 0
 ```
 
+## 21. Backup copies: connect a Proxmox Backup Server
+
+Optional. Proxmox knows only the backups in its own storages. When your Proxmox Backup Server copies them on, with a sync job
+to a second datastore or another server, only the backup server knows. Connected, the **Backups** page shows which copies
+each guest has, whether they are current, and how the verify, prune, garbage collection and sync jobs ended. Overvisor only
+reads. Without this section nothing changes.
+
+It takes three things, and `scripts/deploy.sh --check` reports it when only some of them are there:
+
+1. the token and the certificate, in `/etc/overvisor/pbs/<server-id>/` (§21.1);
+2. `OVERVISOR_PBS_SECRETS_DIR` in `.env` and `backup_servers` in `site.json` (§21.2);
+3. the way from the Docker host to port 8007 of the backup server.
+
+**Deploy a version that knows backup servers first.** An older one refuses to start with `backup_servers` in `site.json`. For the same
+reason, take the whole `backup_servers` line out before you go back to an older version; an empty list is refused too (§11).
+
+The backup copies were tried on a new installation of a build from shortly before this version, with the same code for them, and a real
+Proxmox Backup Server 4.2.16: two datastores, one of them on S3 storage, and a sync job between them. `scripts/New-OvervisorPbsToken.ps1` made
+the user and the token there and removed them again, and the Backups page agreed with the backup server. **Not tried on a real server:**
+`scripts/overvisor-token.sh pbs`, a sync from or to a remote, a second backup server, a copy that is behind or missing, a failed job, the
+update of a running installation, and going back.
+
+### 21.1 The token and the certificate
+
+Run on any machine that can `ssh` as root to the backup server, and to the Docker host as a user with `sudo -n`. `--server-id` is a short
+name of your choice, and `--app-host local` is for running on the Docker host itself:
+
+```bash
+scripts/overvisor-token.sh pbs --server-id pbs-a --pbs-host root@10.20.0.44 --app-host deploy@dockerhost --dry-run
+scripts/overvisor-token.sh pbs --server-id pbs-a --pbs-host root@10.20.0.44 --app-host deploy@dockerhost
+```
+
+It creates the user `overvisor@pbs` with the token `overvisor@pbs!console`, which can only read (`docs/PBS-PRIVILEGES.md`), and must print
+`PASS`. It writes these on the Docker host and then prints the entry for `site.json`:
+
+```
+/etc/overvisor/pbs                         0:0 0755
+/etc/overvisor/pbs/<server-id>             0:0 0755
+/etc/overvisor/pbs/<server-id>/cert.pem    0:0 0444           the backup server's certificate (public)
+/etc/overvisor/pbs/<server-id>/token       10098:10098 0400   the token's secret, never printed
+```
+
+If the two directories are there and stricter than 0755, it opens them to 0755: the API could not enter them.
+
+| bash | PowerShell: `scripts/New-OvervisorPbsToken.ps1` | Meaning |
+|---|---|---|
+| `--server-id` | `-ServerId` | the `id` in `site.json`; choose it once |
+| `--pbs-host root@…` | `-PbsHost` | the backup server |
+| `--app-host user@…` or `local` | `-AppHost` | the Docker host |
+| `--datastore`, once per datastore | `-Datastore vault,copy-s3` | what Overvisor may see. Default: all the server has |
+| `--rotate` | `-Rotate` | replace the token. Without it an existing token is never touched |
+| `--remove` | `-Remove` | delete the user, the token and their permissions on the backup server (§21.4) |
+
+`--dry-run`, `--secret-store`, `--vault`, `--base-dir` and `--app-dir` are those of §12.2.
+
+Run it again after adding a datastore, a remote or a sync job, and after the certificate was renewed. **If you chose the datastores
+with `--datastore`, name the same ones every time:** without it the token gets the right to see all of them. Then restart the API:
+`docker compose restart overvisor-api`.
+
+### 21.2 The settings
+
+1. Put the printed entry into `/etc/overvisor/site.json`, inside `"backup_servers": [ ]` (`docs/CONFIG.md`).
+   - `endpoint`: the backup server's IP address. A name is refused. If you gave the script a name, put the address in place of
+     `<its IP address>`: with a `<` left anywhere, a name here, or a port in `addresses` the API does not start, and `scripts/deploy.sh`
+     stops before it changes anything.
+   - `addresses`: printed empty, `[]`. Add what the Proxmox storages call this server, in quotes, if that is something else, for example its address in a storage network. On a
+     node, `pvesm status` lists the storages, and the `server` value of each one of type `pbs` in `/etc/pve/storage.cfg` belongs here. **If it is
+     missing, the guests' copies cannot be found.**
+2. In `.env`: `OVERVISOR_PBS_SECRETS_DIR=/etc/overvisor/pbs`.
+3. `docker compose up -d --force-recreate overvisor-api`, then `scripts/deploy.sh --check`: `bkp04-pbs-connection` must be `ok`, and the smoke
+   test then has one check more.
+
+### 21.3 When it does not work
+
+| Symptom | Cause |
+|---|---|
+| `overvisor-api` restarts | `docker logs overvisor-api` names the setting or file. A version without backup servers says that `backup_servers` is an unknown key |
+| the backup server is shown as not reachable | the way to port 8007, or the certificate was renewed: run §21.1 again, with the same `--datastore` options as before |
+| the token is refused | it was replaced or deleted on the backup server: run §21.1 with `--rotate`, and with the same `--datastore` options as before. If that run says that the backup server has no such token, it was deleted: remove `token` in `/etc/overvisor/pbs/<server-id>/` on the docker host and run it again |
+| the backup server is unknown, and the reason names datastores | the token lacks Datastore.Audit there, or has it without propagation, and a storage or a sync job uses them, or they are mounted and the token sees them. Run §21.1 again; if you use `--datastore`, name the same ones as before and the ones in the reason, no others |
+| a datastore or a sync job is missing | the backup server leaves out what the token may not see, without an error. If you left it out with `--datastore`, that is right and nothing is to be done. Otherwise run §21.1 again: it names every sync job that stays hidden |
+| a removable datastore is not mounted, and no storage or sync job uses it | nothing to be done, and the token needs no right on it |
+| the token script stopped while it replaced the token | it says whether the old token is gone. If it is, or may be, Overvisor cannot read the backup server until the script succeeds: do what it says and run it again |
+
+### 21.4 Disconnect it
+
+1. Take the entry out of `site.json`. If it was the last one, take out the whole `backup_servers` line, because a version from before backup servers refuses an
+   empty list too, and `OVERVISOR_PBS_SECRETS_DIR` in `.env`. Then `docker compose up -d --force-recreate overvisor-api`.
+2. The command of §21.1 with `--remove`. It works with an expired certificate too. If it says that the
+   saved certificate is another one, and the new one has expired: make sure that it is the right server, delete `cert.pem` in
+   `/etc/overvisor/pbs/<server-id>/`, and run it again. It also deletes the permissions that Proxmox Backup Server leaves behind when only the user is deleted.
+3. `sudo rm -r /etc/overvisor/pbs/<server-id>`.
+
 ## Appendix A. Manual redeploy: only if the script itself is broken
 
 Nothing here checks that the host steps are done.
@@ -634,6 +740,7 @@ After a change of `deploy/oauth2-proxy.cfg`: `docker compose up -d --force-recre
 
 ```bash
 cd /opt/overvisor
+# site.json: no "backup_servers" line, not even an empty list, if that version is from before backup servers (§11)
 git checkout "$(sudo cat /root/overvisor.prev_ref)"
 docker image tag overvisor:previous overvisor:latest
 docker image tag overvisor-api:previous overvisor-api:latest

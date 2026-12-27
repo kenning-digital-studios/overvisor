@@ -7,9 +7,9 @@
 /**
  * @typedef {{ ctime: number, size: number|null, verified: 'ok'|'failed'|null, encrypted: boolean|null, volid: string, location: string }} LastBackup
  * @typedef {{ vmid: number, name: string|null, node: string, type: string, template: boolean, count: number, late: boolean,
- *   last: LastBackup|null, jobs: string[], covered: boolean|null }} GuestBackups
+ *   last: LastBackup|null, jobs: string[], covered: boolean|null, late_why?: string|null, late_job?: string|null, due?: number|null }} GuestBackups
  * @typedef {{ vmid: number, name: string|null, count: number, last: LastBackup, node: string, storage: string }} DeletedBackups
- * @typedef {{ state: 'ok'|'failed'|'running'|'unknown', started: number|null, ended: number|null, upid: string|null, why: string|null }} JobRun
+ * @typedef {{ state: 'ok'|'warnings'|'failed'|'running'|'unknown', started: number|null, ended: number|null, upid: string|null, why: string|null }} JobRun
  * @typedef {{ id: string, comment: string|null, enabled: boolean, schedule: string|null, next_run: number|null, storage: string|null,
  *   mode: string|null, all: boolean, pool: string|null, node: string|null, exclude: number[], guests: number[], last: JobRun|null }} BackupJob
  * @typedef {{ known: boolean, why: string|null, hours: number, guests: GuestBackups[], deleted: DeletedBackups[], jobs: BackupJob[],
@@ -53,15 +53,6 @@ export function problemRank(g, known, paused = () => false, at = null) {
   return g.template ? 5 : 4
 }
 
-/** Problems first, the oldest backup first among equals, then by name. @param {ClusterBackups} d */
-export function sortGuests(d) {
-  const paused = onlyDisabled(d)
-  const by = (g) => problemRank(g, d.known, paused, d.at)
-  return [...d.guests].sort((a, b) => by(a) - by(b)
-    || (by(a) < 4 ? (a.last?.ctime ?? 0) - (b.last?.ctime ?? 0) : 0)
-    || String(a.name ?? '').localeCompare(String(b.name ?? '')) || a.vmid - b.vmid)
-}
-
 /**
  * The summary line's figures. null: not known, so the page must say "unknown" and not 0. `late + never` is the cluster
  * tile's "not backed up".
@@ -77,7 +68,6 @@ export function summarize(d) {
     // One guest whose coverage could not be read makes the count unknown, not smaller.
     uncovered: real.some((g) => g.covered == null) ? null : real.filter((g) => g.covered === false).length,
     paused: real.filter(onlyDisabled(d)).length,
-    failed: d.known ? d.guests.filter(failedVerify).length : null,
   }
 }
 
@@ -101,7 +91,7 @@ export function selectionText(j, nameOf) {
 /** A job's short name: its comment, or its id. @param {BackupJob|undefined} j @param {string} id */
 export const jobLabel = (j, id) => j?.comment?.trim() || id
 
-const RUN = { ok: 'OK', failed: 'Failed', running: 'Running', unknown: 'Unknown' }
+const RUN = { ok: 'OK', warnings: 'Warnings', failed: 'Failed', running: 'Running', unknown: 'Unknown' }
 /**
  * A job's last result. Anything but a state we know is "unknown": never "ok" by default.
  * @param {JobRun|null|undefined} r

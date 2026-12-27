@@ -505,14 +505,15 @@ exec(compile(open(prog).read(), "prog", "exec"), {"__name__": "__main__"})
     }
 }
 
-# ---- PESTER-01 review F4: the code both token scripts share cannot drift apart silently ------------------------------
-# The two scripts are standalone (an operator copies one), so the docker host commands and their parsing are duplicated.
-# Every block below must be byte-identical in both; a change to one copy fails here, naming the block, and the
+# ---- PESTER-01 review F4: the code the token scripts share cannot drift apart silently --------------------------------
+# The scripts are standalone (an operator copies one), so the docker host commands and their parsing are duplicated.
+# Every block below must be byte-identical in both Proxmox scripts, and those of the second list in the backup server's
+# too; a change to one copy fails here, naming the block, and the
 # behavioural tests above run against each script separately (so a one-sided change also fails by what it does).
-Describe 'Shared code of the two token scripts (PESTER-01 review F4)' {
+Describe 'Shared code of the token scripts (PESTER-01 review F4)' {
     BeforeAll {
         $script:Parsed = @{}
-        foreach ($f in 'New-OvervisorReadToken.ps1', 'Set-OvervisorOpsToken.ps1') {
+        foreach ($f in 'New-OvervisorReadToken.ps1', 'Set-OvervisorOpsToken.ps1', 'New-OvervisorPbsToken.ps1') {
             $errs = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile("$PSScriptRoot/$f", [ref]$null, [ref]$errs)
             if ($errs) { throw "$f does not parse: $($errs[0])" }
@@ -542,6 +543,18 @@ Describe 'Shared code of the two token scripts (PESTER-01 review F4)' {
         $r.ContainsKey($_) | Should -BeTrue -Because "$_ must exist in New-OvervisorReadToken.ps1"
         $o.ContainsKey($_) | Should -BeTrue -Because "$_ must exist in Set-OvervisorOpsToken.ps1"
         $r[$_] | Should -BeExactly $o[$_] -Because "$_ is shared: change it in both token scripts (PESTER-01 review F4)"
+    }
+    It '<_> is the same in New-OvervisorPbsToken.ps1' -ForEach @(
+        '$script:FileInspectPy', '$script:FileWritePy', 'function Set-ProtectedFile',
+        '$script:ClusterIdRe', '$script:PveHostRe', '$script:RecordRe', '$script:ReservedIds', '$script:SiteDefaults',
+        'function Get-SiteSettings', 'function Set-Site', 'function Use-BaseDir',
+        'function Invoke-Native', 'function Invoke-Docker', 'function Invoke-Op', 'function Format-ShWord', 'function Step',
+        'function Get-Sha256Hex', 'function ConvertFrom-JsonText', 'function Get-Prop', 'function Text'
+    ) {
+        $r = $script:Parsed['New-OvervisorReadToken.ps1']; $b = $script:Parsed['New-OvervisorPbsToken.ps1']
+        $r.ContainsKey($_) | Should -BeTrue
+        $b.ContainsKey($_) | Should -BeTrue -Because "$_ must exist in New-OvervisorPbsToken.ps1"
+        $b[$_] | Should -BeExactly $r[$_] -Because "$_ is shared: change it in all three token scripts"
     }
 }
 

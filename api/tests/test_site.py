@@ -114,11 +114,11 @@ def test_node_names_come_from_the_cluster_only(make, upstream):
 
 def test_named_backup_locations_join_pbs_storages_only():
     from app.content import backup_locations
-    sts = [{"storage": "a", "type": "pbs", "server": "pbs.acme.example", "datastore": "main"},
-           {"storage": "b", "type": "pbs", "server": "10.20.0.34", "datastore": "main"},
+    sts = [{"storage": "a", "type": "pbs", "server": "pbs.acme.example", "datastore": "vault"},
+           {"storage": "b", "type": "pbs", "server": "10.20.0.34", "datastore": "vault"},
            {"storage": "c", "type": "dir"}]
     assert [x["storages"] for x in backup_locations(sts)] == [["a"], ["b"], ["c"]]
-    assert [x["storages"] for x in backup_locations(sts, (("Main", ("a", "b", "c")),))] == [["a", "b"], ["c"]]
+    assert [x["storages"] for x in backup_locations(sts, (("Vault", ("a", "b", "c")),))] == [["a", "b"], ["c"]]
 
 
 def test_load_site_reads_the_file(tmp_path):

@@ -104,11 +104,11 @@ def test_every_call_in_pve_ops_goes_through_the_audited_wrapper():
     assert src.count("ws_connect(") == 1 and "._conn" not in "".join(p.read_text() for p in _py_sources() if p.name != "pve_ops.py")
 
 
-def test_only_the_four_http_modules_use_httpx():
+def test_only_the_five_http_modules_use_httpx():
     users = {p.relative_to(API).as_posix() for p in _py_sources() if "import httpx" in p.read_text()}
     # app/alerts.py reads the monitoring's Alertmanager (OPS-01). PROV-01's modules (prov, jobs, state) make no HTTP call of
     # their own: reads go through PveClient.get, writes through PveOpsClient.call.
-    assert users == {"app/pve.py", "app/pve_ops.py", "app/auth.py", "app/alerts.py"}
+    assert users == {"app/pve.py", "app/pve_ops.py", "app/auth.py", "app/alerts.py", "app/pbs.py"}
     # auth.py: one GET to Entra's keys, and one place (GET too) for another provider's discovery document and keys
     auth = (API / "app" / "auth.py").read_text()
     assert sorted(re.findall(r"\bc\.(\w+)\(", auth)) == ["get", "stream"]
@@ -167,8 +167,8 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         "/api/v1/vms/{node}/{vmid}/ips", "/api/v1/ips",
         # CLU-01: the registry with a live summary (root), the cluster view and its charts (per cluster)
         "/api/v1/clusters", "/api/v1/cluster/overview",
-        # BKP-01: the Backups page
-        "/api/v1/cluster/backups", "/api/v1/site", "/api/v1/cluster/rrd",
+        # BKP-01, BKP-02: the Backups page
+        "/api/v1/cluster/backups", "/api/v1/cluster/backup-copies", "/api/v1/site", "/api/v1/cluster/rrd",
         # OIDC-01: ends our session and the provider's
         "/api/v1/sign-out",
         # TIER-01: "Held after failure" (tierguard's holds, from the HA comments)
@@ -259,3 +259,10 @@ def test_every_ops01_write_route_declares_the_write_gate(settings):
         if hasattr(r, "methods") and (r.path, tuple(sorted(r.methods))) in OPS01_WRITES:
             deps = [d.call.__name__ for d in r.dependant.dependencies]
             assert "write_gate" in deps, r.path
+
+
+def test_install_md_removes_each_token_before_its_user():
+    """Deleting only the user leaves the token's secret line in /etc/pve/priv/token.cfg on the node."""
+    lines = (API.parent / "docs/INSTALL.md").read_text().splitlines()
+    for user in ("overvisor@pve", "overvisor-ops@pve"):
+        assert lines.index(f"pveum user token remove {user} console") < lines.index(f"pveum user delete {user}")

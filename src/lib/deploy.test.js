@@ -130,6 +130,7 @@ describe('docker-compose.yml', () => {
         // GEN-01: site.json, required (compose stops without it)
         { type: 'bind', source: "${OVERVISOR_SITE_FILE:?set OVERVISOR_SITE_FILE in .env (this deployment's site.json; start from deploy/examples/site.json)}", target: '/etc/overvisor/site.json', read_only: true, bind: { create_host_path: false } },
         { type: 'bind', source: '${OVERVISOR_PVE_SECRETS_DIR:-/etc/overvisor/pve}', target: '/run/secrets/pve', read_only: true, bind: { create_host_path: false } },
+        { type: 'bind', source: '${OVERVISOR_PBS_SECRETS_DIR:-/dev/null}', target: '/run/secrets/pbs', read_only: true, bind: { create_host_path: false } },
         ...SIGNIN_BINDS,
         { type: 'bind', source: '${OVERVISOR_STATE_HOST_DIR:-/var/lib/overvisor/state}', target: '/var/lib/overvisor-api/state', read_only: false, bind: { create_host_path: false } },
       ])

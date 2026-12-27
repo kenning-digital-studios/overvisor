@@ -6,7 +6,8 @@
 #   scripts/deploy.sh <ref>          deploy a commit or branch that is on origin/main
 #   scripts/deploy.sh --check        read-only: manual-step checks + drift + owners/modes + smoke against what runs now
 #   scripts/deploy.sh --rollback     back to the recorded previous ref and images (and host files the last deploy
-#                                    installed), then smoke
+#                                    installed), then smoke. Stops first when site.json has backup_servers and the previous
+#                                    version does not know that key (BKP-07)
 # options:
 #   --confirm <id>                   accept a failing manual-step check you have checked by hand (repeatable);
 #                                    drift:<host path> accepts a drifted host file as it is
@@ -239,7 +240,7 @@ preflight() {
   if [ "$need_clean" = 1 ]; then
     local dirty
     dirty="$(git --no-optional-locks status --porcelain)"   # never rewrites .git/index (review N3)
-    [ -z "$dirty" ] || stop "the working tree is not clean: $(printf '%s' "$dirty" | head -3 | tr '\n' ' ')" "git status; commit nothing here: git stash -u or git checkout -- <file>"
+    [ -z "$dirty" ] || stop "the working tree is not clean: $(printf '%s' "$dirty" | sed -n 1,3p | tr '\n' ' ')" "git status; commit nothing here: git stash -u or git checkout -- <file>"
   fi
   if [ "$fetch" = 1 ]; then
     git fetch --quiet origin || stop "git fetch origin failed" "check $u's access to the remote (git remote -v), then: git fetch origin"
@@ -263,7 +264,7 @@ resolve_target() {
   local t
   if t="$(git rev-parse --verify -q "refs/remotes/origin/$REF^{commit}")"; then :
   elif t="$(git rev-parse --verify -q "$REF^{commit}")"; then :
-  else stop "ref $REF does not resolve (after git fetch origin)" "git log --oneline origin/main | head; deploy a commit or branch that exists"; fi
+  else stop "ref $REF does not resolve (after git fetch origin)" "git log --oneline -10 origin/main; deploy a commit or branch that exists"; fi
   TARGET="$t"
   if ! git merge-base --is-ancestor "$TARGET" refs/remotes/origin/main; then
     [ $ALLOW_BRANCH = 1 ] || stop "$REF ($TARGET) is not on origin/main" "merge it to main first, or add --allow-branch for a deliberate branch deploy"
@@ -293,13 +294,20 @@ stage_release() {  # the release's data and helpers, from the target commit (not
   stage_running_steps
 }
 
+# No pipe into grep -q here: grep stops at its match, and under pipefail the writer's SIGPIPE then counts as "not found".
+has_step() {  # has_step <steps.tsv> <id>
+  local id
+  while IFS=$'\t' read -r id _; do [ "$id" != "$2" ] || return 0; done < "$1"
+  return 1
+}
+
 is_new_step() {  # new in this release: absent from the running release's manifest; for a running release from before
                  # manual-steps.json existed, introduced (a date) after the running ref was committed
   local id=$1 intro=$2
   [ -n "$RUNNING" ] || return 0
   git cat-file -e "$RUNNING^{commit}" 2>/dev/null || return 0
   if [ -f "$STAGE/running-steps.tsv" ]; then
-    cut -f1 "$STAGE/running-steps.tsv" | grep -qx -- "$id" && return 1
+    has_step "$STAGE/running-steps.tsv" "$id" && return 1
     return 0
   fi
   [[ ! "$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%d "$RUNNING")" < "$intro" ]] && return 1
@@ -366,7 +374,7 @@ check_confirm_ids() {
   local c
   for c in "${CONFIRMS[@]+"${CONFIRMS[@]}"}"; do
     case "$c" in drift:*) continue ;; esac
-    cut -f1 "$STAGE/steps.tsv" | grep -qx -- "$c" || stop "--confirm $c: no such step in manual-steps.json" "use one of: $(cut -f1 "$STAGE/steps.tsv" | tr '\n' ' ')"
+    has_step "$STAGE/steps.tsv" "$c" || stop "--confirm $c: no such step in manual-steps.json" "use one of: $(cut -f1 "$STAGE/steps.tsv" | tr '\n' ' ')"
   done
 }
 
@@ -763,7 +771,7 @@ do_rollback() {
     stop "a deploy installed host files and stopped before its rollback point ($(echo $pending)); --rollback would not undo them by itself and would also take the site back to the release before the one running now; nothing has been changed" \
       "undo them with the commands above, then sudo rm $(echo $pending); run --rollback again only to go back to the previous release"
   fi
-  prev="$($SUDO cat "$(hp "$PREV_REF")" 2>/dev/null | head -n 1)" || true
+  prev="$($SUDO cat "$(hp "$PREV_REF")" 2>/dev/null | sed -n 1p)" || true
   [ -n "$prev" ] || stop "no $PREV_REF: no deploy recorded a rollback point" "DEPLOY.md appendix B (manual rollback)"
   git cat-file -e "$prev^{commit}" 2>/dev/null || stop "previous ref $prev is not in this checkout" "git fetch origin"
   local rev
@@ -774,6 +782,7 @@ do_rollback() {
     [ "$rev" = "$prev" ] || stop "$img:previous carries ref $rev, not $prev ($PREV_REF): the rollback point does not match; nothing has been changed" \
       "docker image ls $img; DEPLOY.md appendix B (manual rollback)"
   done
+  older_version_starts "$prev"
   TARGET="$prev"
   stage_release "$TARGET"
   git checkout --quiet --detach "$prev" || stop "git checkout $prev failed" "git status"
@@ -801,6 +810,42 @@ do_rollback() {
   write_record ok
   summary
   FINAL_OK="$OK_WORD $VERSION $prev"
+}
+
+# BKP-07: a version from before backup servers refuses the key backup_servers in site.json, also with an empty list, and its
+# API then does not start. So stop here, before the first change. Whether it knows the key is read from its own
+# api/app/site.py (where the keys are listed), at the commit that both :previous images carry. A site.json that cannot be opened does not
+# hold a rollback up: nothing says that the key is there. One that is no JSON object does: no version starts with it, and
+# taking out the last line leaves a comma. It is copied with sudo, as the API can read a file in a folder that is closed to this
+# user; it is never a secret, and nothing from it is printed.
+# Only this key is looked for. The older version refuses every key it does not know, but so does the running one: another such key can
+# only come from an edit made since the API started (or the running one does not start either), and to run an older version's code here to judge the file is more than a rollback should do.
+older_version_starts() {
+  local prev=$1 site found
+  git show "$prev:api/app/site.py" > "$STAGE/prev-site.py" 2>/dev/null || : > "$STAGE/prev-site.py"
+  case "$(< "$STAGE/prev-site.py")" in *'"backup_servers"'*) return 0 ;; esac
+  site="$(python3 "$TOOL" env-get "$DEPLOY_DIR/.env" OVERVISOR_SITE_FILE)" || site=""
+  [ -n "$site" ] && $SUDO cat "$site" > "$STAGE/site.json" 2>/dev/null || rm -f "$STAGE/site.json"
+  found="$(python3 - "$STAGE/site.json" <<'EOF'
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        site = json.load(f)
+    print("not-json" if not isinstance(site, dict) else "key" if "backup_servers" in site else "no-key")
+except OSError:
+    print("unreadable")
+except ValueError:
+    print("not-json")
+EOF
+)" || found=unreadable
+  case "$found" in
+    no-key) ;;
+    key) stop "$site has the key \"backup_servers\", which the version to go back to ($prev) does not know: it would not start; nothing has been changed" \
+           "keep a copy of $site, take the whole \"backup_servers\" line out of it, up to its closing ] (an empty list is refused too), then: scripts/deploy.sh --rollback" ;;
+    not-json) stop "$site is not a JSON object, so no version starts with it; nothing has been changed" \
+                "python3 -m json.tool $site shows where (a comma left before the last } is a common one); correct it, then: scripts/deploy.sh --rollback" ;;
+    *) echo "warning: cannot read ${site:-site.json (.env has no OVERVISOR_SITE_FILE)}. If it has the key \"backup_servers\", the version to go back to does not start: take that line out" ;;
+  esac
 }
 
 restore_host_files() {

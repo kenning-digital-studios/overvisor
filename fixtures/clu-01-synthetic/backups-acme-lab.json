@@ -37,6 +37,7 @@
    {
     "count": 5,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649",
      "backup-081098d4-79c7"
@@ -50,6 +51,8 @@
      "volid": "backup-a:backup/vm/205/2026-10-04T20:01:51Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "db1",
     "node": "node3",
     "template": false,
@@ -59,6 +62,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649",
      "backup-081098d4-79c7"
@@ -72,6 +76,8 @@
      "volid": "backup-a:backup/vm/210/2026-10-04T20:02:16Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "erp1",
     "node": "node5",
     "template": false,
@@ -81,6 +87,7 @@
    {
     "count": 5,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -93,6 +100,8 @@
      "volid": "backup-a:backup/vm/214/2026-10-04T20:01:53Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "crm1",
     "node": "node4",
     "template": false,
@@ -102,6 +111,7 @@
    {
     "count": 5,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -114,6 +124,8 @@
      "volid": "backup-a:backup/vm/218/2026-10-04T20:01:49Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "shop1",
     "node": "node2",
     "template": false,
@@ -123,6 +135,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -135,6 +148,8 @@
      "volid": "backup-a:backup/vm/224/2026-10-04T20:02:30Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "files1",
     "node": "node1",
     "template": false,
@@ -144,6 +159,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -156,6 +172,8 @@
      "volid": "backup-a:backup/vm/227/2026-10-04T20:02:33Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "cms1",
     "node": "node2",
     "template": false,
@@ -165,6 +183,7 @@
    {
     "count": 5,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -177,6 +196,8 @@
      "volid": "backup-a:backup/vm/231/2026-10-04T20:01:43Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "demo1",
     "node": "node3",
     "template": false,
@@ -186,6 +207,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -198,6 +220,8 @@
      "volid": "backup-a:backup/vm/236/2026-10-04T20:02:42Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "helpdesk1",
     "node": "node5",
     "template": false,
@@ -207,6 +231,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -219,6 +244,8 @@
      "volid": "backup-a:backup/vm/242/2026-10-04T20:02:48Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "jobs1",
     "node": "node5",
     "template": false,
@@ -228,6 +255,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-4e4f6fc2-8b38"
     ],
@@ -240,6 +268,8 @@
      "volid": "backup-a-enc:backup/vm/245/2026-10-04T20:02:51Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "mail1",
     "node": "node2",
     "template": false,
@@ -249,6 +279,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -261,6 +292,8 @@
      "volid": "backup-a:backup/vm/248/2026-10-04T20:02:54Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "stock1",
     "node": "node3",
     "template": false,
@@ -270,6 +303,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -282,6 +316,8 @@
      "volid": "backup-a:backup/vm/251/2026-10-04T20:02:57Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "web1",
     "node": "node1",
     "template": false,
@@ -291,6 +327,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -303,6 +340,8 @@
      "volid": "backup-a:backup/vm/252/2026-10-04T20:02:58Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "web2",
     "node": "node5",
     "template": false,
@@ -312,6 +351,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -324,6 +364,8 @@
      "volid": "backup-a:backup/vm/258/2026-10-04T20:03:04Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "phone1",
     "node": "node2",
     "template": false,
@@ -333,6 +375,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -345,6 +388,8 @@
      "volid": "backup-a:backup/vm/261/2026-10-04T20:03:07Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "cache1",
     "node": "node1",
     "template": false,
@@ -354,6 +399,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -366,6 +412,8 @@
      "volid": "backup-a:backup/vm/265/2026-10-04T20:03:11Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "queue1",
     "node": "node1",
     "template": false,
@@ -375,6 +423,7 @@
    {
     "count": 5,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -387,6 +436,8 @@
      "volid": "backup-a:backup/vm/266/2026-10-04T20:02:00Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "queue2",
     "node": "node4",
     "template": false,
@@ -396,6 +447,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -408,6 +460,8 @@
      "volid": "backup-a:backup/vm/271/2026-10-04T20:03:17Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "kube1",
     "node": "node4",
     "template": false,
@@ -417,6 +471,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -429,6 +484,8 @@
      "volid": "backup-a:backup/vm/272/2026-10-04T20:03:18Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "kube2",
     "node": "node1",
     "template": false,
@@ -438,6 +495,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -450,6 +508,8 @@
      "volid": "backup-a:backup/vm/273/2026-10-04T20:03:19Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "kube3",
     "node": "node5",
     "template": false,
@@ -459,6 +519,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -471,6 +532,8 @@
      "volid": "backup-a:backup/vm/281/2026-10-04T20:03:27Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "build1",
     "node": "node3",
     "template": false,
@@ -480,6 +543,7 @@
    {
     "count": 2,
     "covered": true,
+    "due": 1791144000,
     "jobs": [
      "backup-4e4f6fc2-8b38"
     ],
@@ -492,6 +556,8 @@
      "volid": "backup-a-enc:backup/vm/290/2026-10-02T20:03:36Z"
     },
     "late": true,
+    "late_job": "backup-4e4f6fc2-8b38",
+    "late_why": "The run that started 2026-10-04 20:00 UTC failed without a backup of this guest",
     "name": "render1",
     "node": "node1",
     "template": false,
@@ -501,9 +567,12 @@
    {
     "count": 0,
     "covered": false,
+    "due": null,
     "jobs": [],
     "last": null,
     "late": true,
+    "late_job": null,
+    "late_why": null,
     "name": "license1",
     "node": "node1",
     "template": false,
@@ -513,6 +582,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -525,6 +595,8 @@
      "volid": "backup-a:backup/vm/901/2026-10-04T20:02:28Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "debian-13-cloud",
     "node": "node4",
     "template": true,
@@ -534,6 +606,7 @@
    {
     "count": 4,
     "covered": true,
+    "due": null,
     "jobs": [
      "backup-d4976eeb-6649"
     ],
@@ -546,6 +619,8 @@
      "volid": "backup-a:backup/vm/902/2026-10-04T20:02:29Z"
     },
     "late": false,
+    "late_job": null,
+    "late_why": null,
     "name": "windows-server",
     "node": "node4",
     "template": true,

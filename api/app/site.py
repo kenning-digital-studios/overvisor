@@ -12,6 +12,7 @@ mounted read-only); deploy/examples/site.json is a complete example, docs/CONFIG
      "origin": "https://overvisor.acme.example",                                       environment (then both must agree)
      "alerts_url": "http://10.20.0.60:9093/api/v2/alerts",                             likewise
      "backup_locations": [{"name": "Offsite", "storages": ["pbs-a", "pbs-b"]}],        optional
+     "backup_servers": [{"id": "pbs-a", "name": "Backup server A", …}],               optional (parse_backup_servers)
      "primary_ip": {"skip_interfaces": ["docker*"], "skip_ranges": ["172.17.0.0/16"]}, optional
      "deploy": {"default_template": 901}}                                              optional
 
@@ -43,7 +44,17 @@ IFACE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,31}\*?\Z")
 LOCATION_RE = re.compile(r"^[^\x00-\x1f<>]{1,63}\Z")
 COLORS = ("red", "amber", "green", "violet", "blue", "neutral")
 URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._~/{}@:+%-]*)?\Z")
-KEYS = {"name", "source_url", "timezone", "tags", "sign_in", "origin", "alerts_url", "backup_locations", "primary_ip", "deploy"}
+KEYS = {"name", "source_url", "timezone", "tags", "sign_in", "origin", "alerts_url", "backup_locations", "backup_servers",
+        "primary_ip", "deploy"}
+# BKP-02: a Proxmox Backup Server. The ids are PBS's own (SAFE_ID_REGEX, DATASTORE_SCHEMA in Proxmox's pbs-api-types).
+SERVER_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}\Z")
+PBS_ID = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
+DATASTORE_RE = re.compile(rf"^(?=.{{3,32}}\Z){PBS_ID}\Z")
+HOST_RE = re.compile(r"^(?=.{1,253}\Z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\Z")
+PBS_TOKEN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+![A-Za-z0-9._-]+\Z")
+PBS_PORT = 8007
+SERVER_KEYS = {"id", "name", "endpoint", "tls_name", "cert", "token_id", "token_file", "addresses", "labels"}
+SERVER_OPTIONAL = {"addresses", "labels"}
 SIGN_IN = ("tenant_id", "client_id", "view_group", "admin_group")
 # Interfaces and ranges that are never "the VM's address", whatever the site: container bridges, VPN tunnels, Docker's
 # default address pools. site.json's primary_ip replaces either list.
@@ -66,6 +77,22 @@ class Tags:
 
 
 @dataclass(frozen=True)
+class BackupServer:
+    """BKP-02: one Proxmox Backup Server. Only id, name and labels ever reach the browser."""
+    id: str
+    name: str
+    endpoint: str  # https://<address>:<port>
+    host: str
+    port: int
+    tls_name: str
+    cert: str
+    token_id: str
+    token_file: str
+    addresses: tuple[str, ...] = ()  # lower case, like host
+    labels: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Site:
     name: str = "Overvisor"
     source_url: str = ""
@@ -75,6 +102,7 @@ class Site:
     origin: str = ""
     alerts_url: str | None = None  # None: not in the file; "": alerts off
     backup_locations: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    backup_servers: tuple[BackupServer, ...] = ()
     skip_interfaces: tuple[str, ...] = SKIP_INTERFACES
     skip_ranges: tuple[str, ...] = SKIP_RANGES
     default_template: int | None = None
@@ -132,6 +160,78 @@ def _tags(v) -> Tags:
         if not TAG_RE.fullmatch(tag.lower()) or color not in COLORS:
             raise SiteError(f"site.json: tags.colors: each is a tag with one of {', '.join(COLORS)}")
     return Tags(**out, colors={k.lower(): v for k, v in colors.items()})
+
+
+def _endpoint(v, where: str) -> tuple[str, str, int]:
+    """(endpoint, host, port). By address only: what the certificate is checked against is `tls_name`."""
+    try:
+        if not isinstance(v, str) or not re.fullmatch(r"https://[0-9A-Fa-f.:\[\]]{2,64}/?", v):
+            raise ValueError
+        u = urlsplit(v)
+        host, port = ipaddress.ip_address(u.hostname or ""), PBS_PORT if u.port is None else u.port
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except ValueError:
+        raise SiteError(f"{where}: endpoint must be https://<IP address>:<port>") from None
+    return f"https://{f'[{host}]' if host.version == 6 else host}:{port}", str(host), port
+
+
+def parse_backup_servers(rows) -> tuple[BackupServer, ...]:
+    """[{"id": "pbs-a", "name": "Backup server A", "endpoint": "https://10.20.0.44:8007",
+         "tls_name": "pbs-a.acme.example",            the name in the certificate
+         "cert": "/run/secrets/pbs/pbs-a/cert.pem",   the server's own certificate, or the CA that signed it
+         "token_id": "overvisor@pbs!console", "token_file": "/run/secrets/pbs/pbs-a/token",
+         "addresses": ["10.30.0.44"],                 optional: other addresses the Proxmox storages use for it
+         "labels": {"copy-s3": "Offsite"}}]           optional: a display name per datastore
+    Messages name the entry and the key, never a value that could be a secret in the wrong place."""
+    from .clusters import PATH_RE  # it imports config, which imports this module
+    if not isinstance(rows, list) or len(rows) > 16:
+        raise SiteError("site.json: backup_servers must be a list of at most 16 servers")
+    out, ids, owner = [], set(), {}
+    for i, r in enumerate(rows):
+        where = f"backup_servers[{i}]"
+        _object(r, where, SERVER_KEYS)
+        where = f"site.json: {where}"
+        missing = sorted(SERVER_KEYS - SERVER_OPTIONAL - set(r))
+        if missing:
+            raise SiteError(f"{where}: missing {', '.join(missing)}")
+        for key, pattern, what in (("id", SERVER_ID_RE, "match [a-z][a-z0-9-]{1,30}"),
+                                   ("name", LOCATION_RE, "be plain text (63 characters at most)"),
+                                   ("token_id", PBS_TOKEN_ID_RE, "look like user@realm!tokenname"),
+                                   ("cert", PATH_RE, "be an absolute file path"),
+                                   ("token_file", PATH_RE, "be an absolute file path")):
+            if not isinstance(r[key], str) or not pattern.fullmatch(r[key]) or (pattern is PATH_RE and ".." in r[key]):
+                raise SiteError(f"{where}: {key} must {what}")
+        if r["id"] in ids:
+            raise SiteError(f"{where}: id {r['id']} is listed twice")
+        ids.add(r["id"])
+        endpoint, host, port = _endpoint(r["endpoint"], where)
+        if not isinstance(r["tls_name"], str) or not HOST_RE.fullmatch(r["tls_name"].lower()):
+            raise SiteError(f"{where}: tls_name must be the host name in the server's certificate")
+        addresses = r.get("addresses", [])
+        if not isinstance(addresses, list) or len(addresses) > 32 or \
+                not all(isinstance(a, str) and (HOST_RE.fullmatch(a.lower()) or _is_ip(a)) for a in addresses):
+            raise SiteError(f"{where}: addresses must be a list of addresses or host names, without a port")
+        addresses = tuple(a.lower() for a in addresses)
+        for a in {host, *addresses}:
+            if owner.setdefault((a, port), r["id"]) != r["id"]:
+                raise SiteError(f"{where}: {owner[(a, port)]} has the same address and port")
+        labels = r.get("labels", {})
+        if not isinstance(labels, dict) or not all(
+                DATASTORE_RE.fullmatch(k) and isinstance(v, str) and LOCATION_RE.fullmatch(v) for k, v in labels.items()):
+            raise SiteError(f"{where}: labels must give datastores a name in plain text (63 characters at most)")
+        out.append(BackupServer(id=r["id"], name=r["name"], endpoint=endpoint, host=host, port=port, tls_name=r["tls_name"].lower(),
+                                cert=r["cert"], token_id=r["token_id"], token_file=r["token_file"], addresses=addresses,
+                                labels=dict(labels)))
+    return tuple(out)
+
+
+def _is_ip(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+        return "%" not in text
+    except ValueError:
+        return False
 
 
 def parse_site(raw: str) -> Site:
@@ -196,7 +296,7 @@ def parse_site(raw: str) -> Site:
     if tpl is not None and (not isinstance(tpl, int) or isinstance(tpl, bool) or not 100 <= tpl <= 999_999_999):
         raise SiteError("site.json: deploy.default_template must be a VM id or null")
     return Site(name=name, source_url=source_url, timezone=zone, tags=_tags(d["tags"]), sign_in=dict(sign_in), origin=origin, alerts_url=alerts,
-                backup_locations=tuple(locations), skip_interfaces=ifaces, skip_ranges=ranges, default_template=tpl)
+                backup_locations=tuple(locations), backup_servers=parse_backup_servers(d.get("backup_servers", [])), skip_interfaces=ifaces, skip_ranges=ranges, default_template=tpl)
 
 
 def load_site(path: str) -> Site:

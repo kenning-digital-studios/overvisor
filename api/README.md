@@ -69,28 +69,54 @@ there is one cluster, named by `OVERVISOR_CLUSTER_ID`, built from the `PVE_*` va
 | Route | What | Cache |
 |---|---|---|
 | `GET /api/v1/clusters` | The registry and a live summary per cluster: `{data: [{id, name, site, default, state (ok\|misconfigured\|duplicate), reachable, writes, writes_reason, error, summary: {quorate, nodes, guests, cpu, memory, storage, alerts, versions, balance: {state, colour, detail}}}], default, attention, order}`. `attention` is the ids sorted by attention needed (unreachable/misconfigured/duplicate, no quorum, alerts, N+1 failing, balance). The default cluster's summary has 8 s; the others have **2 s in all** (re-review R5): one that has not answered by then is shown from its last summary (`slow: true`, `summary.stale: true`) or, with none yet, as `reachable: null, error: "slow", pending: true`, and its summary goes on in the background (8 s; an unreachable answer holds it "unreachable" for 30 s). Non-default rows carry `duplicate_check` (`done` \| `pending`, with `duplicate_check_detail`; re-review R3), the default `n/a` | the summary's parts (5–60 s) |
-| `GET /api/v1/clusters/{cid}/cluster/overview` | The cluster view: quorum, versions (`mixed`), CRS mode and options, HA master, aggregates (nodes, CPU weighted by cores, memory, storage: shared once, local per node, PBS separately; guests running/stopped/templates/HA/HA errors), alerts, backup freshness (36 h), the nodes table, and the balance state below | 30 s |
+| `GET /api/v1/clusters/{cid}/cluster/overview` | The cluster view: quorum, versions (`mixed`), CRS mode and options, HA master, aggregates (nodes, CPU weighted by cores, memory, storage: shared once, local per node, PBS separately; guests running/stopped/templates/HA/HA errors), alerts, late backups (the Backups page's own count, below), the nodes table, and the balance state below | 30 s |
 | `GET /api/v1/clusters/{cid}/cluster/rrd?timeframe=hour\|day\|week` | Every online node's `rrddata`, combined per time bucket: `{cluster: [{time, cpu (weighted by cores), cpu_used, cores, mem, memused, memtotal, nodes}], nodes: {<node>: [{time, cpu, mem, load, …}]}}` | 60 s (hour), 300 s |
+| `GET /api/v1/clusters/{cid}/cluster/backup-copies` | Where every guest's backups are, from Proxmox Backup Server: the places, the state of each copy, the server's jobs. Any signed-in user | jobs 30 s, lists of snapshots 120 s |
 | `GET /api/v1/clusters/{cid}/cluster/backups` | The Backups page: every guest's backups, the backup jobs with their last run, backups of deleted guests (below). Any signed-in user | 30 s; the backup listing 300 s, shared with the overview |
 
 **Balance** (`app/balancestate.py`): what Proxmox's own balancer (CRS) is doing, never a rating of ours. `balance` in the
 overview is Balanced, Rebalancing, Uneven or Unknown, from the HA manager's imbalance figure and the CRS threshold,
 margin and hold duration; Uneven comes with the reasons and what would fix them.
 
-**Backups** (`app/backupview.py`, BKP-01), read only:
+**Backups** (`app/backupview.py`, BKP-01, BKP-05), read only:
 
     { known, why, hours,                       known: false = the backups could not be listed; then late, count and last say nothing
-      guests:  [{ vmid, name, node, type, template, count, late, last, jobs: [job id], covered: bool|null }],
+      guests:  [{ vmid, name, node, type, template, count, late, last, jobs: [job id], covered: bool|null,
+                  late_why: text|null, late_job: job id|null, due: epoch|null }],
       deleted: [{ vmid, name|null, count, last, node, storage }],          kept backups of guests that no longer exist
       jobs:    [{ id, comment, enabled, schedule, next_run, storage, mode, all, pool, node, exclude, guests: [vmid],
                   last: { state: ok|failed|running|unknown, started, ended, upid, why } }],
       jobs_known, jobs_why, errors: [{ storage, error }] }
     last of a guest: null or { ctime, size, verified: ok|failed|null, encrypted, volid, location }
 
-- `late` comes from the same listing and the same `backup_freshness` as the overview's `backups`. Templates are never late.
+- **Late** (`lateness` in `app/clusterview.py`): a guest is late when a run of an enabled job that selects it passed it by. One such job is enough:
+  - the job's last run has ended, well or not, and the guest has no backup since that run started; or
+  - a run was due more than 15 minutes ago and did not start, and the guest has no backup since then. A backup made by hand stands for
+    that run, but not for the next one that was due.
+  A backup up to 10 minutes older than the run counts, because clocks differ.
+  `due` is when that run started or was due, `late_job` is the job's id, and `late_why` says what happened, without the job's name; of several, the
+  earliest. When not every backup storage could be read, or not every part of the run is known, `late_why` says that no backup *was found*.
+  A run that is known to have failed is said to have failed without a backup of the guest only if the guest's own node answered: else its part may still go on.
+- **A run that is not known in full**: when a node could not be asked, its history was cut or how a part ended is not recorded, the run still counts if its start
+  and end are known, and the fallback counts too, for all guests of the job. The same holds when a later run may be the job's. The job's `last` is "unknown" all
+  the same, or "failed" when a part is known to have failed.
+- **While a run goes on** it says nothing new: the job is judged by its run before it, if the task history has that run and it has ended, and by the runs
+  that were due between the two. A backup task that waits for another one does not name its job yet; if it can be this job's, the run counts as going
+  on. When a run still goes on 15 minutes after the job's next run was due, the fallback counts too. A later change of the schedule, or pausing the job and
+  enabling it again, does not undo that. After a restart of the API nobody saw such a change: then the fallback counts also for a run that has gone on for more than
+  36 hours and began at no time of the present schedule. The run before is judged as it was before this one started, so the answer does not change with the start.
+- **A changed schedule**: Proxmox counts a job's next run from the time its schedule or `enabled` was changed, and does not say when that was. So
+  the API remembers, in memory, what it saw of each job. A due time from before a change that it saw is no missed run. `late_why` says "It was due at … and did
+  not run" only if the job was already seen with this schedule at that time and every node could be asked, else "No run of this job was found since …". After a restart, a last run that did not
+  begin at a time of the present schedule shows that the schedule was changed. Where a run may have been missed before a change, the fallback counts.
+- **The fallback**: a guest is late when it has no backup from the last `hours` (36). It decides alone when no enabled job selects the guest, when the jobs
+  could not be read, and when none of its jobs has a run with a known start and end. It counts on top of the rule when that holds for one of the guest's jobs, when
+  a run is not known in full, or when it is not known whether a later run is missing. `late_why`, `late_job` and `due` are then null.
+- A guest without any backup is "never backed up", not late: `late` is true, `last`, `late_why`, `late_job` and `due` are null. Templates are never late.
+- The overview's `backups` is this page's own cached judgement: `{known, stale: [{vmid, name, node, last}], count, hours, why?}`. `stale` has every guest with `late` true.
 - The envelope's `fetched_at` is the time of the backup listing, which is kept longer (300 s) than the answer. A finished backup, an
-  upload or a deleted volume makes both be read again.
-- A backup dated more than 10 minutes in the future (a wrong clock) makes no guest fresh, though it can be `last`. A PBS snapshot
+  upload or a deleted volume makes both be read again, and so does a job's run that ended after the listing was read.
+- A backup dated more than 10 minutes in the future (a wrong clock) does not count for `late`, though it can be `last`. A PBS snapshot
   for which PBS gives no size (Proxmox then answers 1) is not finished or is broken: it is left out everywhere, also of the overview.
 - `covered` is Proxmox's own answer (`cluster/backup-info/not-backed-up`); null when it could not be read (`jobs_why` says so).
   **Proxmox counts a disabled job as covering its guests.** Our `jobs` and `guests` lists do not, so `covered: true` with
@@ -102,11 +128,11 @@ margin and hold duration; Uneven comes with the reasons and what would fix them.
   that is offline or does not answer, a later scheduled run that fits no job and was for the same guests or for a pool without guests
   now, or a run that is not in the history any more. A known failure stays "failed" when such a later run exists, and names it.
 - A job that fails before its task starts leaves no task. So Proxmox is asked when the run after the last one was due
-  (`cluster/jobs/schedule-analyze`). If that is more than 15 minutes past and no run was found, "ok" becomes "unknown"; a failure stays
+  (`cluster/jobs/schedule-analyze`). If that is more than 15 minutes past and no run was found, or if a run may have been missed before a change of the schedule, "ok" becomes "unknown"; a failure stays
   "failed" and says it too. The same holds when the schedule cannot be checked, and for a disabled job.
   Proxmox reckons in the time zone of the node that answers: if the nodes' zones differ, a missing run is noticed some hours early or late.
 - Runs are read from `nodes/{node}/tasks?typefilter=vzdump` of every online node: the newest 100 backup tasks, cached 30 s. Their
-  logs (first 20 lines) are read newest first until the last run of every enabled job is found, at most 400; each log is read once.
+  logs (first 20 lines) are read newest first until the last run of every enabled job is found (and the run before it, while one goes on), at most 400; each log is read once.
   After three failed logs of a node, or one that no endpoint answers, its logs are not asked for again for 5 minutes.
 - Proxmox drops old tasks, those that ended first. So each online node without a part of the run must still hold a task that ended
   before the run began; otherwise a failed part could be missing, and the state is "unknown". If its backup tasks do not show
@@ -115,6 +141,8 @@ margin and hold duration; Uneven comes with the reasons and what would fix them.
 - Two limits, in which "ok" can be wrong and nothing in Proxmox shows it: a job was changed and another job now has exactly its former
   settings; or a node on which a part of the run failed has left the cluster. The page says so under Jobs.
 - The name of a deleted guest is taken from its backup's notes only when they are a plain name or fit a job's notes template.
+
+**Backup copies** (`app/backupcopies.py`, `app/pbs.py`, BKP-02): see [its own section](#backup-copies-bkp-02).
 
 **Failover** (`app/balance.py`, pure): the per-tier N+1 (would the guests of tiers 0 and 1 fit on the surviving nodes,
 under the HA rules?) and the guests held after a failure.
@@ -342,6 +370,89 @@ the body is read; then audited before and after; then the guard rails):
 | `POST /api/v1/nodes/{node}/storage/{storage}/download-url` | `url` (https only, no credentials, not a private/local address or name; a numeric host is read as glibc's inet_aton reads it and must be a canonical public dotted quad, port 443 or above 1023), `filename`, `content`, `checksum` + `checksum_algorithm` (**required for ISOs**) | `POST nodes/{node}/storage/{storage}/download-url` | as upload |
 | `DELETE /api/v1/nodes/{node}/storage/{storage}/content` | `volume` (`<storage>:iso/…` or `:vztmpl/…` only), `confirm` (the file name) | `DELETE nodes/{node}/storage/{storage}/content/{volume}` (percent-encoded) | the file exists |
 | `POST /api/v1/vms/{node}/restore` | `archive` (a VM backup volume), `vmid`, `storage?`, `unique` (default true), `start`, `overwrite`, `confirm?` | `POST nodes/{node}/qemu` with `archive`, `force=1` when overwriting | the backup exists and is seen from that node; a new id must be free (409 `exists`); over a VM: it is on that node, stopped, not protected, and its current name is typed |
+
+## Backup copies (BKP-02)
+
+`GET /api/v1/clusters/{cid}/cluster/backup-copies`, any signed-in user, read only. The example of the whole answer is
+`fixtures/bkp02-contract.example.json`; the tests' mock server gives exactly that. The setting is `backup_servers` in `site.json`
+([docs/CONFIG.md](../docs/CONFIG.md)).
+
+    { configured, why,                       false = no backup server holds a storage of this cluster; then all lists are empty
+      servers:   [{ id, name, known, why, version,        known: false = it could not be read; then datastores and syncs are empty
+                    datastores: [{ store, backend, disk: { used, total, avail }, stored: { bytes, at }|null,
+                                   verify: [job], prune: [job], gc: { schedule, next_run, last } }],
+                    syncs: [{ id, from: end, to: end, direction: pull|push, schedule, next_run, last,
+                              limits: { group_filter, max_depth, encrypted_only, verified_only } }] }],
+      locations: [{ key, server, store, ns, role: primary|copy, label, storages, via, from }],
+      guests:    [{ vmid, copies: [{ location, count, first, last, verified: ok|failed|null, encrypted: bool|null,
+                                     state, behind, why }] }],
+      errors:    [{ location|null, error }] }
+    job: { id, schedule, next_run, last };  last: { state: ok|warnings|failed|running|unknown, started, ended, why }
+    end: { remote, server, store, ns }       remote: PBS's name of it, null = this server; server: the id of the backup server that is meant,
+                                             null = a remote that is not set up in site.json
+
+- **The state of a copy.** P is the guest's newest backup in the first place of the chain, the primary one, and S the sync job. The first line that fits counts
+  (for a copy with several sources see below):
+
+  | State | When |
+  |---|---|
+  | `synced` | P itself is in the copy |
+  | `excluded` | S's `max-depth`, `group-filter`, `encrypted-only` or `verified-only` leaves it out |
+  | `syncing` | S is running |
+  | `missing` | the copy has nothing of the guest, and a run that started after its first backup has ended |
+  | `behind` | a run that started after P has ended, whatever its result; or none has started since (or ever) and `next_run` is more than 900 s past |
+  | `waiting` | no run has started since P, and the next one is not overdue |
+  | `unknown` | anything else, with `why`. Also for a job without a recorded run that is not overdue: PBS may have lost the record |
+
+- **A copy of a copy** is compared with the primary place; `from` names the copy it is filled from. If that copy is `unknown` for a guest, or its job leaves
+  the guest out, the same holds for the next one, unless P is there.
+- **A copy with several sources of this cluster.** P is then the guest's newest backup in any of them. If P is in the copy, it is `synced`. If not, each source
+  is judged with its own jobs and the worst state counts (`missing`, `behind`, `unknown`, `waiting`, `syncing`, `excluded`); `why` begins with the source's label.
+  A source whose newest backup is older than the copy's newest is not judged: PBS would not copy it any more. A source that could not be read makes
+  the copy `unknown`, unless another one is worse. `via` and `from` name the first source; `syncs` has all jobs. For a copy of a copy, a backup that a
+  storage wrote into the copy on the way counts too, if it is newer than those in the primary places; if that copy could not be read, it is a source
+  that could not be read.
+- **A storage of the cluster on the copy itself.** What it wrote there counts as well: when the copy's newest backup is newer than those of all sources, P is
+  that one, and the copy is `synced`. One that is dated in the future does not count.
+- **A copy that something else fills too.** When a sync job also writes into it from a place that no storage of this cluster is on, a guest of the same
+  number there cannot be told apart. The copy is `unknown` for every guest that this job's group filter lets through, even when a backup of P's time is
+  there, and `errors` names the job. `count`, `first`, `last`, `verified` and `encrypted` are null: they could be the other guest's.
+- `encrypted-only` and `verified-only` choose snapshot by snapshot. If P is left out, the newest backup that S does copy must be in the copy;
+  if not, the state is that one's. A P that is only not verified yet is `waiting`: it may be verified before S runs.
+  So is a P whose verification began after S's last run, if the newest backup which that run could take is in the copy.
+- A filter that is a regular expression counts only if its syntax is one whose meaning is known here: letters, digits, `.`, `\d \w \D \W`, simple classes, groups,
+  `|`, `^`, `$` and repeats, at most 200 characters. The API matches it itself, all ways at once and with counted steps (`MAX_STEPS`, for all filters of a job against one
+  guest). Any other one, and one that would take more steps, makes the guest `unknown`.
+- `behind` counts the sources' backups that are newer than the copy's newest one, without those of a source that is `excluded`. It is null for `unknown` and `excluded`.
+  Unless the copy is `synced` it is at least 1: P is missing, also when the copy holds something newer than P that no storage of the cluster wrote there.
+- `count` null means that the list could not be read, or that what is in it may be another guest's; `why`, or `errors` for a primary place, says which. A primary place and its copies
+  in which nothing is found of a guest have no entry for it, so a guest that was never backed up has `copies: []`.
+- **Places.** A primary place is what the cluster's pbs storages point at. A copy is the target of a sync job from there, on the same server or
+  on another one that is set up. A sync without `max-depth` also copies the namespaces below its own. A datastore that is both
+  a storage and a sync target counts as a copy. A copy that the token may not read is not listed; `errors` names it.
+- **`errors` is only about this cluster's places.** A sync job between other places is in `syncs` and nowhere else. A push to a server that is not set up has no
+  entry: its `to.server` is null. A pull from a remote that is not recognised (`addresses` in `site.json`) has one if it writes into one of these places, or if it
+  reads a datastore and namespace of the same name as one of them that is on another server: it may be that place. Missing sizes and a missing
+  garbage collection are named only for the datastores of these places; for any other, the `why` of `gc.last` says that PBS says nothing about it.
+- **Whose backup.** Type and number (`vm/205`) count only inside this cluster's own places: two clusters may use one number in different
+  namespaces. Clusters that share a namespace cannot be told apart. A backup without a size is not finished and is left out.
+- `encrypted` follows PBS's own rule, from the files' `crypt-mode`. A signed backup has a key's `fingerprint` too and is not encrypted.
+- `disk` of an `s3` datastore is its local cache, not the bucket. `stored` is what garbage collection counted (`disk-bytes`) and when; it is
+  null unless the last collection went to its end (`ok` or `warnings`).
+- `last.state`: `warnings` is PBS's `WARNINGS: n`: a part of the work was not done. `why` gives the reason of `warnings`, `failed` and `unknown`
+  in our words. PBS's own text stays on the server: it can hold names and addresses. It is `unknown` for a job without a run, too. While a job runs, PBS does not say how the run before it ended.
+- `limits` does not hold `transfer-last`: it never leaves out the newest backup, only older ones.
+- **Reads** (`app/pbs.py`): `/version`, `/status/datastore-usage`, `/admin/sync?sync-direction=all` (PBS lists only pull jobs otherwise), `/admin/verify`,
+  `/admin/prune`, `/admin/gc`, `/config/remote` (only when a sync job has a remote), `/access/permissions?path=/datastore/<store>[/<ns>]` (the token's own rights; PBS
+  answers that to every token), and per datastore `snapshots` and, when that fails for a
+  namespace, `namespace`. One part of the jobs that cannot be read or understood makes the server `known: false`, because a missing list would look like
+  "no jobs". PBS leaves out what a token may not see without saying so. Therefore a datastore without
+  `Datastore.Audit` makes the server `known: false` too, if the token can see the datastore or a storage of the cluster uses it. The right must propagate; for a namespace of its own that is
+  not needed. A namespace without it counts like a 403. PBS lists a removable datastore that is not mounted to every token: it is asked about only if a storage of the
+  cluster or a sync job uses it.
+- PBS leaves a datastore out of `/admin/gc` when it cannot read its state. See `errors` above.
+- The snapshots of a copy are read again as soon as a run of its job has started or ended, so an old list is never held against a finished sync.
+- A server that does not answer or refuses the token is not asked again for 30 s; nor is a single list that failed.
 
 ## Audit log
 

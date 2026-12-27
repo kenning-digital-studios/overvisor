@@ -468,6 +468,19 @@ scripts/deploy.sh --check                                                       
 **Turning on changes** (Ask first): set `OV_WRITES=yes`, do the `ops` part of step 6, run the
 `clusters.json` block of step 8 again (only this block: the others overwrite your own edits), then `docker compose up -d --force-recreate overvisor-api`.
 
+**Backup copies** (optional, Ask first: creates a user and a token on the backup server). If a Proxmox Backup Server copies your backups to a
+second place, Overvisor can show for every guest whether its copy is current. Replace `10.20.0.44` with the backup server's IP address (root must
+be reachable there with your SSH key), and `pbs-a` with a short id of your choice (a letter first, then a-z, 0-9 and -):
+
+```bash
+cd /opt/overvisor
+scripts/overvisor-token.sh pbs --server-id pbs-a --pbs-host root@10.20.0.44 --app-host local --dry-run
+scripts/overvisor-token.sh pbs --server-id pbs-a --pbs-host root@10.20.0.44 --app-host local
+```
+
+The real run must print `PASS`. Then follow [`docs/DEPLOY.md`](DEPLOY.md) §21.2: the printed entry goes into `site.json`, one line into `.env`, and the
+API is recreated. **Check:** `scripts/deploy.sh --check` ends with `CHECK_OK`.
+
 **Who may sign in** changes in the provider's groups. With a list of addresses (`address,viewer` or `address,admin`, one per line), edit a copy
 and replace the list in one step:
 
@@ -482,9 +495,9 @@ It counts from the next request; a console window that is already open stays ope
 the list nobody gets in, and `docker logs overvisor-api` names the line. If the list was changed in another way, for example moved away and written
 anew, oauth2-proxy may keep the old one and refuse somebody new. Then run `docker compose restart oauth2-proxy` in `/opt/overvisor`.
 
-**Removing it** (Ask first): `docker compose down` in `/opt/overvisor`, and remove the site from the reverse proxy. Then, as root on
-one Proxmox node, take away the permissions first. Proxmox deletes a token together with its user, but not the token's
-permissions, and once the token is gone they can no longer be removed by name.
+**Removing it** (Ask first): `docker compose down` in `/opt/overvisor`, and remove the site from the reverse proxy. If a backup server is
+connected, run its command above with `--remove`. Then, as root on one Proxmox node of each cluster, take away the permissions first,
+then the tokens, then the users. Once a token is gone, its permissions can no longer be removed by name.
 
 ```bash
 for id in overvisor@pve overvisor-ops@pve; do          # the read and the ops identity, each with its token
@@ -495,15 +508,18 @@ done
 pveum acl list | grep overvisor || echo "ok: no permissions left"
 ```
 
-**Only after that `ok`** delete the users, and with them their tokens. The roles `OvervisorOps`, `OvervisorCluster` and `OvervisorIsoAdmin` stay unless you delete them too. If changes were never on, there is no second user and there are no roles.
+**Only after that `ok`** delete each token and then its user: deleting the user alone leaves the token's secret line on the node, in
+`/etc/pve/priv/token.cfg`. The roles `OvervisorOps`, `OvervisorCluster` and `OvervisorIsoAdmin` stay unless you delete them too. If changes were never on, there is no second user and there are no roles.
 
 ```bash
+pveum user token remove overvisor@pve console
 pveum user delete overvisor@pve
+pveum user token remove overvisor-ops@pve console
 pveum user delete overvisor-ops@pve
 for r in OvervisorOps OvervisorCluster OvervisorIsoAdmin; do pveum role delete $r; done
 ```
 
-**Check:** `pveum user list` prints no `ignore invalid acl token`. If it does, the users were deleted first. Proxmox drops such a line
+**Check:** `pveum user list` prints no `ignore invalid acl token`. If it does, a token or user was deleted before its permissions. Proxmox drops such a line
 the next time it writes the file: `pveum role add OvervisorCleanup && pveum role delete OvervisorCleanup`.
 
 Delete the application at the sign-in provider. Keep or delete `/etc/overvisor` and `/var/lib/overvisor`; the audit log is there.

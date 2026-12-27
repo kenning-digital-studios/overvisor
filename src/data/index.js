@@ -90,6 +90,8 @@ export const getClusters = () => (import.meta.env?.VITE_ADAPTER === 'pve'
 export const getClusterOverview = () => reader().then((r) => r.getClusterOverview())
 /** BKP-01: every guest's last backup, the backup jobs, and the backups of deleted guests. */
 export const getClusterBackups = () => reader().then((r) => r.getClusterBackups())
+/** BKP-03: where every guest's backups are, whether each copy is current, and the backup servers' jobs. */
+export const getBackupCopies = () => reader().then((r) => r.getBackupCopies())
 /** TIER-01: guests tierguard held after a node failure, with whether each fits now. @param {boolean} [fresh] */
 export const getTiersHeld = (fresh = false) => reader().then((r) => (r.getTiersHeld ? r.getTiersHeld(fresh) : []))
 /** @param {import('./types').RrdTimeframe} timeframe */

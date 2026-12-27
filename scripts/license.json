@@ -4,6 +4,7 @@
     "api/app/pveha.py": "Derived from pve-ha-manager 5.2.8 (src/PVE/HA: Rules.pm, Rules/*.pm, Manager.pm, Usage.pm, Tools.pm).\nCopyright (C) 2015-2026 Proxmox Server Solutions GmbH <support@proxmox.com>, AGPL-3.0-or-later.\nModified: re-implemented in Python, 2026-12-18.",
     "api/app/balancestate.py": "Derived in part from pve-ha-manager 5.2.8 (src/PVE/HA/Manager.pm, src/PVE/API2/HA/Status.pm).\nCopyright (C) 2015-2026 Proxmox Server Solutions GmbH <support@proxmox.com>, AGPL-3.0-or-later.\nModified: re-implemented in Python, 2026-12-17 and 2026-12-18.",
     "api/app/nodes.py": "Derived in part from pve-ha-manager 5.2.8 (src/PVE/API2/HA/Status.pm, src/PVE/HA: Helpers.pm, NodeStatus.pm,\nUsage.pm, Manager.pm).\nCopyright (C) 2015-2026 Proxmox Server Solutions GmbH <support@proxmox.com>, AGPL-3.0-or-later.\nModified: re-implemented in Python, 2026-12-18.",
+    "api/app/backupcopies.py": "Derived in part from proxmox-backup 4.2.16 (src/server/sync.rs) and pbs-api-types 1.0.23 (src/datastore.rs).\nCopyright (C) 2019-2026 Proxmox Server Solutions GmbH <support@proxmox.com>, AGPL-3.0-or-later.\nModified: re-implemented in Python, 2026-12-25.",
     "tierguard/sim/tierguard-tester.pl": "Derived from pve-ha-manager 5.2.8 (src/pve-ha-tester, src/test/sim.pl).\nCopyright (C) 2015-2026 Proxmox Server Solutions GmbH <support@proxmox.com>, AGPL-3.0-or-later.\nModified: extended to run tierguard in the simulator's loop, 2026-12-16."
   },
   "pending": []

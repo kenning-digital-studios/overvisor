@@ -5,8 +5,13 @@
 
 Proxmox reads: `cluster/resources`, `storage`, `cluster/backup`, `cluster/backup-info/not-backed-up`,
 `cluster/jobs/schedule-analyze`, each online node's `tasks?typefilter=vzdump` and the first lines of vzdump task logs with
-the read token; the backup listing with the ops token (clusterview.backups, the same read as the Cluster tile, judged by
-the same backup_freshness, so the two cannot disagree).
+the read token; the backup listing with the ops token (clusterview.backups). The Cluster tile shows this page's own cached
+judgement (clusterview.backup_freshness), so the two cannot disagree.
+
+Which guest is late (BKP-05): one that an enabled job selects and that has no backup since that job's last run began, once the
+run has ended, or since a run was due that did not start. While a run goes on, the run before it is the one that counts. When no
+such run is known, or not all of it, or no job selects the guest, a backup must not be older than BACKUP_FRESH_S (clusterview.lateness).
+Proxmox does not say when a job's schedule was changed or the job was enabled, so what was seen of it is kept in memory (Seen).
 
 Which job a run belongs to (read in Proxmox's source: PVE/Jobs/VZDump.pm, PVE/API2/VZDump.pm, PVE/VZDump.pm and
 PVE/VZDump/Common.pm). A scheduled job starts one `vzdump` task per node, as root@pam with `quiet`. The task's id is a
@@ -33,11 +38,11 @@ from __future__ import annotations
 import asyncio
 import re
 import shlex
-import time
+from dataclasses import dataclass
 from typing import Any
 
 from .cache import Result
-from .clusterview import CLOCK_SLACK_S, NODE_RE, TTL_VIEW, backup_freshness
+from .clusterview import BACKUP_FRESH_S, CLOCK_SLACK_S, NODE_RE, NOT_SAID, TTL_VIEW, JobRun, backup_freshness, newest_backups, stamp
 from .pve import SCHEDULE_PATH, SCHEDULE_RE, UPID_RE, PveError, PveUnreachable
 
 HISTORY = 100  # backup tasks asked of each node
@@ -45,6 +50,7 @@ EARLIER = 20  # tasks of any type from before a run, asked to see whether the hi
 BATCH, MAX_LOGS = 40, 400  # logs looked at in one step, and in all, for one answer
 WINDOW = 300  # seconds: the parts of one run start this close together on the nodes
 HEAD_LINES = 20
+MAX_CHANGES = 10  # changes of one job's schedule that are remembered
 LATE_S = 900  # a run this long after it was due (or after the run before it ended) is missing
 FAILS, KEEP_FAILED = 3, 300  # logs of one node that may fail before it is asked for no more, for this many seconds
 START_RE = re.compile(r"starting new backup job: (vzdump(?: .*)?)$")
@@ -53,6 +59,14 @@ NOT_OPTIONS = {"id", "type", "enabled", "schedule", "starttime", "dow", "comment
                "quiet", "stdout"}
 CORE = {"vmid", "all", "exclude", "pool", "node", "storage", "mode"}
 PROPERTY_STRINGS = {"prune-backups": "", "fleecing": "enabled", "performance": ""}  # and their default key
+
+
+@dataclass
+class Page:
+    """What is cached of the page: the answer, when its backup listing was read, and the judgement the Cluster tile shows too."""
+    data: dict
+    listed: float | None
+    fresh: dict
 
 
 # ---- pure helpers ----
@@ -192,7 +206,9 @@ def last_run(job: dict, runs: list[dict], tasks: list[dict], guests: list[dict],
     it is that job's), `doubt` (why it is not certain) and `near` (when it fits no job: the jobs that have guests in common with it; all jobs
     when it was for a pool without guests now, `pool_gone`). `nodes`: every node, and why its tasks are not known (None: they are).
     `floor`: tasks that started before it were not looked at. `reach`: per node, a run start back to which its history is known
-    to be whole; what is missing there is added to `asks` as (node, start)."""
+    to be whole; what is missing there is added to `asks` as (node, start). `judge` in the answer is for the guests' judgement and not
+    shown: None, or the newest run that is certainly the job's, when its start and end are known. In it `doubt` says that a later
+    run may be the job's too, and `whole` that every part of the run is accounted for."""
     mine = [t for t in runs if t["jobs"] == [job["id"]] and not t.get("doubt")]
     doubtful = [t for t in runs if job["id"] in t["jobs"] and t not in mine]
     if not mine:
@@ -223,21 +239,36 @@ def last_run(job: dict, runs: list[dict], tasks: list[dict], guests: list[dict],
     for t in sorted(parts.values(), key=lambda t: t["node"]):
         state, why = outcome(t)
         by[state].append((t, why))
+    gap = gap_in(job, start, parts, by["unknown"], doubtful, tasks, guests, nodes, floor, reach, asks) if known["ended"] else None
+    judge = {"started": start, "ended": known["ended"], "state": "failed" if by["failed"] else "ok", "doubt": bool(since),
+             "whole": gap is None} if known["ended"] else None
     if by["failed"]:
         # a known failure is not hidden by a later run that may be another job's
         said = [w for _, w in by["failed"]] + ([since[0].lower() + since[1:]] if since else [])
-        return {"state": "failed", **known, "upid": by["failed"][0][0]["upid"], "why": "; ".join(said)}
+        return {"state": "failed", **known, "upid": by["failed"][0][0]["upid"], "why": "; ".join(said), "judge": judge}
     if since:
-        return no_run(since)
+        return no_run(since, judge=judge)
     if by["running"]:
         return {"state": "running", **known, "upid": by["running"][0][0]["upid"], "why": None}
-    if by["unknown"]:
-        return no_run(by["unknown"][0][1], **{**known, "upid": by["unknown"][0][0]["upid"]})
-    near = [t for t in doubtful if t["starttime"] >= start - WINDOW]
+    if gap:
+        unclear = by["unknown"][0][0] if by["unknown"] else known
+        return no_run(gap, **{**known, "upid": unclear["upid"]}, judge=judge)
+    return {"state": "ok", **known, "why": "; ".join(w for _, w in by["ok"] if w) or None, "judge": judge}
+
+
+def gap_in(job: dict, start: int, parts: dict[str, dict], unclear: list[tuple[dict, str]], doubtful: list[dict], tasks: list[dict],
+           guests: list[dict], nodes: dict[str, str | None], floor: int, reach: dict[str, int] | None,
+           asks: set[tuple[str, int]] | None) -> str | None:
+    """Why it is not certain that every part of an ended run is known and how it ended, or None. `parts`: those found, by node;
+    `unclear`: those of them whose end is not recorded, with the reason; the others as in `last_run`."""
+    if unclear:
+        return unclear[0][1]
+    newest = max(t["starttime"] for t in parts.values())
+    near = [t for t in doubtful if start - WINDOW <= t["starttime"] <= newest + WINDOW]
     if near:
-        return no_run(near[0]["doubt"], **known)
+        return near[0]["doubt"]
     if floor > start - WINDOW:
-        return no_run("There are too many backup tasks to look at all parts of this run", **known)
+        return "There are too many backup tasks to look at all parts of this run"
     chosen, gone = selection(job, guests)
     where = {g["node"] for g in guests if g["vmid"] in chosen}
     unproven: list[str] = []
@@ -245,21 +276,26 @@ def last_run(job: dict, runs: list[dict], tasks: list[dict], guests: list[dict],
         if n in parts or (job.get("node") and job["node"] != n):
             continue
         if silent:
-            return no_run(f"{silent}: whether a part of the run failed there is not known", **known)
+            return f"{silent}: whether a part of the run failed there is not known"
         listed = [t for t in tasks if t["node"] == n]
         # the history is in the order of the ends: what dropped out ended before everything still listed
         if not any(t.get("endtime") and t["endtime"] < start for t in listed):
             if len(listed) >= HISTORY:
-                return no_run(f"The list of backup tasks of {n} no longer goes back to this run", **known)
+                return f"The list of backup tasks of {n} no longer goes back to this run"
             if (reach or {}).get(n, start + 1) > start:
                 unproven.append(n)
                 if asks is not None:
                     asks.add((n, start))
         if n in where or gone or (backs_all(job) and not job.get("pool")):
-            return no_run(f"No part of this run was found on {n}, which has guests of this job or should have run it", **known)
+            return f"No part of this run was found on {n}, which has guests of this job or should have run it"
     if unproven:
-        return no_run(f"The task history of {', '.join(unproven)} may no longer go back to this run: a failed part could be missing", **known)
-    return {"state": "ok", **known, "why": "; ".join(w for _, w in by["ok"] if w) or None}
+        return f"The task history of {', '.join(unproven)} may no longer go back to this run: a failed part could be missing"
+    return None
+
+
+def missed(run: dict, due: int | None, now: float) -> bool:
+    """A run was due after this one, and is missing for more than LATE_S."""
+    return due is not None and now > max(due, run["ended"] or 0) + LATE_S
 
 
 def still_last(run: dict, due: int | None, why: str | None, now: float) -> dict:
@@ -271,13 +307,76 @@ def still_last(run: dict, due: int | None, why: str | None, now: float) -> dict:
         said = "This run is dated in the future: a node's clock was wrong"
     elif why:
         said = why
-    elif due is None or now <= max(due, run["ended"] or 0) + LATE_S:
+    elif not missed(run, due, now):
         return run
     else:
-        said = f"The next run was due at {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(due))}, and none was found"
+        said = f"The next run was due at {stamp(due)}, and none was found"
     if run["state"] == "failed":
         return {**run, "why": f"{run['why']}; {said[0].lower() + said[1:]}"}
     return {**run, "state": "unknown", "why": said}
+
+
+def tied(jid: str, runs: list[dict]) -> list[dict]:
+    """The tasks that are certainly this job's."""
+    return [t for t in runs if t["jobs"] == [jid] and not t.get("doubt")]
+
+
+def goes_on(jid: str, runs: list[dict]) -> int | None:
+    """When the run of this job began that goes on now, or may: a task without an end that is, or can be, a part of its newest run
+    or of a later one. A part that waits for another backup does not name its job yet."""
+    newest = max((t["starttime"] for t in tied(jid, runs)), default=0)
+    parts = [t for t in runs if jid in t["jobs"] and t["starttime"] >= newest - WINDOW]
+    still = [t["starttime"] for t in parts if not t.get("endtime")]
+    if not still:
+        return None
+    if min(still) > newest + WINDOW:
+        return min(still)
+    return min(still + [t["starttime"] for t in tied(jid, parts)])
+
+
+def judged_before(job: dict, runs: list[dict], start: int, *known, **more) -> dict | None:
+    """The run before the one that began at `start`, as `last_run` would have judged it then: what a run says about the guests must
+    not change when the next one starts or ends. `known` and `more`: the other arguments of `last_run`."""
+    before = run_before(job["id"], runs, start)
+    if before is None:
+        return None
+    then = last_run(job, [t for t in runs if t["starttime"] < start - WINDOW], *known, **more)
+    return {**before, "whole": then["judge"]["whole"]}
+
+
+def run_before(jid: str, runs: list[dict], start: int) -> dict | None:
+    """The run of a job before the one that began at `start`, if it was found and has ended. `doubt`: another one may lie between."""
+    mine = [t for t in tied(jid, runs) if t["starttime"] < start - WINDOW]
+    newest = max((t["starttime"] for t in mine), default=0)
+    parts = [t for t in mine if t["starttime"] >= newest - WINDOW]
+    if not parts or not all(t.get("endtime") for t in parts):
+        return None
+    return {"started": min(t["starttime"] for t in parts), "ended": max(t["endtime"] for t in parts),
+            "state": "failed" if any(outcome(t)[0] == "failed" for t in parts) else "ok",
+            "doubt": any(newest < t["starttime"] < start - WINDOW and (jid in t["jobs"] or jid in t.get("near", ())) for t in runs)}
+
+
+@dataclass
+class Seen:
+    """A job's schedule and `enabled` as last seen. Proxmox records no time of a change, and counts the next run from it."""
+    schedule: Any
+    enabled: bool
+    first: float  # when the job was first seen
+    changes: list[tuple[int, Any]]  # when a change was seen, and the schedule before it
+
+
+def look(seen: dict[str, Seen], jobs: list[dict], now: float) -> None:
+    """Note the jobs' schedules, and which of them changed since the last look."""
+    for jid in set(seen) - {j["id"] for j in jobs}:
+        del seen[jid]
+    for j in jobs:
+        s = seen.setdefault(j["id"], Seen(j.get("schedule"), enabled(j), now, []))
+        if (s.schedule, s.enabled) != (j.get("schedule"), enabled(j)):
+            s.changes = [*s.changes, (int(now), s.schedule)][-MAX_CHANGES:]
+            s.schedule, s.enabled = j.get("schedule"), enabled(j)
+
+
+CHANGED = "Its schedule was changed, or it was disabled for a time, after this run: whether a run was missed before that is not known"
 
 
 def name_from_notes(notes: Any, templates: list[str]) -> str | None:
@@ -314,14 +413,15 @@ def shape(guests: list[dict], read, fresh: dict, jobs: list[dict] | None, jobs_w
     for r in read.rows:
         if str(r.get("vmid", "")).isdigit():
             by.setdefault(int(r["vmid"]), []).append(r)
-    late = {s["vmid"] for s in fresh["stale"]}
+    late = {s["vmid"]: s for s in fresh["stale"]}
     jobs_known, jobs = jobs is not None, jobs or []
     # a disabled job backs up nothing: it covers nobody here (Proxmox's not-backed-up counts it all the same)
     chosen = {j["id"]: selection(j, guests)[0] if enabled(j) else set() for j in jobs}
     out_guests = [{"vmid": g["vmid"], "name": g.get("name"), "node": g.get("node"), "type": g["type"], "template": bool(g.get("template")),
                    "count": len(by.get(g["vmid"], [])), "late": g["vmid"] in late, "last": last_backup(by.get(g["vmid"], [])),
                    "jobs": [j["id"] for j in jobs if g["vmid"] in chosen[j["id"]]],
-                   "covered": None if uncovered is None else g["vmid"] not in uncovered} for g in guests]
+                   "covered": None if uncovered is None else g["vmid"] not in uncovered,
+                   **{x: late.get(g["vmid"], NOT_SAID)[x] for x in NOT_SAID}} for g in guests]
     templates = [str(j["notes-template"]) for j in jobs if j.get("notes-template")]
     deleted = []
     for v in sorted(set(by) - {g["vmid"] for g in guests}):
@@ -343,10 +443,14 @@ NO_COVER_READ = "Which guests no job covers could not be read"
 
 # ---- the route ----
 
-def register(app, k, *, soft, backups, one) -> None:
-    """`soft`, `backups` and `one`: the cluster view's cached read that may fail, its backup listing, its limited GET."""
+def register(app, k, *, soft, backups, one):
+    """`soft`, `backups` and `one`: the cluster view's cached read that may fail, its backup listing, its limited GET. Returns
+    the page's cached read (a Result of a Page), for the Cluster tile."""
     heads: dict[str, dict | None] = {}  # upid -> the parsed command line; a finished log's first lines never change
     dues: dict[tuple[str, int], int | None] = {}  # (schedule, start of a run) -> when the next one was due
+    used: set[tuple[str, int]] = set()  # the entries of `dues` that the present answer needed
+    seen: dict[str, Seen] = {}  # the jobs' schedules, since this process started
+    ended: set[tuple] = set()  # the ended runs (job, start, end) that the backup listing in use is known to include
     refused: dict[str, float] = {}  # what could not be read (a log's upid, a node's logs, a schedule) -> not asked again before
     reading = asyncio.Semaphore(4)  # logs read at a time, so that a node whose logs fail is noticed early
 
@@ -400,7 +504,8 @@ def register(app, k, *, soft, backups, one) -> None:
                 and (not only or only & set.union(*selection(j, guests)))]}
 
         def settled(j: dict, floor: int) -> bool:
-            newest = max((t["starttime"] for t in runs if t["jobs"] == [j["id"]] and not t["doubt"]), default=None)
+            start = goes_on(j["id"], runs)  # then the run before it is looked for as well
+            newest = max((t["starttime"] for t in tied(j["id"], runs) if start is None or t["starttime"] < start - WINDOW), default=None)
             return newest is not None and floor < newest - 2 * WINDOW
         runs: list[dict] = []
         for i in range(0, min(len(rows), MAX_LOGS), BATCH):
@@ -450,6 +555,7 @@ def register(app, k, *, soft, backups, one) -> None:
         if not SCHEDULE_RE.fullmatch(text):
             return None, "Its schedule was not understood, so a later run may be missing"
         key, no = (text, started), "Whether a later run was due could not be read"
+        used.add(key)
         if key in dues:
             return dues[key], None
         if f"schedule {text}" in refused:
@@ -469,21 +575,130 @@ def register(app, k, *, soft, backups, one) -> None:
         dues[key] = due
         return due, None
 
-    async def checked(jobs: list[dict], lasts: dict[str, dict]) -> dict[str, dict]:
-        """The last runs, each checked against its job's schedule (a disabled job's too: when it was disabled is not recorded)."""
-        async def of(j: dict):
-            run = lasts[j["id"]]
-            if run["state"] not in ("ok", "failed"):
-                return j["id"], run
-            return j["id"], still_last(run, *await next_due(j.get("schedule"), run["started"]), k.wall())
-        out = dict(await asyncio.gather(*(of(j) for j in jobs)))
-        starts = {r["started"] for r in out.values()}
-        for key in [x for x in dues if x[1] not in starts]:
-            del dues[key]
-        return out
+    async def passed_by(j: dict, due: int, newest: dict[int, float], now: float) -> tuple[dict[int, int], set[int]]:
+        """For a job that did not start when it was due: per guest the first run it missed after its newest backup, and the
+        guests for which that is not known. A backup made by hand meanwhile stands only until the next run that was due."""
+        out = {v: due for v, t in newest.items() if t < due - CLOCK_SLACK_S}
+        rest = {v: t for v, t in newest.items() if v not in out}
+        while rest:  # oldest first: when that one missed no run, the newer ones did not either
+            due, why = await next_due(j.get("schedule"), int(min(rest.values())) + CLOCK_SLACK_S)
+            if why:
+                return out, set(rest)
+            if due is None or now <= due + LATE_S:
+                break
+            late = {v for v, t in rest.items() if t < due - CLOCK_SLACK_S}
+            out |= dict.fromkeys(late, due)
+            rest = {v: t for v, t in rest.items() if v not in late}
+        return out, set()
 
-    async def build() -> tuple[dict, float | None]:
-        """The answer, and when its backup listing was read."""
+    async def due_after(j: dict, run: dict, until: float) -> tuple[int | None, str | None]:
+        """(when the job was due next after `run`, why a run before `until` may be missing though that one is not). A due time from
+        before a change of the schedule is no miss: Proxmox counts from the change. What the old schedule missed is not forgotten."""
+        start, schedule = run["started"], j.get("schedule")
+        s = seen[j["id"]]
+        changes = [c for c in s.changes if start < c[0] <= until] if enabled(j) else []
+        doubt = None
+        if changes:
+            for when, before in changes:
+                due, why = await next_due(before, start)
+                if why or (due is not None and when > max(due, run["ended"])):
+                    doubt = CHANGED
+                start = when
+        else:
+            due, why = await next_due(schedule, start)
+            if why or not enabled(j) or not missed(run, due, until) or due >= s.first:
+                return due, why
+            # not seen what the schedule was then. A run that began at no time of the present one shows that it was changed
+            planned, why = await next_due(schedule, start - CLOCK_SLACK_S)
+            if why or (planned is not None and planned <= start):
+                return due, None
+            start, doubt = int(s.first), CHANGED
+        due, why = await next_due(schedule, start)
+        return due, why or (None if missed(run, due, until) else doubt)
+
+    async def hangs(j: dict, start: int, now: float) -> bool:
+        """Whether the run that began at `start` still goes on LATE_S after a later one was due, or that is not known. Each schedule
+        counts for the time it held: a change does not undo that a run was due before it."""
+        began, s = start, seen[j["id"]]
+        changes = [c for c in s.changes if c[0] > start]
+        for when, before in changes:
+            due, why = await next_due(before, start)
+            if why or (due is not None and due < when and now > due + LATE_S):
+                return True
+            start = when
+        due, why = await next_due(j.get("schedule"), start)
+        if why or (due is not None and now > due + LATE_S):
+            return True
+        if changes or began >= s.first or now - began <= BACKUP_FRESH_S:
+            return False
+        # Not seen what the schedule was when the run began. One that began at no time of the present schedule shows that it was
+        # changed, or was started by hand: only after BACKUP_FRESH_S does that count.
+        planned, _ = await next_due(j.get("schedule"), began - CLOCK_SLACK_S)
+        return planned is None or planned > began  # None: never, or not known
+
+    async def says_of(j: dict, run: dict, mine: dict[int, float], until: float, due: int | None, why: str | None) -> JobRun:
+        """What an ended run, and the runs that were due after it and before `until`, say about the job's guests (`mine`: their
+        newest backups)."""
+        says = JobRun(j["id"], True, run["started"], run["state"] == "failed", seen_since=seen[j["id"]].first, whole=run["whole"])
+        if not run["doubt"] and missed(run, due, until):
+            says.due, says.unsure = await passed_by(j, due, mine, until)
+        if why or run["doubt"] or not run["whole"]:
+            says.unsure = set(mine)
+        return says
+
+    async def meanwhile(j: dict, start: int, before: dict | None, mine: dict[int, float], now: float) -> JobRun:
+        """What a job says while its run from `start` goes on: what it said before that run. One that goes on past the time of the
+        next run hangs: then the fallback counts too."""
+        if before is None:
+            return JobRun(j["id"], False)
+        changes = seen[j["id"]].changes
+        then = {**j, "schedule": next((old for when, old in changes if when > start), j.get("schedule"))}  # as it was when this run began
+        says = await says_of(then, before, mine, start, *await due_after(then, before, start))
+        says.until = start
+        if await hangs(j, start, now):
+            says.unsure = set(mine)
+        return says
+
+    async def checked(jobs: list[dict], lasts: dict[str, dict], going: dict[str, tuple[int, dict | None]], chosen: dict[str, set[int]],
+                      newest: dict[int, float]) -> tuple[dict[str, dict], dict[str, JobRun]]:
+        """The last runs, each checked against its job's schedule (a disabled job's too: when it was disabled is not recorded),
+        and what the enabled jobs say about their guests (`chosen`), whose newest backups are `newest`. `going`: the jobs of
+        which a run goes on, with its start and the run before it."""
+        now = k.wall()
+
+        async def of(j: dict):
+            run = {x: v for x, v in lasts[j["id"]].items() if x != "judge"}
+            judge = lasts[j["id"]].get("judge")
+            mine = {v: newest.get(v, 0) for v in chosen.get(j["id"], ())}
+            says = await meanwhile(j, *going[j["id"]], mine, now) if enabled(j) and j["id"] in going else None
+            certain = run["state"] in ("ok", "failed")
+            due = why = None
+            if judge and (certain or (says is None and enabled(j))):
+                due, why = await due_after(j, judge, now)
+            elif certain:  # a part failed, another still runs
+                due, why = await next_due(j.get("schedule"), run["started"])
+            if says is None:
+                ahead = judge is not None and judge["started"] > now + CLOCK_SLACK_S
+                says = JobRun(j["id"], False) if judge is None or ahead else await says_of(j, judge, mine, now, due, why)
+            return still_last(run, due, why, now), says
+        got = dict(zip((j["id"] for j in jobs), await asyncio.gather(*(of(j) for j in jobs))))
+        return {i: run for i, (run, _) in got.items()}, {j["id"]: got[j["id"]][1] for j in jobs if enabled(j)}
+
+    async def listing(resources: list[dict], storage_cfg, nodes, known: list[tuple[str, dict]]):
+        """The backup listing. It is kept longer than the task lists: when these show a run (`known`: job, run) that ended since
+        it was read, it is read again, or the guests of that run would look late for some minutes."""
+        read = await backups(resources, storage_cfg)
+        runs = {(i, r["started"], r["ended"]) for i, r in known}
+        seen = [e.fetched_at for n in nodes if (e := k.cache.peek(f"view:vzdumps:{n}")) is not None]
+        if runs - ended and read.at is not None and seen and read.at < max(seen):
+            k.cache.invalidate(lambda key: key.startswith("view:backups:"))
+            read = await backups(resources, storage_cfg)
+        ended.clear()
+        ended.update(runs)
+        return read
+
+    async def build() -> Page:
+        used.clear()
         for key in [x for x, until in refused.items() if until <= k.wall()]:
             del refused[key]
         resources = (await k.cache.get("view:resources", 5, lambda: k.client.get("/cluster/resources"))).value or []
@@ -492,13 +707,15 @@ def register(app, k, *, soft, backups, one) -> None:
                  if r.get("type") == "node" and NODE_RE.fullmatch(str(r.get("node", "")))}
         guests = sorted((r for r in resources if r.get("type") in ("qemu", "lxc") and isinstance(r.get("vmid"), int)),
                         key=lambda r: r["vmid"])
-        read = await backups(resources, storage_cfg)
-        fresh = backup_freshness(guests, read.rows, k.wall(), read.readable, read.why)
         jobs, jobs_err = await soft("view:backup_jobs", TTL_VIEW, lambda: k.client.get("/cluster/backup"))
         missing, cover_err = await soft("view:not_backed_up", TTL_VIEW, lambda: k.client.get("/cluster/backup-info/not-backed-up"))
         jobs = None if jobs_err else [j for j in jobs or [] if isinstance(j, dict) and isinstance(j.get("id"), str)]
         uncovered = None if cover_err else {x["vmid"] for x in missing or [] if isinstance(x, dict) and isinstance(x.get("vmid"), int)}
         lasts: dict[str, dict] = {}
+        going: dict[str, tuple[int, dict | None]] = {}
+        silent: dict[str, str | None] = {}
+        if jobs is not None:
+            look(seen, jobs, k.wall())
         if jobs:
             tasks, silent = await history(nodes)
             if all(silent.values()):
@@ -506,16 +723,33 @@ def register(app, k, *, soft, backups, one) -> None:
             else:
                 runs, floor = await scheduled(jobs, tasks, guests)
                 asks: set[tuple[str, int]] = set()
-                lasts = {j["id"]: last_run(j, runs, tasks, guests, silent, floor, asks=asks) for j in jobs}
+
+                def found(**more) -> tuple[dict[str, dict], dict[str, tuple[int, dict | None]]]:
+                    rest = tasks, guests, silent, floor
+                    return ({j["id"]: last_run(j, runs, *rest, **more) for j in jobs},
+                            {j["id"]: (start, judged_before(j, runs, start, *rest, **more)) for j in jobs
+                             if (start := goes_on(j["id"], runs)) is not None})
+                lasts, going = found(asks=asks)
                 if asks:
-                    reach = await reached(asks)
-                    lasts = {j["id"]: last_run(j, runs, tasks, guests, silent, floor, reach) for j in jobs}
-                lasts = await checked(jobs, lasts)
+                    lasts, going = found(reach=await reached(asks))
+        judges = [*((i, run.get("judge")) for i, run in lasts.items()), *((i, before) for i, (_, before) in going.items())]
+        read = await listing(resources, storage_cfg, nodes, [(i, run) for i, run in judges if run])
+        chosen = {j["id"]: selection(j, guests)[0] for j in jobs or [] if enabled(j)}
+        lasts, says = await checked(jobs or [], lasts, going, chosen, newest_backups(read.rows, k.wall())[1])
+        for key in set(dues) - used:
+            del dues[key]
+        fresh = backup_freshness(guests, read.rows, k.wall(), read.readable, read.why,
+                                 {g["vmid"]: [says[i] for i, vs in chosen.items() if g["vmid"] in vs] for g in guests}, not read.errors,
+                                 {n for n, no in silent.items() if no})
         why = "; ".join(w for w, bad in ((NO_JOBS_READ, jobs is None), (NO_COVER_READ, uncovered is None)) if bad) or None
-        return shape(guests, read, fresh, jobs, why, uncovered, lasts), read.at
+        return Page(shape(guests, read, fresh, jobs, why, uncovered, lasts), read.at, fresh)
+
+    async def cached() -> Result:
+        return await k.cache.get("view:backups_page", TTL_VIEW, build)
 
     @app.get("/api/v1/cluster/backups")
     async def cluster_backups():
-        r = await k.cache.get("view:backups_page", TTL_VIEW, build)
-        data, listed = r.value  # the listing is kept longer than the page: "as of" is the listing's time
-        return k.envelope(Result(data, min(r.fetched_at, listed or r.fetched_at), r.stale, r.hit))
+        r = await cached()  # the listing is kept longer than the page: "as of" is the listing's time
+        return k.envelope(Result(r.value.data, min(r.fetched_at, r.value.listed or r.fetched_at), r.stale, r.hit))
+
+    return cached

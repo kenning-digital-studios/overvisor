@@ -130,6 +130,16 @@ describe('error states', () => {
     expect(getLiveStatus().state).toBe('live')
   })
 
+  it('a backup server that does not answer, or an old answer about it, says nothing about the cluster', async () => {
+    await createPveAdapter({ fetch: mockFetch(() => env([])) }).getClusterResources()
+    const err = await failing({ status: 503, body: { error: 'cluster_unreachable' } }).getBackupCopies().catch((e) => e)
+    expect(err.kind).toBe('unreachable')
+    expect(getLiveStatus().state).toBe('live')
+    const old = createPveAdapter({ fetch: mockFetch(() => env({ configured: false }, { stale: true })) })
+    expect(await old.getBackupCopies()).toMatchObject({ configured: false, stale: true })
+    expect(getLiveStatus().state).toBe('live')
+  })
+
   it('getVm: 404 means not available (null), not an error', async () => {
     expect(await failing({ status: 404, body: { error: 'not_found' } }).getVm('node2', 4242)).toBeNull()
   })

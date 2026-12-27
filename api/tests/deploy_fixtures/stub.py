@@ -198,9 +198,13 @@ def docker_exec(st, container, cmd):
             out(rc=1, err="cat: can't open '/usr/share/nginx/html/api-calls.json': No such file or directory\n")
         out(calls)
     if container == "overvisor-api" and "app.routecheck" in line:
-        if SC.get("routecheck") == "missing":
+        if SC.get("routecheck") in ("missing", "missing-long"):   # long: more than a pipe holds
             drain()
-            out(rc=1, err="/usr/local/bin/python: No module named app.routecheck\n")
+            out(rc=1, err="/usr/local/bin/python: No module named app.routecheck\n" + "x\n" * (150_000 if SC["routecheck"] == "missing-long" else 0))
+        if SC.get("routecheck") == "record":   # what was asked, and yes to all of it
+            st["routecheck_in"] = json.loads(sys.stdin.read())
+            save(st)
+            out('{"ok":true}\n')
         api = Path(os.environ["STUB_API_DIR"])
         r = subprocess.run([sys.executable, "-m", "app.routecheck"], cwd=api, input=sys.stdin.buffer.read(),
                            capture_output=True)

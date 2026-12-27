@@ -14,6 +14,13 @@ Parts derived from pve-ha-manager 5.2.8
     api/app/nodes.py                     in part; re-implemented in Python, 2026-12-18
     tierguard/sim/tierguard-tester.pl    extended to run tierguard in the simulator's loop, 2026-12-16
 
+Parts derived from proxmox-backup 4.2.16 and pbs-api-types 1.0.23
+  Copyright (C) 2019-2026 Proxmox Server Solutions GmbH <support@proxmox.com>
+  AGPL-3.0-or-later, https://git.proxmox.com/git/proxmox-backup.git, commit 6dec5f38a6396c5a160048fe96e7c0e6b7f06d14, and
+  https://git.proxmox.com/git/proxmox.git, commit 52a15eddd8646f0771bc6b0b0cb73e1cfaa4153e
+
+    api/app/backupcopies.py              in part (which backups a sync job copies); re-implemented in Python, 2026-12-25
+
 Proxmox files used as reference and test data (AGPL-3.0-or-later, Proxmox Server Solutions GmbH)
     docs/reference/pve-ha-manager-5.2.8/      pve-ha-manager 5.2.8, unmodified, licence in its COPYRIGHT file
     docs/reference/pve-9.3.1-apidoc.js.gz     the Proxmox VE 9.3.1 API document (pve-docs, proxmox-widget-toolkit)

@@ -23,8 +23,8 @@ import asyncio
 import logging
 import re
 import time
-from dataclasses import dataclass
-from typing import Any, Callable
+from dataclasses import dataclass, field
+from typing import Any, Callable, Collection
 
 from fastapi import FastAPI
 
@@ -43,7 +43,7 @@ NODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z")
 STORAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]\Z")
 DISK_KEY_RE = re.compile(r"^(?:(?:scsi|virtio|sata|ide)\d{1,2}|efidisk0|tpmstate0|rootfs|mp\d{1,3})\Z")
 VOLUME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]):")
-BACKUP_FRESH_S = 36 * 3600
+BACKUP_FRESH_S = 36 * 3600  # BKP-05: only for guests whose jobs cannot say whether a backup is missing
 CLOCK_SLACK_S = 600  # BKP-01: a time further ahead than this is a wrong clock's, not a new backup's
 SUMMARY_TIMEOUT = 8.0
 OTHERS_WAIT = 2.0  # /clusters waits at most this long in all for the non-default clusters' summaries (re-review R5)
@@ -256,14 +256,32 @@ def location_name(loc: dict, node: str | None) -> str:
     return f"{loc['storages'][0]} on {node}" if node else str(loc["storages"][0])
 
 
-def backup_freshness(guests: list[dict], backups: list[dict], now: float, readable: bool, why: str | None = None) -> dict:
-    """Which guests have no backup from the last BACKUP_FRESH_S. A backup dated in the future proves nothing about its age,
-    so it makes no guest fresh; `last` is the newest one all the same."""
-    if not readable:
-        return {"known": False, "stale": [], "count": None, "hours": BACKUP_FRESH_S // 3600,
-                "why": why or "No backup storage could be read"}
+@dataclass
+class JobRun:
+    """BKP-05: what the last ended run of one enabled backup job, and the runs due after it, say about the guests the job selects."""
+    job: str  # its id
+    known: bool  # False: no ended run of it is known, so nothing can be said by this job
+    started: int = 0
+    failed: bool = False
+    due: dict[int, int] = field(default_factory=dict)  # vmid -> the first run that was due after its newest backup and did not start
+    unsure: set[int] = field(default_factory=set)  # guests for which a run may have been missed: only the fallback can clear them
+    seen_since: float = 0  # the job's schedule is known from here on: a run due before it may never have been planned
+    until: int | None = None  # when the run began that goes on now; the runs due before it are meant
+    whole: bool = True  # False: a part of its run, or a later run, may be on a node that could not be asked or whose history was cut
+
+
+NOT_SAID = {"due": None, "late_job": None, "late_why": None}
+
+
+def stamp(t: float) -> str:
+    """A time in the texts of the Backups page."""
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(t))
+
+
+def newest_backups(backups: list[dict], now: float) -> tuple[dict[int, float], dict[int, float]]:
+    """Per guest the time of its newest backup, and the same without backups dated in the future, which prove nothing."""
     last: dict[int, float] = {}
-    dated: dict[int, float] = {}  # the same, without the future
+    dated: dict[int, float] = {}
     for b in backups:
         v, t = b.get("vmid"), b.get("ctime")
         try:
@@ -274,10 +292,71 @@ def backup_freshness(guests: list[dict], backups: list[dict], now: float, readab
             last[v] = max(last.get(v, 0), t)
             if t <= now + CLOCK_SLACK_S:
                 dated[v] = max(dated.get(v, 0), t)
-    stale = [{"vmid": g["vmid"], "name": g.get("name"), "node": g.get("node"), "last": last.get(g["vmid"])}
-             for g in guests if not g.get("template") and now - dated.get(g["vmid"], 0) > BACKUP_FRESH_S]
+    return last, dated
+
+
+def lateness(vmid: int, newest: float, runs: list[JobRun], now: float, whole: bool = True,
+             answered: bool = True) -> dict | None:
+    """Why a guest is late (`due`, `late_job`, `late_why`), or None when it is not. `newest`: the time of its newest backup (0:
+    none that counts). `runs`: the enabled jobs that select it. `whole`: every backup storage was read. `answered`: the backup tasks
+    of the guest's own node were read. If not, its part of a run that failed elsewhere may still go on.
+
+    A run that ended, or was due and did not start, must have left a backup; one job that says so is enough. Without a job, or
+    when a job cannot say all, the guest is late by the fallback too, BACKUP_FRESH_S, and the three are None."""
+    missed: list[tuple[int, str, str]] = []
+    for r in runs:  # one that is not known has no start and no due times
+        if newest < r.started - CLOCK_SLACK_S:
+            due = r.started
+            if whole and (r.whole or (r.failed and answered)):
+                said = f"The run that started {stamp(due)} {'failed' if r.failed else 'ended'} without a backup of this guest"
+            else:
+                said = f"No backup of this guest was found since {stamp(due)}, when a run started; " + (
+                    "not every part of that run is known" if whole else "not every backup storage could be read")
+        elif vmid in r.due:
+            due = r.due[vmid]
+            if due >= r.seen_since and r.whole:
+                said = f"It was due at {stamp(due)} and did not run"
+            elif r.until is None:
+                said = f"No run of this job was found since {stamp(due)}"
+            else:
+                said = f"No run of this job was found between {stamp(due)} and {stamp(r.until)}"
+            if not whole:
+                said += "; no backup of this guest was found since then, but not every backup storage could be read"
+        else:
+            continue
+        missed.append((due, r.job, said))
+    if missed:
+        return dict(zip(("due", "late_job", "late_why"), min(missed, key=lambda m: m[0])))
+    if now - newest > BACKUP_FRESH_S and (not runs or any(not r.known or vmid in r.unsure for r in runs)):
+        return dict(NOT_SAID)
+    return None
+
+
+def backup_freshness(guests: list[dict], backups: list[dict], now: float, readable: bool, why: str | None = None,
+                     runs: dict[int, list[JobRun]] | None = None, whole: bool = True,
+                     silent: Collection[str] = ()) -> dict:
+    """Which guests are late or have no backup at all (`lateness`). `runs`: per guest, the enabled jobs that select it. `whole`:
+    every backup storage was read. `silent`: the nodes whose backup tasks could not be read. A backup dated in the future makes no guest fresh; `last` is the newest one all the same. A guest
+    without any backup is in `stale` with `last`, `due`, `late_job` and `late_why` None: "never", whatever its jobs did. `hours` is the fallback's figure."""
+    if not readable:
+        return {"known": False, "stale": [], "count": None, "hours": BACKUP_FRESH_S // 3600,
+                "why": why or "No backup storage could be read"}
+    last, dated = newest_backups(backups, now)
+    stale = []
+    for g in guests:
+        v = g["vmid"]
+        if g.get("template"):
+            continue
+        late = lateness(v, dated.get(v, 0), (runs or {}).get(v, []), now, whole, g.get("node") not in silent) if v in last else NOT_SAID
+        if late is not None:
+            stale.append({"vmid": v, "name": g.get("name"), "node": g.get("node"), "last": last.get(v), **late})
     stale.sort(key=lambda x: (x["last"] or 0, x["vmid"]))
     return {"known": True, "stale": stale, "count": len(stale), "hours": BACKUP_FRESH_S // 3600}
+
+
+def backup_tile(fresh: dict) -> dict:
+    """The overview's `backups`: the Backups page's own judgement, without the reasons."""
+    return {**fresh, "stale": [{k: s[k] for k in ("vmid", "name", "node", "last")} for s in fresh["stale"]]}
 
 
 def build_inputs(resources: list[dict], ha_resources: set[int], configs: dict[int, dict], shared: set[str],
@@ -563,7 +642,7 @@ def register(app: FastAPI, k: Kit):
                                  "location": location_name(loc, n if local else None)})
         return BackupRead(rows, read_any, None, errors, min(times, default=None))
 
-    async def build(full: bool) -> dict:
+    async def build() -> dict:
         resources = await cached("view:resources", 5, lambda: k.client.get("/cluster/resources")) or []
         status, _ = await soft("view:status", 5, lambda: k.client.get("/cluster/status"), [])
         ha_status, _ = await soft("view:ha_status", 5, lambda: k.client.get("/cluster/ha/status/current"), [])
@@ -627,9 +706,6 @@ def register(app: FastAPI, k: Kit):
         # from every alert matched to this cluster, not only the first 20 listed (re-review R8)
         vmids = {r["vmid"] for r in resources if r.get("type") in ("qemu", "lxc") and isinstance(r.get("vmid"), int)}
         out["n1_alerts"] = n1_alerts(pool, vmids)
-        if full:
-            got = await backups(resources, storage_cfg)
-            out["backups"] = backup_freshness([g for g in guests_all], got.rows, k.wall(), got.readable, got.why)
         out["writes"] = k.writes
         if not k.writes:
             out["writes_reason"] = k.writes_reason if (k.writes_reason or "").startswith("Read-only") else \
@@ -637,11 +713,21 @@ def register(app: FastAPI, k: Kit):
         return out
 
     async def overview_result() -> Result:
-        return await k.cache.get("view:overview", TTL_VIEW, lambda: build(True))
+        """The view, with `backups` out of the Backups page's cached answer: one judgement for the tile and the page (BKP-05)."""
+        async def judged() -> tuple[dict, bool]:
+            try:
+                r = await backups_page()
+            except Exception as e:  # the overview does not need these reads: whatever they answer, it stays
+                if not isinstance(e, PveError):
+                    log.error("the backups' judgement stopped by an unexpected error: %s", type(e).__name__, exc_info=e)
+                return backup_freshness([], [], k.wall(), False, f"The backups could not be read ({type(e).__name__})"), False
+            return r.value.fresh, r.stale
+        r, (fresh, stale) = await asyncio.gather(k.cache.get("view:overview", TTL_VIEW, build), judged())
+        return Result({**r.value, "backups": backup_tile(fresh)}, r.fetched_at, r.stale or stale, r.hit)
 
     async def summary() -> dict:
         """For /api/v1/clusters: the overview without backups (cheaper; cached on its own)."""
-        r = await k.cache.get("view:summary", TTL_VIEW, lambda: build(False))
+        r = await k.cache.get("view:summary", TTL_VIEW, build)
         return card_summary(r.value, r.stale, r.fetched_at)
 
     def last_summary() -> dict | None:
@@ -721,7 +807,7 @@ def register(app: FastAPI, k: Kit):
         history.add(t, bst.imbalance_pct([], manager), bst.round_flags(crs=crs, manager=manager))
 
     from . import backupview  # it uses backup_freshness from here
-    backupview.register(app, k, soft=soft, backups=backups, one=one)
+    backups_page = backupview.register(app, k, soft=soft, backups=backups, one=one)
 
     return Handle(summary=summary, kit=k, last_summary=last_summary, overview=overview_result, sample=sample,
                   history=history)

@@ -23,7 +23,7 @@
 | reverse proxy | yours; ends TLS | – |
 | `oauth2-proxy` | the unmodified upstream image; signs people in with the provider (Entra ID or any OpenID Connect provider) and keeps the session cookie | uid 65532 |
 | `overvisor` | nginx with the built React app; forwards `/api/` | uid 101 |
-| `overvisor-api` | Python (FastAPI); the only part that talks to Proxmox | uid 10098 |
+| `overvisor-api` | Python (FastAPI); the only part that talks to Proxmox, and to Proxmox Backup Server if one is set up | uid 10098 |
 | `tierguard` | optional, on the Proxmox nodes; independent of the rest | root, sandboxed by systemd |
 
 The three containers have a read-only file system, no capabilities and a memory limit. They share a private network, the
@@ -39,6 +39,7 @@ The three containers have a read-only file system, no capabilities and a memory 
    where they come from: it checks the ID token's signature, issuer, audience and lifetime on every request, and reads
    the person and their groups from it.
 4. **API → Proxmox.** Always HTTPS, checked against the cluster's own CA. There is no switch to turn the check off.
+5. **API → Proxmox Backup Server** (optional). The same, checked against that server's own certificate or CA and its name.
 
 ## The two tokens
 
@@ -49,6 +50,25 @@ The three containers have a read-only file system, no capabilities and a memory 
 
 They are files that only uid 10098 can read. Every cluster has its own pair, and a token is only ever sent to the
 endpoints of its own cluster. Without a write token a cluster is read-only.
+
+A backup server has a token of its own, which can only look: `overvisor@pbs!console`. The API has no way to write to a backup server.
+
+## Copies of the backups
+
+Proxmox VE knows that a guest was backed up, but not whether that backup was copied elsewhere. Proxmox Backup Server knows. With
+`backup_servers` in `site.json` the API finds the datastores that a cluster's storages use, follows the sync jobs from there, and
+compares the snapshots on both sides:
+
+1. The newest backup itself is in the copy: **synced**.
+2. It is not, and the sync job has not started since the backup was made: **waiting**. If that run is more than 15 minutes overdue: **behind**.
+3. A sync has run since and it is still not there: **behind**, or **missing** when the copy has nothing of the guest.
+4. The job's own options leave the guest out: **excluded**.
+5. Anything that could not be read or was not understood: **unknown**, with the reason. Never "synced".
+
+A copy of a copy is compared with the first place, not with the copy before it. A copy that a job from elsewhere fills too is
+**unknown** for the guests which that job may bring: another cluster's guest can have the same number.
+
+Only times that the backup server names are used. A backup server is read once for all clusters that use it.
 
 ## A change, step by step
 
@@ -73,7 +93,7 @@ There is no generic proxy: no path or query string from the browser is ever pass
 | Directory | Contents |
 |---|---|
 | `src/` | the app: `pages`, `components`, `lib` (logic without UI), `data` (the interface to the API, and its demonstration twin) |
-| `api/app/` | the API; `pve.py` reads, `pve_ops.py` writes, `writes.py` the checks before a change, `audit.py` the log |
+| `api/app/` | the API; `pve.py` reads, `pve_ops.py` writes, `pbs.py` reads backup servers, `writes.py` the checks before a change, `audit.py` the log |
 | `deploy/` | nginx and oauth2-proxy configuration, `manual-steps.json`, examples |
 | `scripts/` | deploying, tokens, checks |
 | `fixtures/` | the invented cluster for tests and the demonstration; never in a real build |

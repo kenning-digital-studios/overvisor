@@ -29,10 +29,10 @@ textfile_dir() {
   local pid
   pid=$(pgrep -o -f 'node[-_]exporter' 2>/dev/null || true)
   if [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ]; then
-    d=$(tr '\0' '\n' < "/proc/$pid/cmdline" | sed -n 's/^--collector\.textfile\.directory=//p' | head -1)
+    d=$(tr '\0' '\n' < "/proc/$pid/cmdline" | sed -n 's/^--collector\.textfile\.directory=//p' | sed -n 1p)
   fi
   if [ -z "$d" ] && [ -r "$R/etc/default/prometheus-node-exporter" ]; then
-    d=$(sed -n 's/.*--collector\.textfile\.directory[= ]\([^ "]*\).*/\1/p' "$R/etc/default/prometheus-node-exporter" | head -1)
+    d=$(sed -n 's/.*--collector\.textfile\.directory[= ]\([^ "]*\).*/\1/p' "$R/etc/default/prometheus-node-exporter" | sed -n 1p)
   fi
   echo "${d:-$R/var/lib/prometheus/node-exporter}"
 }

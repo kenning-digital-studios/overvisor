@@ -78,6 +78,7 @@ Where a message or this documentation says `overvisor-users` or `overvisor-admin
 | `OVERVISOR_PVE_READ_TOKEN` | `<that directory>/token` | the one cluster's read token. `/dev/null` with a clusters file |
 | `OVERVISOR_PVE_CA` | `<that directory>/pve-root-ca.pem` | the one cluster's CA. `/dev/null` with a clusters file |
 | `OVERVISOR_PVE_OPS_TOKEN` | `/etc/overvisor/pve/ops-token` | the one cluster's write token. `/dev/null` with a clusters file, or for no writes |
+| `OVERVISOR_PBS_SECRETS_DIR` | not set | the backup servers' tokens and certificates, only with `backup_servers` in `site.json`: `/etc/overvisor/pbs`. The container sees it as `/run/secrets/pbs` |
 | `OVERVISOR_AUDIT_HOST_DIR` | `/var/lib/overvisor/audit` | the audit log |
 | `OVERVISOR_STATE_HOST_DIR` | `/var/lib/overvisor/state` | saved SSH public keys and jobs |
 
@@ -127,6 +128,7 @@ Unknown keys are refused, so a typing mistake cannot pass unnoticed.
 | `name` | | the name to show. Default `Overvisor` |
 | `timezone` | | time zone of all times shown, for example `Europe/Paris`. Default `Etc/UTC` |
 | `backup_locations` | | `[{"name": "Offsite", "storages": ["pbs-a", "pbs-b"]}]`: storages that are one place under one name |
+| `backup_servers` | | your Proxmox Backup Servers, to show where the copies of the backups are. See below. Default: none |
 | `primary_ip.skip_interfaces` | | guest interfaces that never hold "the" address, like `docker*`. Replaces the built-in list |
 | `primary_ip.skip_ranges` | | the same for IPv4 networks |
 | `deploy.default_template` | | VM id that "Deploy from template" starts with |
@@ -134,6 +136,60 @@ Unknown keys are refused, so a typing mistake cannot pass unnoticed.
 | `sign_in`, `origin` | | the sign-in ids and `https://<public host>`. **Leave them out with the supplied compose file**: it takes them from `.env`. If both are set they must be equal, or the API does not start |
 
 The three tags are required because a wrong guess would be silent: write `null` if you have no such tag.
+
+### `backup_servers`
+
+Without it the console knows only what Proxmox VE says about backups. With it the API also reads Proxmox Backup Server (PBS): which
+copies of every guest's backups exist, whether each is current, and how the verify, prune, sync and garbage collection jobs
+ended. It only reads. PBS must be version 3.3 or newer.
+
+It needs `OVERVISOR_PBS_SECRETS_DIR` in `.env` too: that directory on the host is `/run/secrets/pbs` in the container, where `cert` and `token_file`
+point. `docs/DEPLOY.md` §21 has the steps. A version from before backup servers refuses this key, also with an empty list.
+
+```json
+"backup_servers": [
+  {
+    "id": "pbs-a",
+    "name": "Backup server A",
+    "endpoint": "https://10.20.0.44:8007",
+    "tls_name": "pbs-a.acme.example",
+    "cert": "/run/secrets/pbs/pbs-a/cert.pem",
+    "token_id": "overvisor@pbs!console",
+    "token_file": "/run/secrets/pbs/pbs-a/token",
+    "addresses": ["10.30.0.44"],
+    "labels": { "copy-s3": "Offsite" }
+  }
+]
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `id` | yes | a small letter, then small letters, digits and `-` |
+| `name` | yes | the name to show |
+| `endpoint` | yes | the server's IP address and port, as the API reaches it. The port is 8007 if left out |
+| `tls_name` | yes | a name that is in the server's certificate. A PBS certificate seldom has the IP address in it |
+| `cert` | yes | path **in the container** of the server's own certificate, or of the CA that signed it. Nothing else is trusted |
+| `token_id`, `token_file` | yes | the API token, and the path in the container of the file with its secret |
+| `addresses` | | other addresses or names of the same server that your Proxmox storages, or the remotes of another PBS, use |
+| `labels` | | a name to show for a datastore |
+
+A storage of a cluster belongs to a server when its `server` is the endpoint's address or one of `addresses`, and its port is the
+endpoint's. Names are not looked up. If the page says that no storage is on a backup server, compare the `server` lines in the
+cluster's `/etc/pve/storage.cfg` with `addresses`.
+
+The user and the token both need the role `DatastoreAudit` on every datastore that your storages use, and on the source and the target of
+every sync job. The API asks PBS for the token's rights. When `Datastore.Audit` is missing on a datastore that the token can see at
+all, or that a storage uses, the whole server is shown as unknown and the reason names the datastore: PBS would hide jobs and backups without
+saying so. The permission must propagate (PBS's default), or PBS hides the namespaces. A removable datastore that is not mounted needs no
+right, unless a storage or a sync job uses it. Two things the API cannot find out, because PBS tells the token nothing about them: a sync job whose other
+datastore the token has no right to at all, and one whose remote it may not see (`RemoteAudit` on `/remote/<name>`).
+
+If `errors` says that a sync job copies from a remote that is not known, add the address by which that remote is entered in PBS to the
+`addresses` of the server it means.
+
+The API does not start when the token file or the certificate is missing. When the server is down or refuses the token, only the
+copies are unknown; the rest of the console works. List a second PBS too if it pulls from the first one or is pushed to:
+the copies on it can be judged only if the API can read it.
 
 ## `clusters.json`
 

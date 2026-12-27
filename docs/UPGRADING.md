@@ -4,11 +4,40 @@
    no **Backups** tab). Any later number is a newer version. Read the entries above yours.
 2. Do the steps they name.
 3. `scripts/deploy.sh <ref>`. It checks the steps again and changes nothing while one is missing.
-4. If something is wrong afterwards: `scripts/deploy.sh --rollback`.
+4. If something is wrong afterwards: `scripts/deploy.sh --rollback`. If `site.json` has the key `backup_servers` and the older version does not
+   know it (before `2026.12.27-1`), take that whole line out first, an empty list too. The script stops and says so before it changes anything.
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
-## Second public version: Backups page, sign-in with any OpenID Connect provider
+## `2026.12.27-1`: backup copies, and late backups judged by the job
+
+**Nothing to do, unless you want to see backup copies.** `.env`, `site.json`, `clusters.json` and the tokens stay as they are.
+
+To see for every guest whether its copy on a second datastore or server is current, connect your Proxmox Backup Server **after** the
+update: `docs/DEPLOY.md` §21. It creates a user that can only read there, writes a token and a certificate on the Docker host, and needs one line in
+`.env` and one entry in `site.json`.
+
+**Before going back** to an older version, take the whole `backup_servers` line out of `site.json`, an empty list too: an older version does not
+know the key and refuses to start. `scripts/deploy.sh --rollback` checks this first. The line in `.env` and the files can stay.
+
+Good to know:
+
+- **Other guests can be shown as late after the update**, on the Backups page and in the cluster's tile. A guest is now late when a run of its backup job ended,
+  or was due and did not start, without a backup of it. The 36 hours count only where no job can say. See `docs/DEPLOY.md` §17.
+- The backup copies were tried on a new installation of a build from shortly before this version, with the same code for them, and a real
+  Proxmox Backup Server 4.2.16: two datastores, one of them on S3 storage, and a sync job between them. `scripts/New-OvervisorPbsToken.ps1` made
+  the user and the token there and removed them again, and the Backups page agreed with the backup server. **Not tried on a real server:**
+  `scripts/overvisor-token.sh pbs`, a sync from or to a remote, a second backup server, a copy that is behind or missing, a failed job, the
+  update of a running installation, and going back.
+
+## `2026.12.24-3` to `2026.12.26-2`: small changes
+
+- `2026.12.26-2`: nothing to do. Reboot and Shut down work on a cluster with one node.
+- `2026.12.26-1`: nothing to do. Migrate on a VM's page is no longer refused for every target on Proxmox VE 9.3.
+- `2026.12.25-1`: nothing to do. New logo.
+- `2026.12.24-3`: nothing to do. The live timer no longer moves the top bar.
+
+## `2026.12.24-2`: Backups page, sign-in with any OpenID Connect provider
 
 `.env`, `site.json`, `clusters.json` and the tokens stay as they are, and the Entra settings do not change. This update, and going
 back, was tried on a real host with a real Entra tenant and a real cluster. Still, sign in once right after the update, and use

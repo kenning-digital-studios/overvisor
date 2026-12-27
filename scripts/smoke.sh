@@ -25,6 +25,8 @@
 #                    "unmatched" (check 4 proves the upload route exists).
 #   4. Every API path family the built bundle calls (its api-calls.json) exists in the running API's route table
 #      (`python -m app.routecheck` inside overvisor-api).
+#   5. With a backup server configured (OVERVISOR_PBS_SECRETS_DIR in .env): /api/v1/cluster/backup-copies answers a caller
+#      without a session like every other API path (401), and check 4 counts its route even if the bundle does not call it.
 #
 # --version/--ref default to APP_VERSION/GIT_REF in the live .env (PM_DEPLOY_DIR, default /opt/overvisor), the public
 # host name is its OVERVISOR_PUBLIC_HOST, and the cluster-scoped samples use --cluster (default: OVERVISOR_CLUSTER_ID,
@@ -93,6 +95,11 @@ for p in /api/v1/me /api/v1/clusters; do
   code="$(pub -o /dev/null -w '%{http_code}' "https://$public$p" 2>/dev/null)"
   if [ "$code" = 401 ]; then ok "no session: $p -> 401"; else fail "no session: $p -> ${code:-no answer}, expected 401"; fi
 done
+pbs_dir="$(env_get OVERVISOR_PBS_SECRETS_DIR)" copies=/cluster/backup-copies
+if [ -n "$pbs_dir" ] && [ "$pbs_dir" != /dev/null ]; then
+  code="$(pub -o /dev/null -w '%{http_code}' "https://$public/api/v1$copies" 2>/dev/null)"
+  if [ "$code" = 401 ]; then ok "no session: /api/v1$copies -> 401"; else fail "no session: /api/v1$copies -> ${code:-no answer}, expected 401"; fi
+else copies=""; fi
 code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$loopback/api/v1/me" 2>/dev/null)"
 if [ "$code" = 403 ]; then ok "loopback /api/v1/me -> 403"; else fail "loopback /api/v1/me -> ${code:-no answer}, expected 403"; fi
 
@@ -164,9 +171,13 @@ if [ $rc -ne 0 ] || [ -z "$calls" ]; then
   if [ $legacy_ok = 1 ]; then skip "route families: the running app image has no api-calls.json (built before DEPLOY-01)"
   else fail "route families: no /usr/share/nginx/html/api-calls.json in the running app image"; fi
 else
+  [ -z "$copies" ] || calls="$(printf '%s' "$calls" | python3 -c 'import json, sys
+d = json.load(sys.stdin)
+d["calls"] = sorted({*d["calls"], sys.argv[1]})
+print(json.dumps(d))' "$copies" 2>/dev/null)" || calls=""
   out="$(printf '%s' "$calls" | docker exec -i overvisor-api python -m app.routecheck 2>&1)"; rc=$?
   if [ $rc -eq 0 ]; then ok "route families: every API path the bundle calls has a route ($out)"
-  elif [ $legacy_ok = 1 ] && printf '%s' "$out" | grep -q "No module named app.routecheck"; then
+  elif [ $legacy_ok = 1 ] && [[ $out == *"No module named app.routecheck"* ]]; then
     skip "route families: the running API image has no app.routecheck (built before DEPLOY-01)"
   else fail "route families: the bundle calls paths the API has no route for: $out"; fi
 fi

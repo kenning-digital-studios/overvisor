@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from starlette.routing import BaseRoute, Match
 
-from . import balsettings, clusterview, ips, ops01, prov, writes
+from . import backupcopies, balsettings, clusterview, ips, ops01, prov, writes
 from .audit import Auditor, legacy_cluster
 from .state import entry_fingerprint, read_cluster_ids, write_cluster_ids
 from .clusters import ClusterEntry, from_settings, load_registry
@@ -323,6 +323,7 @@ def create_app(
     verifier = _verifier(settings, jwks_fetch, clock, wall)
     root_auditor = Auditor(settings.audit_dir, wall=wall, issuer=verifier.issuer)
     legacy_id = legacy_cluster(settings.state_dir, default_id, {c.id for c in clusters})  # review L4: old lines stay with their cluster
+    backup_servers = backupcopies.open_readers(settings, clock, wall)  # BKP-02: shared by all clusters
     runtimes: dict[str, ClusterRuntime] = {}
     for i, entry in enumerate(clusters):
         cs = entry.settings(settings)
@@ -345,7 +346,7 @@ def create_app(
             except ConfigError as e:
                 o, reason = None, str(e)
         auditor = root_auditor.for_cluster(entry.id, legacy_id)  # every audit line carries its cluster
-        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default)
+        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers)
         runtimes[entry.id] = ClusterRuntime(entry, app_c, c, o)
     logging.getLogger("overvisor.clusters").info("clusters (%s): %s", source, ", ".join(f"{k}={r.state}" for k, r in runtimes.items()))
     default_rt = runtimes[default_id]
@@ -541,6 +542,8 @@ def create_app(
             t.cancel()
         if left:
             await asyncio.gather(*left, return_exceptions=True)
+        for reader in backup_servers:
+            await reader.client.aclose()
         for rt in runtimes.values():
             if rt.client is not None:
                 await rt.client.aclose()
@@ -673,7 +676,8 @@ def create_app(
 
 
 def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops: PveOpsClient | None,
-                 ops_reason: str | None, verifier: Verifier, auditor: Auditor, clock, wall, is_default: bool) -> FastAPI:
+                 ops_reason: str | None, verifier: Verifier, auditor: Auditor, clock, wall, is_default: bool,
+                 backup_servers: list) -> FastAPI:
     """Every pre-CLU-01 route for one cluster, unchanged, on its own app (mounted by ClusterRoute). No middleware:
     the root app's gate (peer, body size, ID token, role) has already run for every request that reaches it."""
     cache = Cache(stale_seconds=settings.stale_seconds, clock=clock, wall=wall)
@@ -988,6 +992,10 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
         entry=entry, client=client, cache=cache, wall=wall, writes=ops is not None, writes_reason=ops_reason,
         envelope=envelope, alerts=app.state.ops01, is_default=is_default, ops=ops,
         sample_s=settings.balance_sample_seconds, site=settings.site))
+    # BKP-02: which copies of the backups exist, from Proxmox Backup Server (app/backupcopies.py)
+    backupcopies.register(app, backupcopies.Kit(
+        readers=backup_servers, resources=resources, wall=wall, envelope=envelope,
+        storage_cfg=lambda: cached("storage_cfg", "storage", lambda: client.get("/storage"))))
     # BAL-01: Proxmox CRS settings (app/balsettings.py)
     app.state.balsettings = balsettings.register(app, balsettings.Kit(
         cid=entry.id, client=client, helpers=helpers, settings=settings,

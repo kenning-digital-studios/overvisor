@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """PESTER-01: the operator scripts' Pester suites run in every pytest run, and any failure fails pytest.
 
-scripts/Set-OvervisorOpsToken.ps1 and scripts/New-OvervisorReadToken.ps1 run with root ssh to Proxmox and sudo on
-the docker host. Their tests (scripts/*.Tests.ps1, Pester 5) are fakes only. Until PESTER-01 they had never run, and review
+scripts/Set-OvervisorOpsToken.ps1, scripts/New-OvervisorReadToken.ps1 and scripts/New-OvervisorPbsToken.ps1 run with root
+ssh to Proxmox (the last one: to a backup server) and sudo on the docker host. Their tests (scripts/*.Tests.ps1, Pester
+5) are fakes only. Until PESTER-01 they had never run, and review
 after review checked the scripts "by reading". Now:
 
 - every scripts/*.Tests.ps1 runs under pwsh with Pester 5.x, and a failed, skipped or not-run test, or a file that
@@ -34,9 +35,10 @@ FILES = sorted(p.name for p in SCRIPTS.glob("*.Tests.ps1"))
 # How many tests each file had when PESTER-01 made them pass. Fewer means tests were lost (a file that stops loading,
 # a Describe that discovers nothing); raise the floor when you add tests.
 MIN_TESTS = {
+    "New-OvervisorPbsToken.Tests.ps1": 59,
     "New-OvervisorReadToken.Tests.ps1": 95,
     "Set-OvervisorOpsToken.Tests.ps1": 128,
-    "RecordCommands.Tests.ps1": 177,
+    "RecordCommands.Tests.ps1": 197,
 }
 SKIP_ENV = "PM_SKIP_PESTER"
 HOW = (

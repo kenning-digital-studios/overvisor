@@ -30,6 +30,7 @@ Overvisor holds a token that can start, stop, change and delete virtual machines
 | A break-in into the web container | It has no token. Its nginx may only call the API, which still demands a valid ID token |
 | A break-in into the API container | The attacker has both tokens: see "What remains" |
 | A false Proxmox server | Certificates are checked against the cluster's own CA, always |
+| A false backup server | Its certificate is checked against the one file you gave for it, and for the name you gave, before the token is sent. Always |
 | Secrets in logs | Tokens and passwords are never logged. A cloud-init password is write-only: it is sent to Proxmox and never shown again |
 | Two people changing one VM | The change carries the digest of what the person saw; if the VM has changed, it is refused |
 | A flood of changes | 30 a minute per person |
@@ -94,6 +95,19 @@ and other steps that lose data.
 `docs/PVE-PRIVILEGES.md` lists what the write token could do in Proxmox if it were stolen. `Permissions.Modify` and
 `User.Modify` are not among it.
 
+## The backup server's token
+
+`backup_servers` in `site.json` is optional. Its token needs the right to look at datastores, and no more: whoever steals such a token can
+see which backups exist, how large they are and when they were made, but cannot read, change or delete one. The API's
+client for backup servers can only send GET, and only to a short list of fixed paths (`api/app/pbs.py`). What it takes from the answers
+is picked field by field. The browser gets the server's id, name and labels, its jobs and the state of the copies. It never gets the
+address, the certificate's name, the token's name or a path.
+
+The API asks the backup server what the token may do. Without `Datastore.Audit` on a datastore PBS does not refuse, it leaves things
+out, so the console then shows that server as unknown and says why. The backup server's own error texts are not passed on, because they can hold names and addresses.
+
+A server that refuses the token or does not answer is asked again after 30 seconds at the earliest.
+
 ## The audit log
 
 `/var/lib/overvisor/audit/audit-<year>-<month>.jsonl`, and the same lines on the container's output. There are two lines per
@@ -109,7 +123,7 @@ The log contains names of people. Decide how long you keep it; Overvisor never d
 
 - **The API container is the thing to protect.** Whoever controls it can do with the VMs what the write token can.
   Revoke the tokens on a Proxmox node: `pveum user token remove overvisor-ops@pve console` and `pveum user token
-  remove overvisor@pve console`.
+  remove overvisor@pve console`. Their permissions stay behind; the **Check** under "Removing it" in `docs/INSTALL.md` finds and clears them.
 - **Root on the Docker host**, and members of its `docker` group, can read the tokens.
 - **Everyone who may look can read every cluster's guests and settings**, also the notes of VMs and the comments of backup jobs. Keep
   secrets out of them. Only admins can read the audit log.

@@ -168,7 +168,7 @@ test('cluster view: header, aggregates, charts by period, node table', async ({ 
   await page.getByTestId('menu-cluster').click()
   const m = page.getByTestId('menu-cluster-menu')
   await expect(m.getByTestId('cluster-maint-node')).toHaveCount(5)
-  await expect(m.getByTestId('cluster-backups')).toContainText('2 without a backup in 36 h')
+  await expect(m.getByTestId('cluster-backups')).toContainText('2 late or never backed up')
   await m.getByTestId('cluster-backups').click()
   // BKP-01: the entry opens the Backups page (the side panel is gone)
   await expect(page).toHaveURL(/\/c\/acme-lab\/backups$/)

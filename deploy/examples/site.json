@@ -21,6 +21,7 @@
   "origin": "https://overvisor.acme.example",
   "alerts_url": "http://10.20.0.70:9093/api/v2/alerts",
   "backup_locations": [],
+  "backup_servers": [],
   "primary_ip": {
     "skip_interfaces": ["lo", "loopback*", "docker*", "br-*", "veth*", "wg*", "tailscale*", "cni*", "flannel*"],
     "skip_ranges": ["127.0.0.0/8", "169.254.0.0/16", "172.17.0.0/16", "172.18.0.0/15", "172.20.0.0/14", "172.24.0.0/13"]

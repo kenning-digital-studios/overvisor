@@ -3,6 +3,7 @@
 // API's answer; the tests at the end use the mock's own answer (the generated fixtures).
 import AxeBuilder from '@axe-core/playwright'
 import { AT, backups, noJobsRead, noOpsToken } from './bkp01-data.mjs'
+import { NOT_CONNECTED } from '../src/data/demoCopies.js'
 import { expect, setTheme, test } from './helpers'
 
 const LIVE = `http://127.0.0.1:${(Number(process.env.PW_PORT) || 4173) + 1}`
@@ -14,27 +15,30 @@ async function signIn(page, role = 'admin') {
   await page.goto('/__mock/clusters?set=two')
 }
 const isBackups = (u) => u.pathname.endsWith('/cluster/backups')
+const isCopies = (u) => u.pathname.endsWith('/cluster/backup-copies')  // BKP-03: its states are in bkp03.spec.js
 async function open(page, data, { role } = {}) {
   await signIn(page, role)
   await page.route(isBackups, (r) => r.fulfill({ json: { data, fetched_at: AT, stale: false } }))
+  await page.route(isCopies, (r) => r.fulfill({ json: { data: NOT_CONNECTED, fetched_at: AT, stale: false } }))
   await page.goto('/c/acme-lab/backups')
   await expect(page.getByTestId('backups-page')).toBeVisible()
 }
 const guest = (page, vmid) => page.locator(`[data-testid=backups-guest][data-vmid="${vmid}"]`)
 const job = (page, id) => page.locator(`[data-testid=backups-job][data-job="${id}"]`)
 
-test('guests: problems first, with last backup, age, size, verified, encrypted, location, kept and jobs', async ({ page }) => {
+test('guests: problems first, with last backup, age, location, verified, encrypted, restore points and jobs', async ({ page }) => {
   await open(page, backups())
-  await expect(page.getByTestId('sum-fresh')).toHaveText('3of 5 guests fresh, 1 of them failed verification')
+  await expect(page.getByTestId('sum-fresh')).toHaveText('3of 5 backed up')
   await expect(page.getByTestId('sum-late')).toHaveText('1late (none in 36 h)')
   await expect(page.getByTestId('sum-never')).toHaveText('1never backed up')
   await expect(page.getByTestId('sum-uncovered')).toHaveText('2not covered by a job')
-  await expect(page.getByTestId('sum-failed')).toHaveText('1whose newest backup failed verification')
+  await expect(page.getByTestId('sum-verified')).toHaveText('2of 4 verified')
+  await expect(page.getByTestId('sum-failed')).toHaveText('1failed')
   const order = await page.getByTestId('backups-guest').evaluateAll((els) => els.map((e) => `${e.dataset.vmid} ${e.dataset.state}`))
   expect(order).toEqual(['251 never', '210 late', '224 fresh', '214 fresh', '218 fresh', '901 template'])
-  await expect(guest(page, 210).getByRole('cell')).toHaveText(['2026-10-02 00:16 UTC', '3 d 8 h 0 m, late', '19.6 GiB', 'OK', 'Yes', 'backup-a', '7', 'Nightly'])
-  await expect(guest(page, 224)).toContainText('Failed')
-  await expect(guest(page, 214).getByRole('cell')).toHaveText(['2026-10-04 12:16 UTC', '20 h 0 m', '19.6 GiB', 'Not verified', 'No', 'backup-a', '7', 'No job'])
+  await expect(guest(page, 210).getByRole('cell')).toHaveText(['2026-10-02 00:16 UTC', '3 d 8 h 0 m, lateNo backup in 36 h', 'backup-aVerifiedEncrypted', '7', 'backup-nightly'])
+  await expect(guest(page, 224)).toContainText('Verify failed')
+  await expect(guest(page, 214).getByRole('cell')).toHaveText(['2026-10-04 12:16 UTC', '20 h 0 m', 'backup-aNot verifiedNot encrypted', '7', 'No job'])
   await expect(guest(page, 251)).toContainText('Never')
   await expect(guest(page, 901)).toContainText('template')
   await expect(guest(page, 901)).not.toContainText('Never')
@@ -50,7 +54,7 @@ test('not covered by any job: a notice names the guests, templates apart; none w
   d.guests = d.guests.map((g) => ({ ...g, covered: true, jobs: ['backup-nightly'] }))
   await open(page, d)
   await expect(page.getByTestId('uncovered')).toHaveCount(0)
-  await expect(page.getByTestId('sum-uncovered')).toHaveText('0not covered by a job')
+  await expect(page.getByTestId('sum-uncovered')).toHaveCount(0)
 })
 
 test('a guest that only a disabled job names is not shown as covered', async ({ page }) => {
@@ -151,7 +155,7 @@ test('a viewer sees everything, and one note says why Restore is off', async ({ 
 test('no ops token: the backups are unknown, never fresh, late or never; the jobs are still shown', async ({ page }) => {
   await open(page, noOpsToken())
   await expect(page.getByTestId('backups-unknown')).toContainText('ops token')
-  for (const k of ['fresh', 'late', 'never', 'failed']) await expect(page.getByTestId(`sum-${k}`)).toHaveCount(0)
+  for (const k of ['fresh', 'late', 'never', 'verified', 'failed']) await expect(page.getByTestId(`sum-${k}`)).toHaveCount(0)
   await expect(page.locator('[data-testid=backups-guest]:not([data-state=unknown])')).toHaveCount(0)
   await expect(guest(page, 218)).toContainText('Unknown')
   await expect(page.getByTestId('backups-page')).not.toContainText(/never backed up|all fresh/i)
@@ -239,7 +243,8 @@ test('example cluster: the page and the cluster tile agree; the kept backup of a
   await page.goto('/c/acme-lab')
   await expect(page.getByTestId('agg-backups')).toContainText('2 not backed up')
   await page.getByTestId('agg-backups').getByRole('link').click()
-  await expect(page.getByTestId('sum-late')).toHaveText('1late (none in 36 h)')
+  await expect(page.getByTestId('sum-late')).toHaveText('1late')
+  await expect(page.getByTestId('late-why')).toHaveText('Mail and graphics: The run that started 2026-10-04 20:00 UTC failed without a backup of this guest')
   await expect(page.getByTestId('sum-never')).toHaveText('1never backed up')
   await expect(page.getByTestId('uncovered')).toContainText('license1')
   await expect(page.locator('[data-testid=backups-job][data-state=failed]')).toHaveCount(1)

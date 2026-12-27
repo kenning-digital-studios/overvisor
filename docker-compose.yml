@@ -211,6 +211,14 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # Optional: each backup server's certificate and token (/etc/overvisor/pbs/<server-id>/, written by
+      # scripts/overvisor-token.sh pbs); site.json's backup_servers names them under /run/secrets/pbs/ (docs/DEPLOY.md §21).
+      - type: bind
+        source: ${OVERVISOR_PBS_SECRETS_DIR:-/dev/null}
+        target: /run/secrets/pbs
+        read_only: true
+        bind:
+          create_host_path: false
       # OIDC-01: the same two as oauth2-proxy.
       - type: bind
         source: ${OVERVISOR_SIGNIN_EMAILS_DIR:-/dev/null}

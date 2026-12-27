@@ -32,7 +32,7 @@ STUBBED = ["git", "docker", "sudo", "nginx", "curl", "stat", "hostname", "id", "
 PASSTHROUGH = [c for c in STUBBED if c not in ("docker", "nginx", "curl", "systemctl", "hostname", "sudo")]
 
 SECRET_PATHS = ("/etc/overvisor/oauth2/client_secret", "/etc/overvisor/oauth2/cookie_secret",
-                "/etc/overvisor/pve/token", "/etc/overvisor/pve/ops-token")
+                "/etc/overvisor/pve/token", "/etc/overvisor/pve/ops-token", "/etc/overvisor/pbs/pbs-a/token")
 
 # a healthy Docker host (DEPLOY.md §4, §8, §12.1, §13, §15.1): stat "%F|%u:%g|%a"
 TODAY_STAT = {

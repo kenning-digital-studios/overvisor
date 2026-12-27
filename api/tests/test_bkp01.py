@@ -47,7 +47,8 @@ def test_the_shape_is_the_contracts(make):
     assert set(r) == {"data", "fetched_at", "stale"}
     d = r["data"]
     assert set(d) == {"known", "why", "hours", "guests", "deleted", "jobs", "jobs_known", "jobs_why", "errors"}
-    assert all(set(g) == {"vmid", "name", "node", "type", "template", "count", "late", "last", "jobs", "covered"} for g in d["guests"])
+    assert all(set(g) == {"vmid", "name", "node", "type", "template", "count", "late", "last", "jobs", "covered",
+                          "late_why", "late_job", "due"} for g in d["guests"])
     assert all(g["last"] is None or set(g["last"]) == {"ctime", "size", "verified", "encrypted", "volid", "location"} for g in d["guests"])
     assert all(set(x) == {"vmid", "name", "count", "last", "node", "storage"} for x in d["deleted"])
     assert all(set(j) == {"id", "comment", "enabled", "schedule", "next_run", "storage", "mode", "all", "pool", "node", "exclude",

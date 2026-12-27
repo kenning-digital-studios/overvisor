@@ -65,6 +65,7 @@ signing in, and root access to one Proxmox node to create the API tokens. Follow
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the parts, and where the trust boundaries are |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | threats, what the API refuses, the audit log, reporting a problem |
 | [`docs/PVE-PRIVILEGES.md`](docs/PVE-PRIVILEGES.md) | the exact Proxmox privileges and why each is needed |
+| [`docs/PBS-PRIVILEGES.md`](docs/PBS-PRIVILEGES.md) | the same for a Proxmox Backup Server, which is optional |
 | [`api/README.md`](api/README.md) | the API's routes |
 | [`tierguard/README.md`](tierguard/README.md) | failover tiers |
 | [`docs/BRAND.md`](docs/BRAND.md) | logo, colours and fonts |

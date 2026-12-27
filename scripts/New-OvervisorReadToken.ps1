@@ -133,7 +133,9 @@ function Set-Site([System.Collections.IDictionary]$Settings) {
     foreach ($k in 'BaseDir', 'AppDir') {   # goes unquoted into remote commands
         if ($s[$k] -cnotmatch '^(/[A-Za-z0-9_][A-Za-z0-9._-]*)+\z') { throw "-$k '$($s[$k])' is not a plain absolute path" }
     }
-    foreach ($k in 'DockerHost', 'DefaultPveHost') { if ($s[$k] -and $s[$k] -cnotmatch $script:PveHostRe) { throw "-$k '$($s[$k])' is not user@host" } }
+    foreach ($k in 'DockerHost', 'DefaultPveHost') {
+        if ($s[$k] -and $s[$k] -cnotmatch $script:PveHostRe -and -not ($k -ceq 'DockerHost' -and $s[$k] -ceq 'local')) { throw "-$k '$($s[$k])' is not user@host$(if ($k -ceq 'DockerHost') { ' or local' })" }
+    }
     if ($s.SecretStore -cnotin @('File', 'OnePassword')) { throw "-SecretStore '$($s.SecretStore)' is not File or OnePassword" }
     if ($s.SecretStore -ceq 'OnePassword' -and -not $s.Vault) { throw '-SecretStore OnePassword needs -Vault (the vault that gets the item)' }
     if ($s.DefaultCluster) {
@@ -227,6 +229,7 @@ function Invoke-Pve {
 function Invoke-Docker {
     param([Parameter(Mandatory)][string]$Command, [string]$InputText, [switch]$AllowFail, [string]$What = 'docker host')
     $a = @{ Exe = 'ssh'; Arguments = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', $script:DockerHost, $Command); AllowFail = $AllowFail; What = $What }
+    if ($script:DockerHost -ceq 'local') { $a.Exe = 'sh'; $a.Arguments = @('-c', $Command) }   # this computer is the docker host
     if ($PSBoundParameters.ContainsKey('InputText')) { $a.InputText = $InputText }
     Invoke-Native @a
 }
@@ -280,7 +283,7 @@ function Get-Prop($o, [string]$Name) {
 # fd. An existing file is rewritten in place, so it keeps its inode (a single-file bind mount keeps pointing at the old
 # inode, ACT-01 review M2); a new one is created with O_CREAT|O_EXCL, which never follows a symlink either. The owner
 # and mode are set through the fd before the content is written. Both programs are read-only up to their checks and
-# print no file content (a sha256 only). This block is byte-identical in both token scripts (asserted by their tests).
+# print no file content (a sha256 only). This block is byte-identical in the three token scripts (asserted by their tests).
 $script:FileInspectPy = @'
 import errno, hashlib, os, stat, sys
 path = sys.argv[1]

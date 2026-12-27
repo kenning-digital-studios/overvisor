@@ -1,0 +1,96 @@
+{
+  "configured": true,
+  "why": null,
+  "servers": [
+    {
+      "id": "pbs-a",
+      "name": "Backup server A",
+      "known": true,
+      "why": null,
+      "version": "4.2.16",
+      "datastores": [
+        {
+          "store": "vault",
+          "backend": "filesystem",
+          "disk": {"used": 3000000000000, "total": 12000000000000, "avail": 9000000000000},
+          "stored": {"bytes": 2700000000000, "at": 1794978600},
+          "verify": [
+            {"id": "verify-vault", "schedule": "01:30", "next_run": 1795051800,
+             "last": {"state": "ok", "started": 1794965400, "ended": 1794967800, "why": null}}
+          ],
+          "prune": [
+            {"id": "prune-vault", "schedule": "03:15", "next_run": 1795058100,
+             "last": {"state": "ok", "started": 1794971700, "ended": 1794971880, "why": null}}
+          ],
+          "gc": {"schedule": "04:45", "next_run": 1795063500,
+                 "last": {"state": "ok", "started": 1794977100, "ended": 1794978600, "why": null}}
+        },
+        {
+          "store": "copy-s3",
+          "backend": "s3",
+          "disk": {"used": 50000000000, "total": 200000000000, "avail": 140000000000},
+          "stored": {"bytes": 2400000000000, "at": 1794647700},
+          "verify": [],
+          "prune": [
+            {"id": "copy-prune", "schedule": "06:10", "next_run": 1795068600,
+             "last": {"state": "warnings", "started": 1794982200, "ended": 1794982320, "why": "The job ended with 1 warning"}}
+          ],
+          "gc": {"schedule": "sat 09:00", "next_run": 1795251600,
+                 "last": {"state": "ok", "started": 1794646800, "ended": 1794647700, "why": null}}
+        }
+      ],
+      "syncs": [
+        {
+          "id": "vault-to-s3",
+          "from": {"remote": null, "server": "pbs-a", "store": "vault", "ns": ""},
+          "to": {"remote": null, "server": "pbs-a", "store": "copy-s3", "ns": ""},
+          "direction": "pull",
+          "schedule": "02:30",
+          "next_run": 1795055400,
+          "last": {"state": "ok", "started": 1794969000, "ended": 1794974400, "why": null},
+          "limits": {"group_filter": ["exclude:group:vm/230"], "max_depth": null, "encrypted_only": false, "verified_only": false}
+        }
+      ]
+    }
+  ],
+  "locations": [
+    {"key": "pbs-a/vault", "server": "pbs-a", "store": "vault", "ns": "", "role": "primary", "label": "vault",
+     "storages": ["backup-a", "backup-a-enc"], "via": null, "from": null},
+    {"key": "pbs-a/copy-s3", "server": "pbs-a", "store": "copy-s3", "ns": "", "role": "copy", "label": "Offsite",
+     "storages": [], "via": "vault-to-s3", "from": "pbs-a/vault"}
+  ],
+  "guests": [
+    {"vmid": 205, "copies": [
+      {"location": "pbs-a/vault", "count": 7, "first": 1794423600, "last": 1794942000, "verified": "ok", "encrypted": true,
+       "state": null, "behind": null, "why": null},
+      {"location": "pbs-a/copy-s3", "count": 7, "first": 1794423600, "last": 1794942000, "verified": null, "encrypted": true,
+       "state": "synced", "behind": 0, "why": null}
+    ]},
+    {"vmid": 210, "copies": [
+      {"location": "pbs-a/vault", "count": 6, "first": 1794510000, "last": 1794942060, "verified": "ok", "encrypted": true,
+       "state": null, "behind": null, "why": null},
+      {"location": "pbs-a/copy-s3", "count": 5, "first": 1794510000, "last": 1794855660, "verified": null, "encrypted": true,
+       "state": "behind", "behind": 1, "why": "The last sync ended without this guest's newest backup"}
+    ]},
+    {"vmid": 215, "copies": [
+      {"location": "pbs-a/vault", "count": 5, "first": 1794682800, "last": 1794992400, "verified": null, "encrypted": true,
+       "state": null, "behind": null, "why": null},
+      {"location": "pbs-a/copy-s3", "count": 4, "first": 1794682800, "last": 1794942120, "verified": null, "encrypted": true,
+       "state": "waiting", "behind": 1, "why": null}
+    ]},
+    {"vmid": 220, "copies": [
+      {"location": "pbs-a/vault", "count": 4, "first": 1794682800, "last": 1794942180, "verified": "failed", "encrypted": false,
+       "state": null, "behind": null, "why": null},
+      {"location": "pbs-a/copy-s3", "count": 0, "first": null, "last": null, "verified": null, "encrypted": null,
+       "state": "missing", "behind": 4, "why": "No backup of this guest is in the copy, though a sync has run since its first backup"}
+    ]},
+    {"vmid": 230, "copies": [
+      {"location": "pbs-a/vault", "count": 7, "first": 1794423600, "last": 1794942240, "verified": "ok", "encrypted": true,
+       "state": null, "behind": null, "why": null},
+      {"location": "pbs-a/copy-s3", "count": 0, "first": null, "last": null, "verified": null, "encrypted": null,
+       "state": "excluded", "behind": null, "why": "The sync job's group filter leaves this guest out"}
+    ]},
+    {"vmid": 240, "copies": []}
+  ],
+  "errors": []
+}

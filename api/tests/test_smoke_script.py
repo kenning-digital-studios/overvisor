@@ -132,6 +132,47 @@ def test_no_session_answers_checked(rig):
     assert any("no session: /api/v1/me -> 302" in x for x in fails(res))
 
 
+COPIES = "/cluster/backup-copies"
+
+
+def connect_backup_server(rig, value="/etc/overvisor/pbs"):
+    p = rig.opt / ".env"
+    p.write_text(p.read_text() + f"OVERVISOR_PBS_SECRETS_DIR={value}\n")
+
+
+def test_a_connected_backup_server_adds_a_check_and_a_route_family(rig):
+    rig.set(routecheck="record")
+    res = smoke(rig)
+    assert res.last == "SMOKE_OK 16 checks" and COPIES not in res.out and COPIES not in rig.state()["routecheck_in"]["calls"]
+    connect_backup_server(rig)
+    res = smoke(rig)
+    assert res.last == "SMOKE_OK 17 checks" and f"ok   no session: /api/v1{COPIES} -> 401" in res.out
+    before = json.loads(rig.scenario["api_calls"])["calls"]
+    assert rig.state()["routecheck_in"]["calls"] == sorted([*before, COPIES])
+    rig.set(api_calls=json.dumps({"calls": [*before, COPIES]}))   # the bundle calls it itself: counted once
+    smoke(rig)
+    assert rig.state()["routecheck_in"]["calls"] == sorted([*before, COPIES])
+    rig.set(public_api_status=200)
+    assert f"no session: /api/v1{COPIES} -> 200, expected 401" in fails(smoke(rig))
+
+
+def test_a_connected_backup_server_needs_the_route_in_the_api(rig):
+    """Against this API's real route table: without the route the smoke test fails and names it."""
+    from app.routecheck import route_table
+
+    connect_backup_server(rig)
+    res = smoke(rig)
+    if COPIES in route_table():
+        assert res.last == "SMOKE_OK 17 checks"
+    else:
+        assert any(f.startswith("route families:") and COPIES in f for f in fails(res)), res.out
+
+
+def test_dev_null_is_no_backup_server(rig):
+    connect_backup_server(rig, "/dev/null")
+    assert smoke(rig).last == "SMOKE_OK 16 checks"
+
+
 def test_public_site_down_fails(rig):
     rig.set(public_down=True)
     res = smoke(rig)

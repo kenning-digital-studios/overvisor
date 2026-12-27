@@ -166,7 +166,7 @@ def test_every_docs_reference_names_an_existing_section():
     subs = {(int(m[1]), int(m[2])) for m in SUBSECTION_RE.finditer(DEPLOY_MD)}
     titled = {ident for _, ident, _ in units(DEPLOY_MD) if ident[2] is not None}
     refs = [s["docs"] for s in MANIFEST["steps"]] + [n["docs"] for n in MANIFEST["not_steps"]] + \
-           [p["docs"] for p in MANIFEST["host_paths"]] + [h["docs"] for h in MANIFEST["host_files"]]
+           [p["docs"] for p in MANIFEST["host_paths"] + MANIFEST["optional_host_paths"]] + [h["docs"] for h in MANIFEST["host_files"]]
     for r in refs:
         found = list(REF_RE.finditer(r))
         assert found, r
@@ -263,6 +263,31 @@ def test_host_paths_match_deploy_md():
     assert (by["/etc/overvisor/oauth2"]["owner"], by["/etc/overvisor/oauth2"]["mode"]) == ("65532:65532", "700")
     for path in by:
         assert path in DEPLOY_MD, f"{path} is not in DEPLOY.md"
+
+
+def test_optional_host_paths():
+    """The files of a backup server. They are a list of their own because the check of host_paths knows no "only when the
+    variable is set": it would ask every installation for them. pbs_connection_ok reads this list."""
+    by = {p["path"]: p for p in MANIFEST["optional_host_paths"]}
+    one = "/etc/overvisor/pbs/<server-id>"
+    assert {p: (e["type"], e["owner"], e["mode"]) for p, e in by.items()} == {
+        "/etc/overvisor/pbs": ("directory", "0:0", "755"), one: ("directory", "0:0", "755"),
+        f"{one}/cert.pem": ("regular file", "0:0", "444"), f"{one}/token": ("regular file", "10098:10098", "400")}
+    assert [p for p, e in by.items() if e.get("secret")] == [f"{one}/token"]
+    for path, e in by.items():
+        assert (e["env"], e["unused_if"]) == ("OVERVISOR_PBS_SECRETS_DIR", "unset") and path in DEPLOY_MD
+        assert path not in {p["path"] for p in MANIFEST["host_paths"]}
+
+
+def test_the_backup_servers_directory_is_mounted_like_the_other_optional_ones():
+    compose = (ROOT / "docker-compose.yml").read_text()
+    api = compose[compose.index("\n  overvisor-api:"):]
+    mount = lambda var, target: ("      - type: bind\n        source: ${%s:-/dev/null}\n        target: %s\n        read_only: true\n"
+                                 "        bind:\n          create_host_path: false\n") % (var, target)
+    assert mount("OVERVISOR_SIGNIN_EMAILS_DIR", "/etc/overvisor/signin") in api
+    assert mount("OVERVISOR_PBS_SECRETS_DIR", "/run/secrets/pbs") in api
+    assert compose.count("/run/secrets/pbs\n") == 1   # the API only
+    assert "\n#OVERVISOR_PBS_SECRETS_DIR=/etc/overvisor/pbs\n" in (ROOT / ".env.example").read_text()
 
 
 # ---------------------------------------------------------------- process guards (§4)

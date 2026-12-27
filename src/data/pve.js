@@ -81,8 +81,8 @@ const storage_ = (s) => {
 export function createPveAdapter(opts = {}) {
   const baseOf = () => opts.base ?? apiBase(opts.cluster)
 
-  /** GET one route. Resolves with the whole answer ({data, fetched_at, stale} or /meta's object). */
-  async function get(path) {
+  /** GET one route. Resolves with the whole answer ({data, fetched_at, stale} or /meta's object). `quiet`: as in the options. */
+  async function get(path, quiet = opts.quiet) {
     const doFetch = opts.fetch ?? globalThis.fetch
     let res
     try {
@@ -95,25 +95,25 @@ export function createPveAdapter(opts = {}) {
         headers: { Accept: 'application/json' },
       })
     } catch {
-      throw report(new ApiError('network', { path }))
+      throw report(new ApiError('network', { path }), quiet)
     }
-    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) throw report(new ApiError('signed_out', { status: res.status, path }))
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) throw report(new ApiError('signed_out', { status: res.status, path }), quiet)
     let body = null
     try {
       body = await res.json()
     } catch {
-      if (res.ok) throw report(new ApiError('invalid', { status: res.status, path }))
+      if (res.ok) throw report(new ApiError('invalid', { status: res.status, path }), quiet)
     }
-    if (!res.ok) throw report(new ApiError(kindOf(res.status, body), { status: res.status, upstreamStatus: body?.upstream_status, path }))
-    if (body === null || typeof body !== 'object') throw report(new ApiError('invalid', { status: res.status, path }))
-    if (!opts.quiet) reportLiveStatus({ state: body.stale ? 'stale' : 'live', message: null })
+    if (!res.ok) throw report(new ApiError(kindOf(res.status, body), { status: res.status, upstreamStatus: body?.upstream_status, path }), quiet)
+    if (body === null || typeof body !== 'object') throw report(new ApiError('invalid', { status: res.status, path }), quiet)
+    if (!quiet) reportLiveStatus({ state: body.stale ? 'stale' : 'live', message: null })
     return body
   }
 
-  /** @param {ApiError} e */
-  function report(e) {
+  /** @param {ApiError} e @param {boolean} [quiet] */
+  function report(e, quiet) {
     const state = STATE_OF[e.kind]
-    if (state && !opts.quiet) reportLiveStatus({ state, message: e.message })
+    if (state && !quiet) reportLiveStatus({ state, message: e.message })
     return e
   }
 
@@ -179,6 +179,11 @@ export function createPveAdapter(opts = {}) {
     // BKP-01: the Backups page
     getClusterBackups: async () => {
       const body = await get('/cluster/backups')
+      return { ...(body.data ?? {}), at: body.fetched_at ?? null, stale: !!body.stale }
+    },
+    // BKP-03: the copies on the backup servers. Quiet: a backup server that does not answer says nothing about the cluster.
+    getBackupCopies: async () => {
+      const body = await get('/cluster/backup-copies', true)
       return { ...(body.data ?? {}), at: body.fetched_at ?? null, stale: !!body.stale }
     },
     // TIER-01: "Held after failure" (tierguard's holds, read from the HA comments). fresh: read Proxmox now (Start).

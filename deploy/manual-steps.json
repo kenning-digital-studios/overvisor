@@ -34,6 +34,49 @@
      "fix": "sudo install -d -o 10098 -g 10098 -m 0750 /var/lib/overvisor/state",
      "env": "OVERVISOR_STATE_HOST_DIR", "env_default": "/var/lib/overvisor/state"}
   ],
+  "optional_host_paths": [
+    {
+      "path": "/etc/overvisor/pbs",
+      "type": "directory",
+      "owner": "0:0",
+      "mode": "755",
+      "docs": "§21",
+      "env": "OVERVISOR_PBS_SECRETS_DIR",
+      "env_default": "/etc/overvisor/pbs",
+      "unused_if": "unset"
+    },
+    {
+      "path": "/etc/overvisor/pbs/<server-id>",
+      "type": "directory",
+      "owner": "0:0",
+      "mode": "755",
+      "docs": "§21.1",
+      "env": "OVERVISOR_PBS_SECRETS_DIR",
+      "env_default": "/etc/overvisor/pbs",
+      "unused_if": "unset"
+    },
+    {
+      "path": "/etc/overvisor/pbs/<server-id>/cert.pem",
+      "type": "regular file",
+      "owner": "0:0",
+      "mode": "444",
+      "docs": "§21.1",
+      "env": "OVERVISOR_PBS_SECRETS_DIR",
+      "env_default": "/etc/overvisor/pbs",
+      "unused_if": "unset"
+    },
+    {
+      "path": "/etc/overvisor/pbs/<server-id>/token",
+      "type": "regular file",
+      "owner": "10098:10098",
+      "mode": "400",
+      "secret": true,
+      "docs": "§21.1",
+      "env": "OVERVISOR_PBS_SECRETS_DIR",
+      "env_default": "/etc/overvisor/pbs",
+      "unused_if": "unset"
+    }
+  ],
   "steps": [
     {
       "id": "gen01-env-required",
@@ -164,9 +207,21 @@
       "description": "scripts/deploy.sh runs as an ordinary user: the checkout, its .git and .env are writable by that user (git fetch and checkout, scripts/build-env.sh)",
       "docs": "§19",
       "check": "checkout_writable"
+    },
+    {
+      "id": "bkp04-pbs-connection",
+      "work_order": "BKP-04",
+      "introduced_in": "2026-12-25",
+      "description": "optional: a Proxmox Backup Server for backup copies. Either .env has no OVERVISOR_PBS_SECRETS_DIR and site.json no backup_servers, or both are set, every entry has its required keys, no place left to fill in, an address as endpoint and addresses without a port, and every certificate and token it names is there with the right owner and mode",
+      "docs": "§21, §21.1, §21.2",
+      "check": "pbs_connection_ok"
     }
   ],
   "not_steps": [
+    {
+      "docs": "§21.3, §21.4",
+      "reason": "What to do when the backup server cannot be read, and how to disconnect it. Connecting it is bkp04-pbs-connection."
+    },
     {
       "docs": "§12.2, §12.3, §13.3",
       "reason": "What the token scripts do, and troubleshooting tables. The files and directories they name are steps here (§12.1, §13.1, §13.2)."

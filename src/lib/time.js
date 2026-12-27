@@ -14,6 +14,7 @@ function formats() {
       }),
       clock: new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
       zone: new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'short' }),
+      short: new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'short', day: 'numeric' }),
       day: new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', day: 'numeric' }),
     }
   }
@@ -38,3 +39,15 @@ export const formatDay = (epochSec) => formats().day.format(toDate(epochSec))
 
 /** "UTC", "CET" or "CEST" … for the given instant */
 export const zoneAbbr = (epochSec) => part(formats().zone.formatToParts(toDate(epochSec)), 'timeZoneName')
+
+/** epoch seconds -> "14 Nov", or "14 Nov 2025" when that is not the year of `now` */
+export function formatDate(epochSec, now) {
+  if (epochSec == null || !Number.isFinite(epochSec)) return '—'
+  const p = formats().short.formatToParts(toDate(epochSec))
+  const year = part(p, 'year')
+  const same = now != null && part(formats().short.formatToParts(toDate(now)), 'year') === year
+  return `${part(p, 'day')} ${part(p, 'month')}${same ? '' : ` ${year}`}`
+}
+
+/** epoch seconds -> "14 Nov 05:00", with the year as formatDate */
+export const formatShort = (epochSec, now) => (epochSec == null || !Number.isFinite(epochSec) ? '—' : `${formatDate(epochSec, now)} ${formatClock(epochSec)}`)
