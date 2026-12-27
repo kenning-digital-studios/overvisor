@@ -73,7 +73,7 @@ def test_rrd_defaults_to_hour(make, upstream):
 def test_live_has_the_expected_shape(make):
     live = data(make().get("/api/v1/live"))
     assert set(live) >= {"cluster_resources", "guests", "nodes"}
-    running = {str(r["vmid"]) for r in pvemock.RESOURCES if r["type"] == "qemu" and r["status"] == "running" and not r.get("template")}
+    running = {str(r["vmid"]) for r in pvemock.RESOURCES if r["type"] in ("qemu", "lxc") and r["status"] == "running" and not r.get("template")}
     assert set(live["guests"]) == running
     g = live["guests"]["218"]
     assert {"name", "node", "type", "status", "rrd_hour"} <= set(g)

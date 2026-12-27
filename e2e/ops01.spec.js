@@ -168,7 +168,7 @@ test('nodes: list, detail, maintenance preview and the node-power guard rail', a
   // maintenance: the dialog says where HA may move them (UI-04: no predicted target), then the page follows
   await (await menuItem(page, 'node', 'maintenance-toggle')).click()
   const dlg = page.getByTestId('maintenance-dialog')
-  await expect(dlg.getByTestId('maintenance-plan')).toHaveText('3 HA guests move (to node1, node2, node3 or node5)')
+  await expect(dlg.getByTestId('maintenance-plan')).toHaveText('4 HA guests move (to node1, node2, node3 or node5); 1 container restarts')  // LXC-01: assets1
   await page.getByTestId('confirm-submit').click()
   await expect(page.getByTestId('toast').filter({ hasText: 'Maintenance mode requested for node4' })).toBeVisible()
   await expect(page.getByTestId('maintenance-progress')).toBeVisible({ timeout: 8_000 })
@@ -178,11 +178,11 @@ test('nodes: list, detail, maintenance preview and the node-power guard rail', a
   ])
 })
 
-test('HA page: status, 21 resources, rules; disarm needs the cluster name', async ({ page }) => {
+test('HA page: status, 22 resources, rules; disarm needs the cluster name', async ({ page }) => {
   await signIn(page)
   await page.goto('/ha')
   await expect(page.getByTestId('ha-quorum')).toHaveText('Quorate')
-  await expect(page.getByTestId('ha-resource-row')).toHaveCount(21)
+  await expect(page.getByTestId('ha-resource-row')).toHaveCount(22)
   await expect(page.getByTestId('ha-rule-row').first()).toBeVisible()
   await page.getByTestId('ha-disarm').click()
   await expect(page.getByTestId('confirm-submit')).toBeDisabled()
@@ -327,8 +327,9 @@ test('PWR-01: an only node: no maintenance mode in the power dialog, every runni
   await expect(dlg.getByTestId('power-only-node')).toHaveText('node1 is the only node: its guests cannot move to another node.')
   await expect(dlg).toContainText('node1 restarts; it is gone for a few minutes. Guests still running on it stop.')
   await expect(dlg).not.toContainText(/maintenance mode/i)
-  // cache1, files1, kube2, queue1 and web1 are HA-managed; license1 and render1 are not
-  await expect(dlg.getByTestId('power-running')).toHaveText('Running here: cache1, files1, kube2, license1, queue1, render1, web1.')
+  // cache1, files1, kube2, queue1 and web1 are HA-managed; license1 and render1 are not, nor are the containers ci1 and media1 (LXC-01):
+  // a container that runs here stops with the node as a VM does, so it is named too
+  await expect(dlg.getByTestId('power-running')).toHaveText('Running here: cache1, ci1, files1, kube2, license1, media1, queue1, render1, web1.')
   await expect(dlg.getByTestId('power-not-ha')).toHaveCount(0)
   await page.getByTestId('confirm-input').fill('node1')
   await page.getByTestId('confirm-submit').click()

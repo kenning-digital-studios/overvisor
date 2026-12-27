@@ -8,7 +8,9 @@ import { Link } from 'react-router-dom'
 import { cp } from '../../lib/cluster'
 import { useOtherClusters } from '../../lib/clusterSearch'
 import { useClusters } from '../../lib/clusters'
+import { guestWord } from '../../lib/ct'
 import { formatBytes, formatPct, splitTags } from '../../lib/format'
+import { Chip } from '../NodeGuests'
 import { StatusBadge, Tag, card, focusRing, hairline, input, muted } from '../ui'
 
 /** @param {{ cid: string, fleet: any, q: string, onQuery: (q: string) => void }} props */
@@ -55,7 +57,7 @@ export default function AllGuests({ cid, fleet, q, onQuery }) {
             {rows.map((g) => (
               <tr key={`${g.cluster}:${g.vmid}`} data-cluster={g.cluster} data-vmid={g.vmid} className={`border-b last:border-0 ${hairline}`}>
                 <td className="px-3 py-1.5"><Link to={`/c/${g.cluster}`} className={`rounded hover:underline ${focusRing}`}>{g.clusterName}</Link></td>
-                <td className="px-3 py-1.5 font-medium"><Link to={cp(`/guests/${g.vmid}`, g.cluster)} className={`rounded hover:underline ${focusRing}`}>{g.name ?? `VM ${g.vmid}`}</Link>{g.template ? <span className={`ml-1.5 text-xs ${muted}`}>template</span> : null}</td>
+                <td className="px-3 py-1.5 font-medium"><Link to={cp(`/guests/${g.vmid}`, g.cluster)} className={`rounded hover:underline ${focusRing}`}>{g.name ?? `${guestWord(g.type)} ${g.vmid}`}</Link>{g.type === 'lxc' ? <> <Chip testid="chip-ct">CT</Chip></> : null}{g.template ? <span className={`ml-1.5 text-xs ${muted}`}>template</span> : null}</td>
                 <td className="px-3 py-1.5 font-mono tabular-nums">{g.vmid}</td>
                 <td className="px-3 py-1.5"><StatusBadge status={g.status} /></td>
                 <td className="px-3 py-1.5 font-mono">{g.node}</td>

@@ -38,7 +38,7 @@ for (const scheme of ['light', 'dark']) {
 
     // HA
     await page.goto('/ha')
-    await expect(page.getByTestId('ha-resource-row')).toHaveCount(21)
+    await expect(page.getByTestId('ha-resource-row')).toHaveCount(22)
     await shot('ha', { fullPage: true })
 
     // storage content and the upload dialog

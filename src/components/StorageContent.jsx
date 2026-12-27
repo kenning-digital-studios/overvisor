@@ -118,7 +118,7 @@ export default function StorageContent({ fleet, initialQuery = '' }) {
                   {files ? (
                     <GatedButton className={`${btnNeutral} px-2`} testid="content-delete" reasonAt={gate.allowed ? null : 'content-gate'} onClick={() => setDialog({ kind: 'delete', row: r })} label={`Delete ${nameOf(r.volid)}`}><Trash2 aria-hidden="true" className="h-4 w-4" /></GatedButton>
                   ) : (
-                    <GatedButton className={btnNeutral} testid="content-restore" reasonAt={gate.allowed ? null : 'content-gate'} reason={/vzdump-lxc-|backup\/ct\//.test(r.volid) ? 'container backups are out of scope' : null}
+                    <GatedButton className={btnNeutral} testid="content-restore" reasonAt={gate.allowed ? null : 'content-gate'}
                       onClick={() => setDialog({ kind: 'restore', row: r })} label={`Restore ${nameOf(r.volid)}`}>Restore</GatedButton>
                   )}
                 </td>
@@ -133,9 +133,9 @@ export default function StorageContent({ fleet, initialQuery = '' }) {
       {dialog?.kind === 'upload' && <UploadDialog node={node} storage={storage} kind={kind} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'download' && <DownloadDialog node={node} storage={storage} kind={kind} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'restore' && (() => {
-        const vmid = Number(/(?:backup\/vm\/|vzdump-qemu-)(\d+)/.exec(dialog.row.volid)?.[1])
+        const vmid = Number(/(?:backup\/(?:vm|ct)\/|vzdump-(?:qemu|lxc)-)(\d+)/.exec(dialog.row.volid)?.[1])
         const g = fleet.guests.find((x) => x.vmid === vmid)
-        return <RestoreDialog backup={{ ...dialog.row, node }} vm={g ? { vmid: g.vmid, name: g.name, node: g.node, status: g.status } : null} fleet={fleet} onClose={() => setDialog(null)} />
+        return <RestoreDialog backup={{ ...dialog.row, node }} vm={g ? { vmid: g.vmid, name: g.name, node: g.node, status: g.status, kind: g.type === 'lxc' ? 'ct' : 'vm' } : null} fleet={fleet} onClose={() => setDialog(null)} />
       })()}
     </section>
   )

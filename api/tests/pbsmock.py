@@ -87,9 +87,11 @@ class Pbs:
             ("vault", ""): [*series(205, a, t, 7, verified="ok"), *series(210, b, t + 60, 6, verified="ok"),
                            *series(215, c, 1794992400, 5), *series(220, c, t + 180, 4, verified="failed", mode="none"),
                            *series(230, a, t + 240, 7, verified="ok"),
+                           *series(250, a, t + 300 - 4 * DAY, 3, verified="ok"),  # a guest that no longer exists
                            # another group of the same number, a host's backup and one that is not finished: none is guest 205's
                            snap(205, t + 900, kind="ct"), {**snap(1, t, kind="host"), "backup-id": "admin-pc"}, snap(205, t + 3600, done=False)],
-            ("copy-s3", ""): [*series(205, a, t, 7), *series(210, b, t + 60 - DAY, 5), *series(215, c, t + 120, 4)]}
+            ("copy-s3", ""): [*series(205, a, t, 7), *series(210, b, t + 60 - DAY, 5), *series(215, c, t + 120, 4),
+                               *series(250, a, t + 300 - 4 * DAY, 3), *series(260, a, t + 360 - 5 * DAY, 2)]}  # 260: gone from vault, too
 
     @staticmethod
     def _gc(store: str, schedule: str, due: int, size: int, started: int, ended: int) -> dict:

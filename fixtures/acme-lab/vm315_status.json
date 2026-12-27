@@ -1,0 +1,31 @@
+{
+ "cpu": 0.01,
+ "cpus": 2,
+ "disk": 6549823488,
+ "diskread": 11562674509,
+ "diskwrite": 9998080287,
+ "ha": {
+  "managed": 0
+ },
+ "maxdisk": 17179869184,
+ "maxmem": 2147483648,
+ "maxswap": 536870912,
+ "mem": 751616000,
+ "name": "media1",
+ "netin": 6866289648,
+ "netout": 234545977758,
+ "pid": 10163,
+ "pressurecpufull": "0.00",
+ "pressurecpusome": "0.00",
+ "pressureiofull": "0.00",
+ "pressureiosome": "0.00",
+ "pressurememoryfull": "0.00",
+ "pressurememorysome": "0.00",
+ "status": "running",
+ "swap": 10735616,
+ "tags": "lab;media;debian",
+ "type": "lxc",
+ "uid": "4bdvyxw4wzaoh62b5nyy",
+ "uptime": 756315,
+ "vmid": 315
+}

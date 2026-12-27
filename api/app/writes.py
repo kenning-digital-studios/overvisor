@@ -35,6 +35,7 @@ from .audit import AuditError, AuditRecord, Auditor
 from .auth import Identity
 from .cache import Cache
 from .config import Settings
+from .ctstate import TASKS_TTL, CtStates
 from .pve import UPID_RE, PveClient, PveHttpError, PveUnauthorized, PveUnreachable
 from .inputs import CONTROL_BUT_LINES_RE, CONTROL_RE, DNS_LABEL, DNS_NAME_RE, text_problem  # noqa: F401 (re-exported)
 from .pve_ops import PveOpsClient, PveWriteRefused, PveWriteUncertain
@@ -50,7 +51,6 @@ RESERVED_SNAPSHOTS = frozenset({"current"})  # Proxmox refuses it: it names the 
 POWER_TIMEOUT = frozenset({"start", "shutdown", "reboot", "stop"})  # the actions whose apidoc has `timeout`
 CONFIRM_POWER = frozenset({"stop", "reset"})
 TEMPLATE_OPTIONS = frozenset({"name", "tags", "description", "protection", "digest"})  # VM-01 (+ protection: review L2)
-TASKS_TTL = 3
 
 
 class WriteRefused(Exception):
@@ -98,11 +98,13 @@ def _confirm() -> Any:
 
 class PowerBody(Strict):
     """POST qemu/{vmid}/status/{action}. timeout: apidoc integer 0-N (upper bound 3600 is ours); force_stop →
-    shutdown's forceStop."""
+    shutdown's forceStop. `restart` is ours and not sent, here and in the delete: the restart of the running containers that HA moves by this
+    was accepted."""
     action: Literal["start", "shutdown", "reboot", "stop", "reset", "suspend", "resume"]
     timeout: int | None = Field(default=None, ge=0, le=3600)
     force_stop: bool | None = None
     confirm: str | None = _confirm()
+    restart: bool | None = None
 
     @model_validator(mode="after")
     def _per_action(self):
@@ -134,9 +136,10 @@ class SnapshotBody(Strict):
 
 
 class RollbackBody(Strict):
-    """POST …/snapshot/{snapname}/rollback: start boolean (default 0)."""
+    """POST …/snapshot/{snapname}/rollback: start boolean (default 0). `restart` is ours and not sent, as for the power route."""
     start: bool | None = None
     confirm: str | None = _confirm()
+    restart: bool | None = None
 
 
 class BackupBody(Strict):
@@ -165,11 +168,13 @@ class BackupBody(Strict):
 
 
 class MigrateBody(Strict):
-    """POST qemu/{vmid}/migrate: target pve-node, online, with-local-disks, targetstorage storage-pair-list."""
+    """POST qemu/{vmid}/migrate: target pve-node, online, with-local-disks, targetstorage storage-pair-list. `restart` is ours and not
+    sent: the restart of the running containers that HA moves along with the VM was accepted."""
     target: str = Field(min_length=1, max_length=63)
     online: bool | None = None
     with_local_disks: bool | None = None
     targetstorage: str | dict[str, str] | None = None
+    restart: bool | None = None
 
     @field_validator("target")
     @classmethod
@@ -210,6 +215,54 @@ class Startup(Strict):
 TIER_TAG_RE = re.compile(r"tier-\d+")
 
 
+def check_tags(v: list[str] | None) -> list[str] | None:
+    if v is None:
+        return v
+    for t in v:
+        if not isinstance(t, str) or not 1 <= len(t) <= 64 or not TAG_RE.fullmatch(t):
+            raise ValueError(f"tag {t!r}: letters, digits, _ + . - only, not starting with + . -")
+    if len({t.lower() for t in v}) != len(v):
+        raise ValueError("a tag is listed twice")
+    # TIER-01: the failover tier is one tag, tier-0 … tier-3 (tierguard; an HA guest without one is tier 1)
+    tiers = [t for t in v if TIER_TAG_RE.fullmatch(t.lower())]
+    if any(t.lower() not in ("tier-0", "tier-1", "tier-2", "tier-3") for t in tiers):
+        raise ValueError("a failover tier is tier-0, tier-1, tier-2 or tier-3")
+    if len(tiers) > 1:
+        raise ValueError("only one failover tier tag at a time")
+    return v
+
+
+def options_params(body: Any, name: str) -> dict[str, Any]:
+    """The parameters of PUT …/config for the options in `body` (OptionsBody, or a container's); `name`: the option that names the guest."""
+    setf = body.model_fields_set
+    params: dict[str, Any] = {}
+    delete: list[str] = []
+    if name in setf:
+        params[name] = getattr(body, name)
+    if "tags" in setf:
+        if body.tags:
+            params["tags"] = ";".join(body.tags)
+        else:
+            delete.append("tags")
+    if "description" in setf:
+        if body.description:
+            params["description"] = body.description
+        else:
+            delete.append("description")
+    if "startup" in setf:
+        v = body.startup.value() if body.startup else None
+        if v:
+            params["startup"] = v
+        else:
+            delete.append("startup")
+    for k in ("onboot", "protection"):
+        if k in setf and getattr(body, k) is not None:
+            params[k] = getattr(body, k)
+    if delete:
+        params["delete"] = ",".join(delete)
+    return params
+
+
 class OptionsBody(Strict):
     """PUT qemu/{vmid}/config, these keys only: name dns-name, tags pve-tag-list, description maxLength 8192, onboot,
     startup pve-startup-order, protection; digest (maxLength 40) guards against a concurrent change. An empty tags
@@ -232,20 +285,7 @@ class OptionsBody(Strict):
     @field_validator("tags")
     @classmethod
     def _tags(cls, v):
-        if v is None:
-            return v
-        for t in v:
-            if not isinstance(t, str) or not 1 <= len(t) <= 64 or not TAG_RE.fullmatch(t):
-                raise ValueError(f"tag {t!r}: letters, digits, _ + . - only, not starting with + . -")
-        if len({t.lower() for t in v}) != len(v):
-            raise ValueError("a tag is listed twice")
-        # TIER-01: the failover tier is one tag, tier-0 … tier-3 (tierguard; an HA guest without one is tier 1)
-        tiers = [t for t in v if TIER_TAG_RE.fullmatch(t.lower())]
-        if any(t.lower() not in ("tier-0", "tier-1", "tier-2", "tier-3") for t in tiers):
-            raise ValueError("a failover tier is tier-0, tier-1, tier-2 or tier-3")
-        if len(tiers) > 1:
-            raise ValueError("only one failover tier tag at a time")
-        return v
+        return check_tags(v)
 
     @field_validator("digest")
     @classmethod
@@ -268,6 +308,7 @@ class DeleteVmBody(Strict):
     purge: bool
     destroy_unreferenced_disks: bool
     confirm: str | None = _confirm()
+    restart: bool | None = None
 
 
 # ---- per-user rate limit ----
@@ -303,8 +344,14 @@ class WriteContext:
     clock: Callable[[], float]
     upid_users: dict[str, str] = field(default_factory=dict)
     done_upids: set[str] = field(default_factory=set)
+    download_to: dict[str, str] = field(default_factory=dict)  # LXC-01: the storage of each download started here since the start, until its end was seen
+    downloads_starting: set[tuple[str, str]] = field(default_factory=set)  # LXC-01: (node, template) of each request that is starting an appliance's download now
     cluster_id: str = ""  # CLU-01: the registry id; app/main.py always passes it
     jobs_file: str = "jobs.json"  # CLU-01: the default cluster's; others jobs-<cid>.json
+    ct_states: CtStates | None = None  # LXC-01: the one reader of a container's state; app/main.py always passes it
+    containers: Any = None  # LXC-01: app/lxc.py's Containers, set by its register(): what HA moves along with a VM
+    ha_moves: Any = None  # LXC-01: app/hamoves.py's HaMoves, set by app/ha.py's register(): what HA moves when a guest starts, stops or goes
+    ha_add: Any = None  # LXC-01: app/ha.py's checks and call that put a guest into HA, set by its register()
 
 
 @dataclass
@@ -342,9 +389,9 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         return JSONResponse(body, status_code=502)
 
     @app.exception_handler(PveWriteUncertain)
-    async def _uncertain(_r, _e):
+    async def _uncertain(_r, e: PveWriteUncertain):
         return JSONResponse({"error": "write_uncertain", "detail": "The request reached Proxmox but no answer came "
-                             "back. It was not sent again: check the task list before retrying."}, status_code=504)
+                             "back. It was not sent again: check the task list before retrying." + (f" {e.note}" if e.note else "")}, status_code=504)
 
     @app.exception_handler(AuditError)
     async def _audit(_r, _e):
@@ -411,7 +458,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         for r in await fresh_resources():
             if r.get("vmid") == vmid and r.get("type") in ("qemu", "lxc"):
                 if r.get("type") != "qemu":
-                    raise WriteRefused(400, "bad_request", "Containers (LXC) are out of scope for changes")
+                    raise WriteRefused(400, "bad_request", "This is a container: use its own actions")
                 if r.get("node") != node:
                     actual = str(r.get("node"))
                     raise WriteRefused(409, "moved", f"VM {vmid} moved to {actual}", node=actual)
@@ -437,6 +484,10 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             status, body = await run(record)
         except WriteRefused as e:
             record.finish(e.status, error=f"{e.error}: {e.detail}")
+            # LXC-01: a conflict says that what the page showed is old, so what it reads next must be fresh. Only this one: another refusal
+            # says nothing about the guest's entries, and clearing also drops the lists that everyone's pages share.
+            if e.error == "conflict" and request.method != "GET":
+                invalidate_guest(vmid)
             raise
         except PveWriteRefused as e:
             record.finish(502, error=f"Proxmox {e.status}: {e.message}")
@@ -456,6 +507,8 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         upid = body.get("upid") if isinstance(body, dict) else None
         if upid:
             ctx.upid_users[upid] = who.shown
+            if "storage" in target and upid.split(":")[5] == "download":
+                ctx.download_to[upid] = target["storage"]
         record.finish(status, upid=upid)
         if request.method != "GET":
             invalidate_guest(vmid)
@@ -497,6 +550,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             await guest(node, id_)
             if body.action in CONFIRM_POWER:
                 await confirm_name(node, id_, body.confirm)
+            await ctx.ha_moves.power(f"vm:{id_}", body.action, body.restart)
             params: dict[str, Any] = {}
             if body.timeout is not None:
                 params["timeout"] = body.timeout
@@ -532,6 +586,8 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         async def run(rec):
             await guest(node, id_)
             await confirm_name(node, id_, body.confirm)
+            if body.start:
+                await ctx.ha_moves.power(f"vm:{id_}", "start", body.restart)
             params = {"start": body.start}
             return task_answer(await ctx.ops.call(rec, "POST", f"/nodes/{node}/qemu/{id_}/snapshot/{name}/rollback", params), node)
         return await audited(request, who, {**target_of(node, id_), "snapshot": name}, body.model_dump(exclude_none=True), run, vmid=id_)
@@ -613,8 +669,9 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             raise WriteRefused(400, "bad_request", "target is not a node name")
         await guest(node, id_)
         pre = precondition(await ctx.ops.migrate_precondition(node, id_, target))
+        pre["along"], beside = await ctx.containers.along(pre["dependent_ha_resources"], target)
         if target:
-            pre["blockers"] = blockers(pre, target, pre["running"], True)
+            pre["blockers"] = blockers(pre, target, pre["running"], True) + beside
         return {"data": pre}
 
     @app.post("/api/v1/vms/{node}/{vmid}/migrate")
@@ -631,6 +688,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             found = blockers(pre, target, online, bool(body.with_local_disks))
             if found:
                 raise WriteRefused(409, "migrate_blocked", "; ".join(found), blockers=found)
+            await ctx.containers.accept_along(pre["dependent_ha_resources"], target, body.restart)
             params = {"target": target, "online": body.online, "with-local-disks": body.with_local_disks,
                       "targetstorage": body.targetstorage_param()}
             return task_answer(await ctx.ops.call(rec, "POST", f"/nodes/{node}/qemu/{id_}/migrate", params), node)
@@ -646,31 +704,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             if g.get("template") and setf - TEMPLATE_OPTIONS:
                 # VM-01: a template's settings are read-only except its name, notes and tags.
                 raise WriteRefused(409, "template", "This is a template: only its name, notes, tags and protection can change")
-            params: dict[str, Any] = {}
-            delete: list[str] = []
-            if "name" in setf:
-                params["name"] = body.name
-            if "tags" in setf:
-                if body.tags:
-                    params["tags"] = ";".join(body.tags)
-                else:
-                    delete.append("tags")
-            if "description" in setf:
-                if body.description:
-                    params["description"] = body.description
-                else:
-                    delete.append("description")
-            if "startup" in setf:
-                v = body.startup.value() if body.startup else None
-                if v:
-                    params["startup"] = v
-                else:
-                    delete.append("startup")
-            for k in ("onboot", "protection"):
-                if k in setf and getattr(body, k) is not None:
-                    params[k] = getattr(body, k)
-            if delete:
-                params["delete"] = ",".join(delete)
+            params = options_params(body, "name")
             if body.digest:
                 params["digest"] = body.digest
             await ctx.ops.call(rec, "PUT", f"/nodes/{node}/qemu/{id_}/config", params)
@@ -686,6 +720,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             cfg = await confirm_name(node, id_, body.confirm)
             if str(cfg.get("protection", "0")) == "1":
                 raise WriteRefused(409, "protected", "Protection is on: turn it off in Options first")
+            await ctx.ha_moves.remove(f"vm:{id_}", body.purge, body.restart)
             params = {"purge": body.purge, "destroy-unreferenced-disks": body.destroy_unreferenced_disks}
             return task_answer(await ctx.ops.call(rec, "DELETE", f"/nodes/{node}/qemu/{id_}", params), node)
         return await audited(request, who, target_of(node, id_), body.model_dump(exclude_none=True), run, vmid=id_)
@@ -720,6 +755,10 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             vmid = t.get("id")
             if t.get("type") == "vzdump":  # BKP-01: a new backup: the guest's list, the Backups page and the cluster tile
                 ctx.cache.invalidate(lambda k: k.startswith(("backups:", "view:backups")) or k == "view:overview")
+            if t.get("type") == "download":  # LXC-01: a new file. The task does not name its storage: not one of ours, then any storage may have it.
+                # On every node: a shared storage is read through any of them.
+                to = ctx.download_to.pop(upid, None)
+                ctx.cache.invalidate(lambda k: k.startswith("content:") and to in (None, k.split(":")[2]))
             invalidate_guest(int(vmid) if isinstance(vmid, str) and vmid.isdigit() else None)
 
     @app.get("/api/v1/tasks")
@@ -750,7 +789,8 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         if not 0 <= start <= 10_000_000:
             raise WriteRefused(400, "bad_request", "start must be 0 or more")
         lines = await ctx.client.get(f"/nodes/{node}/tasks/{upid}/log", {"start": str(start), "limit": "500"}) or []
-        return {"data": [{"n": x.get("n"), "t": x.get("t")} for x in lines if isinstance(x, dict)],
+        from .lxcview import log_line  # LXC-01, rule 10. Here and not at the top: lxcview imports hardware, which imports this module
+        return {"data": [{"n": x.get("n"), "t": log_line(x.get("t"))} for x in lines if isinstance(x, dict)],
                 "fetched_at": ctx.wall(), "stale": False}
 
     @app.delete("/api/v1/tasks/{node}/{upid}")

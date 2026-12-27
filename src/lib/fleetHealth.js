@@ -22,7 +22,7 @@ export function guestHealth(g, live, old = OLD) {
       running,
       uptime: s.uptime ?? res?.uptime ?? null,
       mem: guestMemoryState({ running, mem: s.mem, maxmem: s.maxmem, rrd: entry.rrd_hour, ballooninfo: s.ballooninfo }),
-      cpu: guestCpuState({ running, rrd: entry.rrd_hour, cpu: s.cpu, maxcpu: s.cpus ?? g.maxcpu }),
+      cpu: guestCpuState({ running, rrd: entry.rrd_hour, cpu: s.cpu, maxcpu: s.cpus ?? g.maxcpu, container: g.type === 'lxc' }),
     }
   }
   // Not in the live example data: templates, stopped guests, or anything the capture missed.
@@ -34,7 +34,7 @@ export function guestHealth(g, live, old = OLD) {
     running,
     uptime: running ? r.uptime : null,
     mem: withSource(guestMemoryState({ running, mem: r.mem, maxmem: r.maxmem }), running ? source : null),
-    cpu: withSource(guestCpuState({ running, cpu: r.cpu, maxcpu: r.maxcpu }), running ? source : null),
+    cpu: withSource(guestCpuState({ running, cpu: r.cpu, maxcpu: r.maxcpu, container: g.type === 'lxc' }), running ? source : null),
   }
 }
 

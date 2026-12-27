@@ -41,6 +41,51 @@ export function tableRows(config) {
   return rows
 }
 
+/** "searchdomain: acme.example → lab.acme.example; nameserver: … → removed" */
+export const pendingLines = (keys, pending) => keys.map((k) => `${k}: ${pending[k].delete ? 'removed' : pending[k].secret ? 'changed' : `${pending[k].value ?? 'unset'} → ${pending[k].pending}`}`).join('; ')
+
+/**
+ * The table of a VM's devices and of a container's resources (LXC-01).
+ * @param {{ rows: Array<{ id: string, key: string, type: string, summary: string, label?: string, raw?: boolean, prose?: boolean, note?: React.ReactNode,
+ *   pending?: string[], status?: string[], entries?: any[] }>, pending: Record<string, any>, actions?: boolean, stack?: boolean, testid?: string }} props
+ *   a row's `pending`: its keys that have a pending change; `actions`: false leaves the column out; `stack`: on a narrow screen the type
+ *   is above the key, so that the summary has the room
+ */
+export function DeviceTable({ rows, pending, actions = true, stack = !actions, testid = 'hw-table' }) {
+  return (
+    <div className="overflow-x-auto rounded-xl bg-white ring-1 ring-slate-200 dark:bg-surface dark:ring-white/[0.08]" data-scroll-region="x"
+      {...(actions ? {} : { role: 'region', 'aria-label': 'Table (scrolls sideways when wider than the window)', tabIndex: 0 }) /* nothing in it takes the focus: the keyboard scrolls the region */}>
+      <table className="w-full text-left text-sm" data-testid={testid}>
+        <thead className={`bg-slate-50 text-xs uppercase tracking-wide dark:bg-white/[0.03] ${muted}`}>
+          <tr><th className="px-3 py-1.5 font-medium">Key</th><th className={`px-2 py-1.5 font-medium ${stack ? 'max-sm:hidden' : ''}`}>Type</th><th className="px-2 py-1.5 font-medium">Summary</th><th className={`px-2 py-1.5 font-medium ${stack ? 'max-sm:px-1' : ''}`}>Status</th>{actions && <th className={`w-10 px-2 py-1.5 ${stack ? 'max-sm:w-px max-sm:px-0' : ''}`}><span className="sr-only">Actions</span></th>}</tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+          {rows.map((row) => (
+            <tr key={row.id} data-testid={`hw-row-${row.id}`} data-raw={row.raw || undefined} data-pending={row.pending?.length > 0 || undefined} className="align-top">
+              <td data-type={stack ? row.type : undefined}
+                className={`whitespace-nowrap px-3 py-1.5 font-mono text-xs leading-5 ${stack ? 'max-sm:w-px max-sm:pr-1 max-sm:whitespace-normal max-sm:before:block max-sm:before:font-sans max-sm:before:text-sm max-sm:before:content-[attr(data-type)]' : ''}`}>{row.key}</td>
+              <td className={`whitespace-nowrap px-2 py-1.5 ${stack ? 'max-sm:hidden' : ''}`}>{row.type}</td>
+              <td className={`${stack ? 'min-w-[10rem] sm:min-w-[14rem]' : 'min-w-[14rem]'} px-2 py-1.5`}>
+                <span className={row.prose ? 'whitespace-pre-line break-words' : stack ? 'break-all max-sm:break-normal max-sm:[overflow-wrap:anywhere]' : 'break-all'} data-testid="hw-summary">{row.summary}</span>
+                {row.pending?.length > 0 && <span className="block text-xs text-amber-800 dark:text-amber-300" data-testid="pending-lines">{pendingLines(row.pending, pending)}</span>}
+                {row.note}
+              </td>
+              <td className={`whitespace-nowrap px-2 py-1.5 ${stack ? 'max-sm:px-1' : ''}`}>
+                {row.status?.map((s) => <span key={s} data-status={s} className={`mr-1 inline-flex rounded-full px-1.5 text-xs font-medium ring-1 ring-inset ${STATUS_CLS[s]}`}>{s}</span>)}
+              </td>
+              {actions && (
+                <td className={`px-2 py-1 text-right ${stack ? 'max-sm:px-0' : ''}`}>
+                  {row.entries?.length > 0 ? <Menu label={`${row.label}: actions`} iconOnly entries={row.entries} align="right" width="w-44" testid="row-menu" /> : <span className="sr-only">No actions</span>}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export default function HardwareTable({ vm, config, template, pending, onPanel, addMenu }) {
   const gate = useWriteGate()
   const rows = useMemo(() => (config ? tableRows(config) : []), [config])
@@ -53,45 +98,19 @@ export default function HardwareTable({ vm, config, template, pending, onPanel, 
         <h2 className="mr-auto text-sm font-semibold">{rows.length} devices and settings{pendingKeys.length ? <span className="ml-2 font-normal text-amber-800 dark:text-amber-300">· {pendingKeys.length} pending</span> : null}</h2>
         {addMenu}
       </div>
-      <div className="overflow-x-auto rounded-xl bg-white ring-1 ring-slate-200 dark:bg-surface dark:ring-white/[0.08]" data-scroll-region="x">
-        <table className="w-full text-left text-sm" data-testid="hw-table">
-          <thead className={`bg-slate-50 text-xs uppercase tracking-wide dark:bg-white/[0.03] ${muted}`}>
-            <tr><th className="px-3 py-1.5 font-medium">Key</th><th className="px-2 py-1.5 font-medium">Type</th><th className="px-2 py-1.5 font-medium">Summary</th><th className="px-2 py-1.5 font-medium">Status</th><th className="w-10 px-2 py-1.5"><span className="sr-only">Actions</span></th></tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-            {rows.map((row) => {
-              const status = rowStatus(row, config, pendingKeys)
-              const pk = pendingOf(row, pending ?? {})
-              const editable = rowEditable(row)
-              const entries = row.raw ? [] : [
-                ...(editable ? [{ id: 'edit', label: 'Edit…', testid: 'row-edit', reason: why, onSelect: () => onPanel('hw-edit', row.id) }] : []),
-                ...rowActionList(row).map(([kind, label, testid, danger]) => ({ id: kind, label, testid, danger, reason: why, onSelect: () => onPanel(`hw-${kind}`, row.id) })),
-              ]
-              return (
-                <tr key={row.id} data-testid={`hw-row-${row.id}`} data-raw={row.raw || undefined} data-pending={pk.length > 0 || undefined} className="align-top">
-                  <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs leading-5">{keyOf(row)}</td>
-                  <td className="whitespace-nowrap px-2 py-1.5">{typeOf(row)}</td>
-                  <td className="min-w-[14rem] px-2 py-1.5">
-                    <span className="break-all" data-testid="hw-summary">{row.summary}</span>
-                    {pk.length > 0 && <span className="block text-xs text-amber-800 dark:text-amber-300" data-testid="pending-lines">{pk.map((k) => `${k}: ${pending[k].secret ? 'changed' : pending[k].delete ? 'removed' : `${pending[k].value ?? 'unset'} → ${pending[k].pending}`}`).join('; ')}</span>}
-                    {row.raw && (
-                      <span className={`block text-xs ${muted}`} data-testid="hw-raw-device">
-                        Raw host device{row.kind === 'args' ? 's in the args line' : ''}: Only root@pam can change raw device IDs{row.kind === 'args' ? ' or args' : ''}; Overvisor leaves {row.key} unchanged.
-                      </span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-1.5">
-                    {status.map((s) => <span key={s} data-status={s} className={`mr-1 inline-flex rounded-full px-1.5 text-xs font-medium ring-1 ring-inset ${STATUS_CLS[s]}`}>{s}</span>)}
-                  </td>
-                  <td className="px-2 py-1 text-right">
-                    {entries.length > 0 ? <Menu label={`${row.label}: actions`} iconOnly entries={entries} align="right" width="w-44" testid="row-menu" /> : <span className="sr-only">No actions</span>}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DeviceTable pending={pending ?? {}} rows={rows.map((row) => ({
+        id: row.id, key: keyOf(row), type: typeOf(row), summary: row.summary, label: row.label, raw: row.raw,
+        pending: pendingOf(row, pending ?? {}), status: rowStatus(row, config, pendingKeys),
+        entries: row.raw ? [] : [
+          ...(rowEditable(row) ? [{ id: 'edit', label: 'Edit…', testid: 'row-edit', reason: why, onSelect: () => onPanel('hw-edit', row.id) }] : []),
+          ...rowActionList(row).map(([kind, label, testid, danger]) => ({ id: kind, label, testid, danger, reason: why, onSelect: () => onPanel(`hw-${kind}`, row.id) })),
+        ],
+        note: row.raw && (
+          <span className={`block text-xs ${muted}`} data-testid="hw-raw-device">
+            Raw host device{row.kind === 'args' ? 's in the args line' : ''}: Only root@pam can change raw device IDs{row.kind === 'args' ? ' or args' : ''}; Overvisor leaves {row.key} unchanged.
+          </span>
+        ),
+      }))} />
       {template
         ? <p className="text-sm" data-testid="template-note">This is a template: its hardware is read-only (only name, notes, tags and protection change, in Edit Settings → Options). Proxmox cannot turn a template back into a VM; use <span className="font-medium">Deploy from template</span> to make a VM from it.</p>
         : <p className={`text-xs ${muted}`}><Plus aria-hidden="true" className="mr-1 inline h-3 w-3" />Add hardware adds disks, network cards, drives and devices; Edit Settings has the same rows grouped.</p>}

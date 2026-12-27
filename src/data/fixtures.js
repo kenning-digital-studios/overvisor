@@ -5,6 +5,7 @@
 /** @typedef {import('./types').FleetReader} FleetReader */
 
 import exampleSite from '/deploy/examples/site.json'
+import { ctIpRows, ctIps, ctPage, ctPending } from './ctFixtures'
 import { demoCopies } from './demoCopies'
 
 const files = /** @type {Record<string, any>} */ (import.meta.glob('/fixtures/acme-lab/*.json', { eager: true, import: 'default' }))
@@ -60,6 +61,8 @@ export const fixturesAdapter = {
   getStorageConfig: () => give(file('storage_cfg')),
   getStorage: (node) => give(file(`storage_${node}`) ?? []),
   getVm: (node, vmid) => {
+    const ct = ctPage(node, vmid)  // LXC-01
+    if (ct) return give(ct)
     const config = file(`vm${vmid}_config`)
     const status = file(`vm${vmid}_status`)
     if (!config || !status) return Promise.resolve(null)
@@ -106,8 +109,9 @@ export const fixturesAdapter = {
   getMappings: () => Promise.resolve([]),
   getStorageFor: (node, content) => give((file(`storage_${node}`) ?? []).filter((s) => String(s.content ?? '').split(',').includes(content))),
   getIsos: () => Promise.resolve([]),
-  getPending: () => Promise.resolve([]),
+  getPending: (node, vmid) => give(ctPending(node, vmid)),
   // UI-02: the example data have no guest-agent answers (the UI falls back to the cloud-init address, and says so).
-  getVmIps: () => Promise.resolve(null),
-  getIps: () => Promise.resolve(null),
+  // LXC-01: a container's addresses do not come from an agent; the example data have them.
+  getVmIps: (node, vmid) => give(ctIps(node, vmid)),
+  getIps: () => give({ rows: ctIpRows(), at: null }),
 }

@@ -27,7 +27,7 @@ describe('guests logic', () => {
 
   it('summary from the example data', () => {
     const s = clusterSummary({ guests, nodes, haStatus, status: fx('cluster_status') })
-    expect(s).toMatchObject({ running: 23, stopped: 0, templates: 2, haManaged: 21, guests: 23, cpuTotal: 192, quorate: true, nodesOnline: 5, nodesTotal: 5 })
+    expect(s).toMatchObject({ running: 26, stopped: 1, templates: 3, ctTemplates: 1, haManaged: 22, guests: 27, cpuTotal: 192, quorate: true, nodesOnline: 5, nodesTotal: 5 })
   })
 
   it('node markers come from the data: GPU from an example config, node-only local storage', () => {
@@ -72,7 +72,7 @@ describe('guests logic', () => {
     expect(byMem.slice(0, 3).map((x) => x.vmid)).toEqual([218, 214, 248])
     expect(byMem.slice(-2).map((x) => x.vmid)).toEqual([901, 902]) // templates: no value, last
     const groups = groupByNode(guests.filter((x) => !x.template), nodes.map((n) => n.node))
-    expect(groups.map((x) => [x.node, x.total.count])).toEqual([['node1', 7], ['node2', 4], ['node3', 4], ['node4', 3], ['node5', 5]])
-    expect(groups[0].total.cpuTotal).toBe(25)
+    expect(groups.map((x) => [x.node, x.total.count])).toEqual([['node1', 10], ['node2', 4], ['node3', 4], ['node4', 4], ['node5', 5]])
+    expect(groups[0].total.cpuTotal).toBe(32)
   })
 })

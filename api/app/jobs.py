@@ -34,7 +34,7 @@ ENDED = frozenset({"ok", "warnings", "failed", "skipped", "interrupted"})
 
 @dataclass
 class Step:
-    key: str  # clone | configure | resize | ha | start | create | template
+    key: str  # clone | configure | resize | ha | start | create | template | check
     label: str
     status: str = "pending"  # pending | running | ok | warnings | failed | skipped | interrupted
     upid: str | None = None
@@ -56,7 +56,7 @@ class Chain:
 @dataclass
 class Job:
     id: str
-    kind: str  # deploy | create-template
+    kind: str  # deploy | create-template | convert-template | create-container
     title: str  # "Deploy 3 from debian-13-cloud"
     user: str
     oid: str

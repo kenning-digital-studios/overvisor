@@ -432,9 +432,10 @@ def test_a_long_run_that_began_when_the_schedule_says_is_not_doubted_after_a_res
     assert said(judged(make())) == (True, None, None)  # when it should have begun is not known
 
 
-@pytest.mark.parametrize("first,change", [(T0 + 12 * H, None), (T0 + DAY + 13 * H, "sat 02:00")])
-def test_what_was_seen_of_the_schedule_is_not_doubted(make, upstream, clock, later, first, change):
-    """The job was seen before the run began, or a change was seen since: then the changes that were seen decide."""
+@pytest.mark.parametrize("first,change,late", [(T0 + 12 * H, None, False), (T0 + DAY + 13 * H, "sat 02:00", True)])
+def test_what_was_seen_of_the_schedule_is_not_doubted(make, upstream, clock, later, first, change, late):
+    """The job was seen before the run began: then what was seen decides. If it was first seen after that, a change seen since does not
+    say what the schedule was when the run began."""
     the_job(upstream, NIGHTLY)["schedule"] = "sun 02:00"
     hanging(upstream, clock, first)
     c = make()
@@ -442,7 +443,7 @@ def test_what_was_seen_of_the_schedule_is_not_doubted(make, upstream, clock, lat
     if change:
         the_job(upstream, NIGHTLY)["schedule"] = change
     later(c, T0 + 4 * DAY)
-    assert said(judged(c)) == (False, None, None)
+    assert said(judged(c)) == (late, None, None)
 
 
 def test_a_change_before_the_next_run_was_due_moves_the_time_after_which_it_hangs(make, upstream, clock, later):

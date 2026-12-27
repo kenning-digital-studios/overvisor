@@ -151,8 +151,8 @@ test('cluster view: header, aggregates, charts by period, node table', async ({ 
   await expect(page.getByTestId('agg-mem')).toContainText('of 608.0 GiB')
   await expect(page.getByTestId('agg-storage')).toContainText('shared (counted once)')
   await expect(page.getByTestId('agg-storage')).toContainText('PBS')
-  await expect(page.getByTestId('agg-guests')).toContainText('23 running')
-  await expect(page.getByTestId('agg-guests')).toContainText('21 HA')
+  await expect(page.getByTestId('agg-guests')).toContainText('26 running')
+  await expect(page.getByTestId('agg-guests')).toContainText('22 HA')
   await expect(page.getByTestId('agg-alerts')).toContainText('1 firing')
   await expect(page.getByTestId('agg-backups')).toContainText('2 not backed up')
   for (const tf of ['day', 'week', 'hour']) {

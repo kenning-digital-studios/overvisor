@@ -79,7 +79,7 @@ export const ACTIONS = [
   { id: 'migrate', label: 'Migrate', effect: 'Moves the VM to another node.', confirm: 'dialog' },
   { id: 'console', label: 'Console', effect: "Opens the VM's screen (VNC) under this bar; Pop out puts it in a window of its own.", confirm: 'console' },
   { id: 'snapshot', label: 'Snapshot', effect: 'Saves the current disk state (and RAM, if chosen) so you can roll back to it.', confirm: 'inline' },
-  { id: 'backup', label: 'Backup', effect: 'Runs a backup to Proxmox Backup Server now.', confirm: 'inline' },
+  { id: 'backup', label: 'Backup', effect: 'Runs a backup now, to a storage you choose.', confirm: 'inline' },
 ]
 
 /**

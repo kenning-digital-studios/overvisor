@@ -35,10 +35,12 @@ from .clusters import ClusterEntry, from_settings, load_registry
 from .auth import AuthError, Discovery, KeyCache, OidcVerifier, Verifier, end_session_url, fetch_jwks_from, oidc_key
 from .cache import Cache, Result
 from .config import ConfigError, EmailList, Settings, load_settings, read_ops_token, read_token, tls_context
-from .pve import CallStats, PveClient, PveError, PveHttpError, PveUnauthorized, PveUnreachable, current_stats
+from .ctstate import CtStates
+from .pve import CallStats, PveClient, PveError, PveHttpError, PveNoAnswer, PveUnauthorized, PveUnreachable, current_stats
 from .pve_ops import PveOpsClient
 from .hardware import BRIDGE_RE, ISO_VOLID_RE, sanitize_pending
 from .redact import redact
+from . import lxc, lxcview
 
 MAX_BODY = 64 * 1024  # ACT-01: 64 KB per request (uploads come in OPS-01 on their own location)
 # OPS-01: the one route whose body is a file (ISO or template upload), streamed through, 16 GiB at most.
@@ -681,10 +683,12 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     """Every pre-CLU-01 route for one cluster, unchanged, on its own app (mounted by ClusterRoute). No middleware:
     the root app's gate (peer, body size, ID token, role) has already run for every request that reaches it."""
     cache = Cache(stale_seconds=settings.stale_seconds, clock=clock, wall=wall)
+    ct_states = CtStates(client, cache, clock)
     known_nodes: set[str] = set()
     app = FastAPI(title=f"overvisor-api:{entry.id}", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.client = client
     app.state.cache = cache
+    app.state.ct_states = ct_states
     app.state.settings = settings
     app.state.ops = ops
     app.state.auditor = auditor
@@ -711,6 +715,10 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     async def _unreach(_r, _e):
         return JSONResponse({"error": "cluster_unreachable"}, status_code=503)
 
+    @app.exception_handler(PveNoAnswer)
+    async def _no_answer(_r, e: PveNoAnswer):  # LXC-01: 504, because the UI shows every 503 as the whole cluster
+        return JSONResponse({"error": "container_no_answer", "detail": str(e)}, status_code=504)
+
     @app.exception_handler(PveUnauthorized)
     async def _unauth(_r, e: PveUnauthorized):
         return JSONResponse({"error": "pve_unauthorized", "upstream_status": e.status}, status_code=502)
@@ -724,7 +732,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     def envelope(r: Result) -> dict:
         return {"data": r.value, "fetched_at": r.fetched_at, "stale": r.stale}
 
-    async def cached(key: str, ttl_key: str, fetch: Callable[[], Awaitable[Any]]) -> Result:
+    async def cached(key: str, ttl_key: str, fetch: Callable[[], Awaitable[Any]], patience: float | None = None) -> Result:
         async def redacted():
             if key.startswith("vm:pending:"):
                 # Rows {key, value, pending, delete}: a config key is a value here, so redact() (by dict key) would
@@ -738,10 +746,10 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
                 # and offer "Remove"). Only this boolean is added, after redaction, never the value.
                 out["config"]["cipassword_set"] = True
             return out
-        return await cache.get(key, TTL[ttl_key], redacted)
+        return await cache.get(key, TTL[ttl_key], redacted, patience=patience)
 
-    async def resources() -> Result:
-        return await cached("resources", "resources", lambda: client.get("/cluster/resources"))
+    async def resources(patience: float | None = None) -> Result:
+        return await cached("resources", "resources", lambda: client.get("/cluster/resources"), patience)
 
     def check_node(node: str) -> str:
         if not NODE_NAME_RE.fullmatch(node) or (known_nodes and node not in known_nodes):
@@ -755,14 +763,18 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
             raise BadRequest("vmid must be an integer from 100 to 999999999")
         return int(vmid)
 
-    async def guest_kind(node: str, vmid: int) -> str:
-        """qemu or lxc, from the cluster's own resource list. A guest not on that node is 404, never forwarded."""
-        for r in (await resources()).value or []:
+    async def guest_row(node: str, vmid: int, patience: float | None = None) -> dict:
+        """The guest in the cluster's own resource list. One that is not on that node is 404, never forwarded."""
+        for r in (await resources(patience)).value or []:
             if r.get("vmid") == vmid and r.get("type") in ("qemu", "lxc"):
                 if r.get("node") != node:
                     raise NotFound("guest is not on that node")
-                return r["type"]
+                return r
         raise NotFound("no such guest")
+
+    async def guest_kind(node: str, vmid: int) -> str:
+        """qemu or lxc."""
+        return (await guest_row(node, vmid))["type"]
 
     # ---- routes ----
 
@@ -869,16 +881,50 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     @app.get("/api/v1/vms/{node}/{vmid}/pending")
     async def vm_pending(node: str, vmid: str):
         node, id_ = check_node(node), check_vmid(vmid)
-        if await guest_kind(node, id_) != "qemu":
-            raise BadRequest("pending changes are shown for VMs only")
+        if await guest_kind(node, id_) == "lxc":
+            async def read():  # LXC-01: not through cached(), whose per-row rule does not know a container's secret keys
+                raw = await client.get(f"/nodes/{node}/lxc/{id_}/pending")
+                return {"data": lxcview.pending_rows(raw), "digest": lxcview.pending_digest(raw)}
+            # one entry for both: the page compares this digest with the config's, so it must be the one of these rows
+            # and a key of its own: a VM's entry has another form, and an ID can change its kind while the entry is kept
+            got = await cache.get(f"vm:pending:ct:{node}:{id_}", TTL["vm"], read)
+            return {**envelope(got), **got.value}
         return envelope(await cached(f"vm:pending:{node}:{id_}", "vm",
                                      lambda: client.get(f"/nodes/{node}/qemu/{id_}/pending")))
 
     @app.get("/api/v1/vms/{node}/{vmid}")
     async def vm(node: str, vmid: str):
         node, id_ = check_node(node), check_vmid(vmid)
-        kind = await guest_kind(node, id_)
+        row = await guest_row(node, id_, client.list_timeout)  # one silent endpoint must not hold the page for its 10 s
+        kind = row["type"]
         base = f"/nodes/{node}/{kind}/{id_}"
+        if kind == "lxc":
+            async def container():
+                # LXC-01: current=1 is the running config; without it Proxmox applies the pending changes (section 1b of the order).
+                # lxcview redacts, and takes the values of env and lxc.* out, before anything is cached. While a task holds a container,
+                # Proxmox leaves its state and its snapshot list open, mostly without a lock in the config: every read gets the short limit,
+                # and only the two configs, without which nobody can say what the container is, are needed. The state is asked through
+                # ct_states, which does not send that read again while the container is held.
+                def ask(what: str, params: dict | None = None):
+                    return client.get(f"{base}/{what}", params, within=client.status_timeout)
+
+                async def unless_silent(read: Awaitable[Any]):
+                    try:
+                        return await read or []
+                    except PveUnreachable:  # also a 5xx everywhere: the config has just shown that the cluster is there
+                        return None
+
+                try:
+                    config, pending = await asyncio.gather(ask("config", {"current": "1"}), ask("config"))
+                except PveNoAnswer:
+                    raise PveNoAnswer(f"Proxmox does not answer for {row.get('name') or f'CT{id_}'} at the moment. A task may hold it: try again "
+                                      "when the task has ended") from None
+                lock = (config or {}).get("lock")
+                snapshots, status = await asyncio.gather(unless_silent(ask("snapshot")),
+                                                         ct_states.look() if lock else unless_silent(ct_states.status(node, id_)))
+                return lxcview.answer(config, pending, status or lxcview.status_without(row, lock), snapshots, status_read=status is not None,
+                                      held_by=ct_states.holder(id_))
+            return envelope(await cache.get(f"vm:{node}:{id_}", TTL["vm"], container))
 
         async def fetch():
             config, status, snapshots = await asyncio.gather(
@@ -899,7 +945,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     # UI-02: the guest agent's IP addresses (app/ips.py), read token only.
     ips.register(app, ips.Kit(client=client, cache=cache, check_node=check_node, check_vmid=check_vmid,
                               guest_kind=guest_kind, resources=resources, envelope=envelope, wall=wall,
-                              bad_request=BadRequest))
+                              bad_request=BadRequest, ct_states=ct_states))
 
     @app.get("/api/v1/live")
     async def live():
@@ -909,11 +955,16 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
             outcomes = {"ok": 0, "unreachable": 0}
 
             async def one(path: str, params: dict | None = None):
+                return await counted(lambda: client.get(path, params))
+
+            async def counted(read: Callable[[], Awaitable[Any]]):
                 async with sem:
                     try:
-                        data = await client.get(path, params)
+                        data = await read()
                         outcomes["ok"] += 1
                         return data
+                    except PveNoAnswer:
+                        pass  # LXC-01: a container that a task holds: left out like the ones below
                     except PveUnreachable:
                         outcomes["unreachable"] += 1
                     except PveHttpError:
@@ -922,12 +973,13 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
 
             running = [r for r in res if r.get("type") in ("qemu", "lxc") and r.get("status") == "running"
                        and not r.get("template") and isinstance(r.get("vmid"), int) and 100 <= r["vmid"] <= 999_999_999
-                       and NODE_NAME_RE.fullmatch(str(r.get("node", "")))]
+                       and NODE_NAME_RE.fullmatch(str(r.get("node", ""))) and not (r["type"] == "lxc" and r.get("lock"))]
             online = [r for r in res if r.get("type") == "node" and r.get("status") == "online"
                       and NODE_NAME_RE.fullmatch(str(r.get("node", "")))]
             hour = {"timeframe": "hour", "cf": "AVERAGE"}
             g_calls = [asyncio.gather(
-                one(f"/nodes/{g['node']}/{g['type']}/{g['vmid']}/status/current"),
+                counted(lambda g=g: ct_states.status(g["node"], g["vmid"])) if g["type"] == "lxc" else
+                one(f"/nodes/{g['node']}/qemu/{g['vmid']}/status/current"),
                 one(f"/nodes/{g['node']}/{g['type']}/{g['vmid']}/rrddata", hour)) for g in running]
             n_calls = [asyncio.gather(one(f"/nodes/{n['node']}/status"), one(f"/nodes/{n['node']}/rrddata", hour))
                        for n in online]
@@ -978,12 +1030,13 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     wctx = writes.WriteContext(
         settings=settings, client=client, ops=ops, ops_reason=ops_reason, cache=cache, auditor=auditor,
         check_node=check_node, check_vmid=check_vmid, wall=wall, clock=clock, upid_users=auditor.users_by_upid(),
-        cluster_id=entry.id, jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
+        cluster_id=entry.id, ct_states=ct_states, jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
     helpers = writes.register(app, wctx)
     app.state.prov = prov.register(app, wctx, helpers)  # PROV-01: create, template, deploy, jobs, saved SSH keys
 
     # OPS-01: console, nodes, HA, storage content, restore, activity, alerts (app/ops01.py)
     app.state.ops01 = ops01.register(app, helpers, verifier=verifier, check_node=check_node, known_nodes=known_nodes)
+    lxc.register(app, app.state.ops01, app.state.prov)  # LXC-01: the actions for containers (/cts/…)
 
     app.state.ops01.extra["only_matched"] = not is_default  # CLU-01: unmatched alerts belong to the default cluster
     # CLU-01: the cluster view and (N1-01) Proxmox's balance state (app/clusterview.py): the read token, plus this

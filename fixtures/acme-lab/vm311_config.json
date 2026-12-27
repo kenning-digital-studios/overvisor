@@ -1,0 +1,20 @@
+{
+ "arch": "amd64",
+ "cores": 2,
+ "description": "Static files of the web shop.\n",
+ "digest": "81b712c8250a439fdff78610d9720641fbaf6dc9",
+ "hostname": "assets1",
+ "memory": 1024,
+ "meta": "ctime=1787730889,rtime=1791000040741,uid=dd6wnegqujdrmtw3affo",
+ "nameserver": "10.20.0.60 10.20.0.61",
+ "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:6E:AE:13,ip=10.20.0.81/24,type=veth",
+ "onboot": 1,
+ "ostype": "debian",
+ "rootfs": "san-vm:vm-311-disk-0,size=8G",
+ "searchdomain": "acme.example",
+ "startup": "order=3",
+ "swap": 512,
+ "tags": "prod;web;debian",
+ "tty": 2,
+ "unprivileged": 1
+}

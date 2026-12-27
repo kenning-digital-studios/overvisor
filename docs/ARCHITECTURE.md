@@ -81,6 +81,11 @@ Only times that the backup server names are used. A backup server is read once f
 5. It sends **one** request to Proxmox. It never repeats a write whose answer did not come.
 6. It writes a "result" line and gives the browser the Proxmox task to follow.
 
+For a container there are two more checks in step 3. Does Overvisor manage it at all (`lxcpolicy.py`)? The same question is asked about the config of a
+snapshot or a backup that the request would bring in, and, for a change of its settings (`lxcedit.py`), about the config as it would be afterwards. And was the restart of a running one accepted, wherever the change
+causes it? For a change of the HA settings, and for the start, stop or deletion of any guest that HA manages and its rollback with a start afterwards, `hamoves.py` works that out from the
+HA configuration as it is and as it would be.
+
 There is no generic proxy: no path or query string from the browser is ever passed on to Proxmox.
 
 ## Several clusters
@@ -93,7 +98,7 @@ There is no generic proxy: no path or query string from the browser is ever pass
 | Directory | Contents |
 |---|---|
 | `src/` | the app: `pages`, `components`, `lib` (logic without UI), `data` (the interface to the API, and its demonstration twin) |
-| `api/app/` | the API; `pve.py` reads, `pve_ops.py` writes, `pbs.py` reads backup servers, `writes.py` the checks before a change, `audit.py` the log |
+| `api/app/` | the API; `pve.py` reads, `pve_ops.py` writes, `pbs.py` reads backup servers, `writes.py` the checks before a change to a VM, `lxc.py` and `lxcpolicy.py` those for a container, `lxcedit.py` the changes to its settings, `lxccreate.py` a new one and the templates (`shacrypt.py` the hash of its password), `ctstate.py` the only reads of a container's state, `audit.py` the log |
 | `deploy/` | nginx and oauth2-proxy configuration, `manual-steps.json`, examples |
 | `scripts/` | deploying, tokens, checks |
 | `fixtures/` | the invented cluster for tests and the demonstration; never in a real build |

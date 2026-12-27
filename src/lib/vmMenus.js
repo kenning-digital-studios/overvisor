@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // UI-02: what the VM header's menus offer, and why an item is disabled. Pure functions (unit-tested): the components
 // only render them. Nothing here decides a write: the API checks every one of these again.
+import { CT_ADD_ITEMS, CT_EDIT_ITEMS, CT_ONLY_PANELS } from './ctEdit'
 import { ACTIONS, actionStates } from './vm'
 import { LIMITS, availableMappings, parseProps, splitKey } from './hw'
 
@@ -55,13 +56,12 @@ export const hasCloudinitDrive = (config) => Object.entries(config ?? {}).some((
  * Why each Add hardware item cannot apply (null when it can). `mappings` are the cluster's PCI/USB mappings, or null
  * while they load. `gate` is the person's reason (viewer, no writes), checked after the VM's own reasons.
  * @param {Record<string, any>|null} config
- * @param {{ node: string, template?: boolean, kind?: string, mappingsPci?: any[]|null, gate?: string|null, loading?: boolean }} ctx
+ * @param {{ node: string, template?: boolean, mappingsPci?: any[]|null, gate?: string|null, loading?: boolean }} ctx
  */
-export function addHardwareReasons(config, { node, template = false, kind = 'vm', mappingsPci = null, gate = null, loading = false }) {
+export function addHardwareReasons(config, { node, template = false, mappingsPci = null, gate = null, loading = false }) {
   const out = {}
-  const general = kind !== 'vm' ? 'Containers (LXC) are out of scope for changes'
-    : template ? 'Template: hardware is read-only (deploy a VM from it to change hardware)'
-      : !config ? (loading ? 'Loading the VM configuration…' : 'The VM configuration could not be read') : null
+  const general = template ? 'Template: hardware is read-only (deploy a VM from it to change hardware)'
+    : !config ? (loading ? 'Loading the VM configuration…' : 'The VM configuration could not be read') : null
   for (const it of ADD_ITEMS) out[it.id] = general
   if (general) return out
   const bios = config.bios ?? 'seabios'
@@ -103,25 +103,27 @@ export const EDIT_ITEMS = [
 /** Hardware panels opened from a row (the Hardware tab, the Storage and Network panels). */
 export const ROW_PANELS = {
   'hw-edit': 'Edit', 'hw-resize': 'Resize', 'hw-move': 'Move', 'hw-detach': 'Detach', 'hw-remove': 'Remove', 'hw-destroy': 'Destroy', 'hw-regen': 'Regenerate',
+  'hw-attach': 'Attach', // a container's unused volume
 }
 
 /** Every panel id the page knows (deep links: ?panel=cpu, ?panel=add-disk, ?panel=snapshots, …). */
 export const PANEL_IDS = [
-  ...EDIT_ITEMS.map((e) => e.id), ...ADD_ITEMS.map((a) => a.panel), ...Object.keys(ROW_PANELS),
+  ...EDIT_ITEMS.map((e) => e.id), ...ADD_ITEMS.map((a) => a.panel), ...Object.keys(ROW_PANELS).filter((p) => !CT_ONLY_PANELS.includes(p)),
   'snapshot', 'snapshots', 'rollback', 'snapshot-delete', 'backup', 'restore', 'convert', 'convert-vm', 'delete', 'pending', 'review',
+  ...CT_ONLY_PANELS, // a container's (LXC-01)
 ]
 
-/** The panel's title, "Processor · erp1". */
+/** The panel's title, "Processor · erp1". `extra.ct`: the guest is a container. */
 export function panelTitle(panel, name, extra = {}) {
-  const e = EDIT_ITEMS.find((x) => x.id === panel)
-  const a = ADD_ITEMS.find((x) => x.panel === panel)
+  const e = (extra.ct && CT_EDIT_ITEMS.find((x) => x.id === panel)) || EDIT_ITEMS.find((x) => x.id === panel)
+  const a = (extra.ct && CT_ADD_ITEMS.find((x) => x.panel === panel)) || ADD_ITEMS.find((x) => x.panel === panel)
   const what = e ? e.title
     : a ? `Add ${a.label.replace(/ \(.*\)$/, '').replace(/^(\w)/, (c) => c.toLowerCase())}`
       : ROW_PANELS[panel] ? `${ROW_PANELS[panel]} ${extra.key ?? ''}`.trim()
         : {
           snapshot: 'Take snapshot', snapshots: 'Snapshots', rollback: `Roll back to ${extra.snap ?? ''}`.trim(),
           'snapshot-delete': `Delete snapshot ${extra.snap ?? ''}`.trim(), backup: 'Back up now', restore: 'Restore from a backup',
-          convert: 'Convert to template', 'convert-vm': 'Convert to VM', delete: 'Delete VM', pending: 'Pending changes', review: 'Unsaved hardware edits',
+          convert: 'Convert to template', 'convert-vm': extra.ct ? 'Template' : 'Convert to VM', delete: extra.ct ? 'Delete container' : 'Delete VM', pending: 'Pending changes', review: extra.ct ? 'Unsaved edits' : 'Unsaved hardware edits', clone: 'Clone',
         }[panel] ?? panel
   return `${what} · ${name}`
 }

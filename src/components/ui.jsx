@@ -80,9 +80,10 @@ export function Tag({ children }) {
   return <span data-tone={tagTone(children)} className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset ${TAG_TONES[tagTone(children)]}`}>{children}</span>
 }
 
-export function NotInData({ children = NOT_IN_DATA }) {
+/** `className`: its least height; a chart's box that is lower than 8rem needs another one, or this sticks out of it. */
+export function NotInData({ children = NOT_IN_DATA, className = 'min-h-[8rem]' }) {
   return (
-    <div className={`flex h-full min-h-[8rem] items-center justify-center rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm dark:border-white/15 ${muted}`}>
+    <div className={`flex h-full ${className} items-center justify-center rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm dark:border-white/15 ${muted}`}>
       {children}
     </div>
   )

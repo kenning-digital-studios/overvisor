@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { confirmMatches } from './confirm'
 import { roleLabel, writeGate } from './session'
-import { EMPTY, ended, phaseOf, progressOf, reduce, runningCount, titleOf, toPoll, visible, whoOf } from './tasks'
+import { EMPTY, ended, phaseOf, progressOf, reduce, runningCount, runningSince, titleOf, toPoll, visible, whoOf } from './tasks'
 
 const T0 = 1_791_188_200
 const upid = (node, type, id, user = 'overvisor-ops@pve!console', start = T0) =>
@@ -124,5 +124,15 @@ describe('write gate', () => {
     expect(roleLabel({ user: 'a', roles: ['viewer'] })).toBe('Viewer')
     expect(roleLabel({ user: 'a', roles: [] })).toBe('No role')
     expect(roleLabel({ user: null, roles: [] })).toBe(null)
+  })
+})
+
+describe('runningSince (LXC-01): the task that holds a container, in a sentence', () => {
+  const at = Date.parse('2026-10-05T08:00:00Z') / 1000
+  it('names it as the lists do, as a noun, with the clock today and the day otherwise', () => {
+    expect(runningSince({ type: 'vzrollback', starttime: at }, at + 60)).toBe('Rollback has been running since 08:00')
+    expect(runningSince({ type: 'vzdump', starttime: at }, at + 60)).toBe('Backup has been running since 08:00')
+    expect(runningSince({ type: 'vzdelsnapshot', starttime: at }, at + 60)).toBe('Delete snapshot has been running since 08:00')
+    expect(runningSince({ type: 'vzdump', starttime: at }, at + 86400)).toBe('Backup has been running since 2026-10-05 08:00 UTC')
   })
 })

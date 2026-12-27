@@ -18,6 +18,9 @@
 // PROV-01: a job (create-as-template, deploy from a template) is several Proxmox tasks run one after another by the
 // API. It is one tray entry with its steps; the tasks it started are not listed on their own.
 
+import { guestWord } from './ct'
+import { formatClock, formatTimestamp } from './time'
+
 /** @typedef {import('../data/types').Task} Task */
 /**
  * @typedef {{ want: 'running'|'stopped'|'moved', vmid: number, from: string, since: number, haState: string|null,
@@ -45,7 +48,8 @@ export const FOLLOW_MAX_S = 15 * 60
 // What each HA task asks for. hamigrate/harelocate: the guest ends up on another node.
 const HA_WANT = { hastart: 'running', hastop: 'stopped', hashutdown: 'stopped', hamigrate: 'moved', harelocate: 'moved' }
 // The LRM's own tasks for the guest (as root@pam, on whichever node holds it).
-const LRM_TYPES = new Set(['qmstart', 'qmshutdown', 'qmstop', 'qmigrate', 'qmreboot', 'qmresume'])
+const LRM_TYPES = new Set(['qmstart', 'qmshutdown', 'qmstop', 'qmigrate', 'qmreboot', 'qmresume',
+  'vzstart', 'vzshutdown', 'vzstop', 'vzmigrate', 'vzreboot'])
 // HA states on the way somewhere: never "arrived" while in one of these.
 const HA_MOVING = new Set(['migrate', 'relocate', 'request_stop', 'request_start', 'fence', 'recovery', 'freeze', 'queued'])
 const MAX_LOG = 2000
@@ -53,6 +57,9 @@ const MAX_LOG = 2000
 const VERBS = {
   qmstart: 'Start', qmshutdown: 'Shut down', qmreboot: 'Reboot', qmstop: 'Stop', qmreset: 'Reset', qmsuspend: 'Suspend',
   qmresume: 'Resume', qmsnapshot: 'Snapshot', qmrollback: 'Roll back', qmdelsnapshot: 'Delete snapshot', vzdump: 'Backup',
+  vzstart: 'Start', vzshutdown: 'Shut down', vzreboot: 'Reboot', vzstop: 'Stop', vzsuspend: 'Suspend', vzresume: 'Resume',
+  vzsnapshot: 'Snapshot', vzrollback: 'Roll back', vzdelsnapshot: 'Delete snapshot', vzmigrate: 'Migrate', vzdestroy: 'Delete',
+  vzclone: 'Clone', vzcreate: 'Create', vzrestore: 'Restore', vztemplate: 'Convert to template',
   qmigrate: 'Migrate', qmdestroy: 'Delete', qmconfig: 'Change config', qmclone: 'Clone', qmcreate: 'Create',
   hastart: 'Start (HA)', hastop: 'Stop (HA)', hamigrate: 'Migrate (HA)', hashutdown: 'Shut down (HA)', harelocate: 'Relocate (HA)',
   vncproxy: 'Console', vncshell: 'Shell', aptupdate: 'Update package lists', startall: 'Start all', stopall: 'Stop all',
@@ -60,6 +67,20 @@ const VERBS = {
 
 /** "Shut down", "Backup", … for a Proxmox task type. */
 export const verbOf = (type) => VERBS[type] ?? type ?? 'Task'
+
+/**
+ * LXC-01: how a sentence about the running task `held_by` starts: "Rollback has been running since 08:00". The task's name is the one of the lists; only
+ * "Roll back" is a noun here, as in the API's own sentence about it. The day is there when it is not today.
+ * @param {{ type: string, starttime: number }} task @param {number} [now] epoch seconds
+ */
+export function runningSince(task, now = Date.now() / 1000) {
+  const verb = verbOf(task.type)
+  const today = formatTimestamp(task.starttime).slice(0, 10) === formatTimestamp(now).slice(0, 10)
+  return `${verb === 'Roll back' ? 'Rollback' : verb} has been running since ${today ? formatClock(task.starttime) : formatTimestamp(task.starttime)}`
+}
+
+/** LXC-01: the words for an activity row of a container's or an HA task; null where the list shows Proxmox's type alone, as for a VM's. */
+export const ctTaskWords = (r) => (/^(vz(?!dump)|ha[a-z])/.test(r.task_type ?? '') && verbOf(r.action) !== r.action ? verbOf(r.action) : null)
 
 /** The phase for Proxmox's exit status: none yet → running; "OK" → ok; "WARNINGS: n" → warnings; anything else failed. */
 export function phaseOf(exitstatus) {
@@ -118,7 +139,7 @@ function onTaskEnd(e, exitstatus, endtime) {
   return { phase: phaseOf(exitstatus), exitstatus, endtime }
 }
 
-/** The LRM's tasks for a followed guest: qm* for its VMID, on any node, started since the HA task. */
+/** The LRM's tasks for a followed guest: qm* (a container's vz*) for its VMID, on any node, started since the HA task. */
 export function relatedTasks(state, e) {
   const f = e.follow
   if (!f) return []
@@ -141,12 +162,12 @@ function judge(state, e, now) {
   const where = f.haNode ?? f.node
   const moved = where && where !== f.from ? where : f.moved
   const lastLrm = lrm[lrm.length - 1]
-  const verb = (t) => `${t.type} on ${t.node}`
+  const verb = (t) => `${/^vz/.test(t.type) ? verbOf(t.type) : t.type} on ${t.node}`
   let note = running.length ? `${verb(running[0])} running` : lastLrm ? `${verb(lastLrm)}: ${RESULT_TEXT[lastLrm.phase]}` : 'Waiting for the HA manager'
   if (moved) note = `HA moved it to ${moved}. ${note}`
   const next = { ...f, moved, note }
   const end = (phase, exitstatus) => ({ ...e, follow: next, phase, exitstatus, endtime: now ?? e.endtime })
-  if (f.haState === 'error') return end('failed', `HA reports an error for vm:${f.vmid}${lastLrm?.exitstatus && lastLrm.phase === 'failed' ? `: ${lastLrm.exitstatus}` : ''}`)
+  if (f.haState === 'error') return end('failed', `HA reports an error for ${f.sid ?? `vm:${f.vmid}`}${lastLrm?.exitstatus && lastLrm.phase === 'failed' ? `: ${lastLrm.exitstatus}` : ''}`)
   if (failed) return end('failed', `${verb(failed)} failed: ${failed.exitstatus ?? 'unknown'}`)
   const settled = f.seen && !running.length && !HA_MOVING.has(f.haState ?? '')
   const arrived = f.want === 'moved' ? !!moved && f.status != null && (f.haState === 'started' || f.haState === 'stopped')
@@ -228,7 +249,7 @@ export function reduce(state, ev) {
         const f = e.follow
         const svc = (ev.haStatus ?? []).find((h) => h.type === 'service' && (h.sid === `vm:${f.vmid}` || h.sid === `ct:${f.vmid}`))
         const res = (ev.resources ?? []).find((r) => r.vmid === f.vmid)
-        next = set(next, { ...e, follow: { ...f, haState: svc ? svc.state : f.haState, haNode: svc?.node ?? f.haNode,
+        next = set(next, { ...e, follow: { ...f, ...(svc ? { sid: svc.sid } : {}), haState: svc ? svc.state : f.haState, haNode: svc?.node ?? f.haNode,
           status: res?.status ?? f.status, node: res?.node ?? f.node, seen: true } })
       }
       return judgeAll(next, ev.now ?? null)
@@ -337,10 +358,22 @@ export function jobProgress(j) {
   }
 }
 
-/** "Shut down crm1" for mine; "Backup · VM 218" for the cluster's. */
-export function titleOf(e) {
+/** "Shut down crm1" for mine; "Backup · VM 218" for the cluster's. `word`: "CT" where the page knows that it is one. */
+export function titleOf(e, word = 'VM') {
   if (e.label) return e.label
-  return `${verbOf(e.type)}${e.id ? ` · ${/^\d+$/.test(e.id) ? `VM ${e.id}` : e.id}` : ''}`
+  return `${verbOf(e.type)}${e.id ? ` · ${/^\d+$/.test(e.id) ? `${word} ${e.id}` : e.id}` : ''}`
+}
+
+/**
+ * LXC-01: what the guest of a task is. A container's own tasks say so by their type; a backup, a console or an HA task names
+ * only the ID, so the guest list decides, and an ID that is not in it is a "Guest".
+ * @param {{ type?: string, id?: string|null }} e @param {Array<{ vmid: number, type?: string }>|null} [guests]
+ */
+export function wordOf(e, guests) {
+  if (/^vz(?!dump)/.test(e.type ?? '')) return 'CT'
+  if (/^qm/.test(e.type ?? '')) return 'VM'
+  const g = guests?.find((x) => x.vmid === Number(e.id))
+  return g ? guestWord(g.type) : 'Guest'
 }
 
 /** Who: the overvisor user for tasks it started, else Proxmox's user (root@pam, …). */

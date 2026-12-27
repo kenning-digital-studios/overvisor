@@ -9,11 +9,10 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
-import { IS_LIVE, getClusterOverview, getClusterRrd, getTiersHeld, ops } from '../data'
+import { IS_LIVE, getClusterOverview, getClusterRrd, getTiersHeld } from '../data'
 import BalanceSettings from '../components/cluster/BalanceSettings'
-import InlineConfirm from '../components/InlineConfirm'
 import TierBadge from '../components/TierBadge'
-import { useRunTask } from '../components/VmActions'
+import { PowerInline } from '../components/VmActions'
 import { invalidate } from '../lib/invalidate'
 import GradeChip, { GRADE_DOT, gradeText } from '../components/cluster/Grade'
 import { N1Alerts } from '../components/cluster/N1Alerts'
@@ -242,7 +241,6 @@ function HeldPanel({ gate, readOnly }) {
 }
 
 function HeldRow({ h, why, onDone }) {
-  const run = useRunTask()
   const [asking, setAsking] = useState(null) // null | { fit } (the fresh fit check)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState(null)
@@ -260,9 +258,7 @@ function HeldRow({ h, why, onDone }) {
     }
   }
   const t = { tier: h.tier_now ?? h.tier, tagged: h.tagged ?? true }
-  // TIER-01 review L1: tierguard holds containers (ct:) too, but Overvisor's power route is VMs only (LXC is out of
-  // scope; the API refuses it), so a held container gets no Start here: the row says how to start it instead.
-  const isCt = String(h.sid).startsWith('ct:')
+  const kind = String(h.sid).startsWith('ct:') ? 'ct' : 'vm'  // tierguard holds containers too (LXC-01: their own route)
   return (
     <li className="text-xs" data-testid="held-row" data-sid={h.sid}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -270,28 +266,19 @@ function HeldRow({ h, why, onDone }) {
         <TierBadge t={t} />
         <span className={muted}>on {h.node} · {formatBytes(h.mem)} · held {formatTimestamp(Date.parse(h.held_at) / 1000)} after {h.fenced} was fenced</span>
         <span className={`ml-auto ${h.fit.fits ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`} data-testid="held-fit">{h.fit.fits ? 'fits' : 'does not fit'}</span>
-        {!isCt && (
-          <button type="button" data-testid="held-start" aria-disabled={why || checking ? true : undefined} title={why ?? undefined}
-            onClick={() => { if (!why && !checking) start() }}
-            className={`shrink-0 rounded-md px-2 py-0.5 font-medium ring-1 ring-inset ${ease} ${focusRing} ${why ? 'cursor-not-allowed text-slate-500 ring-slate-300 dark:text-slate-500 dark:ring-white/10' : 'text-cobalt-deep ring-cobalt/40 hover:bg-cobalt-tint dark:text-cobalt-pale dark:ring-cobalt-soft/40 dark:hover:bg-cobalt-soft/10'}`}>
-            {checking ? 'Checking…' : 'Start…'}
-          </button>
-        )}
+        <button type="button" data-testid="held-start" aria-disabled={why || checking ? true : undefined} title={why ?? undefined}
+          onClick={() => { if (!why && !checking) start() }}
+          className={`shrink-0 rounded-md px-2 py-0.5 font-medium ring-1 ring-inset ${ease} ${focusRing} ${why ? 'cursor-not-allowed text-slate-500 ring-slate-300 dark:text-slate-500 dark:ring-white/10' : 'text-cobalt-deep ring-cobalt/40 hover:bg-cobalt-tint dark:text-cobalt-pale dark:ring-cobalt-soft/40 dark:hover:bg-cobalt-soft/10'}`}>
+          {checking ? 'Checking…' : 'Start…'}
+        </button>
       </div>
       <p className={muted}>{h.fit.why}</p>
-      {isCt && <p className={muted} data-testid="held-ct">A container: overvisor starts VMs only, so start it in the Proxmox UI or with <code>ha-manager set {h.sid} --state started</code> on a node (check the fit above first).</p>}
-      {why && !isCt && <p className={muted} data-testid="held-reason">{why}</p>}
+      {why && <p className={muted} data-testid="held-reason">{why}</p>}
       {error && <p className="text-rose-800 dark:text-rose-300" data-testid="held-start-error">{error}</p>}
       {asking && (
-        <InlineConfirm testid="held-confirm"
-          question={asking.fit.fits ? `Start ${asking.name}?` : `Start ${asking.name} anyway?`}
-          effect={asking.fit.fits ? `It fits now: ${asking.fit.why}. HA starts it (requested state started); a task in the tray, audited.` : `It does not fit now: ${asking.fit.why}. Starting it overcommits the node.`}
-          confirmLabel={asking.fit.fits ? 'Start' : 'Start anyway'} onCancel={() => setAsking(null)}
-          onConfirm={async () => {
-            await run(ops.power(asking.node, h.vmid, { action: 'start' }), { label: `Start ${asking.name}`, target: `${asking.name} on ${asking.node}`, vmid: h.vmid })
-            setAsking(null)
-            onDone()
-          }} />
+        <PowerInline action={{ id: 'start', label: asking.fit.fits ? 'Start' : 'Start anyway', effect: asking.fit.fits ? `It fits now: ${asking.fit.why}. HA starts it (requested state started); a task in the tray, audited.` : `It does not fit now: ${asking.fit.why}. Starting it overcommits the node.` }}
+          vm={{ kind, vmid: h.vmid, name: asking.name, node: asking.node }} line={{ testid: 'held-confirm', question: asking.fit.fits ? `Start ${asking.name}?` : `Start ${asking.name} anyway?` }}
+          onCancel={() => setAsking(null)} onDone={() => { setAsking(null); onDone() }} />
       )}
     </li>
   )

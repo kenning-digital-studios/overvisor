@@ -10,6 +10,7 @@ after the cluster is back.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import ssl
@@ -34,7 +35,18 @@ UPID = r"UPID:[A-Za-z0-9][A-Za-z0-9-]{0,62}:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:[0-9
 UPID_RE = re.compile(rf"^{UPID}\Z")
 # UI-02: the only guest-agent reads: the network interfaces (VM.GuestAgent.Audit).
 AGENT_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/qemu/[1-9][0-9]{2,8}/agent/network-get-interfaces\Z")
+# LXC-01: the same question about a container, which Proxmox answers itself (VM.Audit; no agent).
+CT_INTERFACES_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/lxc/[1-9][0-9]{2,8}/interfaces\Z")
 TASK_PATH = re.compile(rf"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{{0,62}}/tasks/{UPID}(/status|/log)?\Z")
+# LXC-01, rule 10: the reads whose rows have the text a task ended with (`status` in a list, `exitstatus` of one task).
+TASK_TEXTS = re.compile(r"^/(?:cluster/tasks|nodes/[^/]+/tasks(?:/[^/]+/status)?)\Z")
+
+
+def _task_texts(data: Any) -> Any:
+    """Every route that shows, stores or caches a task's status gets it without the values that Proxmox may have printed in it."""
+    from .lxcview import log_line  # not at the top: lxcview imports hardware, which imports pve_ops, which imports this module
+    return [_task_texts(t) for t in data] if isinstance(data, list) else \
+        {k: log_line(v) if k in ("status", "exitstatus") else v for k, v in data.items()} if isinstance(data, dict) else data
 
 
 class PveError(Exception):
@@ -43,6 +55,11 @@ class PveError(Exception):
 
 class PveUnreachable(PveError):
     """No endpoint answered usefully (connect error, timeout or 5xx on all of them)."""
+
+
+class PveNoAnswer(PveUnreachable):
+    """This one read did not answer in the time its caller gave it. That says nothing about the endpoint, and the text that goes out (504)
+    names what was asked about, not the cluster."""
 
 
 class PveUnauthorized(PveError):
@@ -85,12 +102,16 @@ class PveClient:
         connect_timeout: float = 3.0,
         read_timeout: float = 10.0,
         penalty_seconds: float = 60.0,
+        status_timeout: float = 5.0,
+        list_timeout: float = 2.0,
         clock: Callable[[], float] = time.monotonic,
     ):
         if not isinstance(tls, ssl.SSLContext) or tls.verify_mode != ssl.CERT_REQUIRED or not tls.check_hostname:
             raise ValueError("PveClient needs a verifying TLS context")
         self.endpoints = tuple(endpoints)
         self.penalty_seconds = penalty_seconds
+        self.status_timeout = status_timeout  # LXC-01: how long a request waits for a read of one container
+        self.list_timeout = list_timeout  # and for a list of the cluster without which it can go on
         self._dial_timeout = connect_timeout
         self._clock = clock
         self._bad_until: dict[str, float] = {}
@@ -125,8 +146,10 @@ class PveClient:
         self._bad_until[endpoint] = self._clock() + self.penalty_seconds
         log.warning("Proxmox %s skipped for %.0f s: %s", endpoint, self.penalty_seconds, reason)
 
-    async def get(self, path: str, params: dict[str, str] | None = None) -> Any:
-        """GET /api2/json<path> and return its `data`. The only request this client can make."""
+    async def get(self, path: str, params: dict[str, str] | None = None, *, within: float | None = None) -> Any:
+        """GET /api2/json<path> and return its `data`. The only request this client can make. `within`: for a read that can hang by itself while
+        the endpoint is well (the state of a container that a task holds): after that many seconds PveNoAnswer, no other endpoint is asked
+        and none is marked bad for it. It is one limit for the whole call: an endpoint that fails leaves the next one what is left of it."""
         if not (SAFE_PATH.fullmatch(path) or TASK_PATH.fullmatch(path)) or ".." in path:
             raise ValueError("unsafe path")
         for k, v in (params or {}).items():
@@ -134,10 +157,19 @@ class PveClient:
             if not SAFE_PARAM.fullmatch(k) or not value.fullmatch(str(v)):
                 raise ValueError("unsafe query parameter")
         stats = current_stats.get()
+        deadline = None if within is None else time.monotonic() + within
         for endpoint in self._order():
+            left = None if deadline is None else deadline - time.monotonic()
+            if left is not None and left <= 0:
+                raise PveNoAnswer("Proxmox did not answer this read in time")
             started = time.perf_counter()
             try:
-                resp = await self._http.get(f"{endpoint}/api2/json{path}", params=params, headers=self.__auth)
+                resp = await asyncio.wait_for(self._http.get(f"{endpoint}/api2/json{path}", params=params, headers=self.__auth), left)
+            except (TimeoutError, httpx.ReadTimeout) as e:
+                if within is not None:
+                    raise PveNoAnswer("Proxmox did not answer this read in time") from None
+                self._mark_bad(endpoint, f"{type(e).__name__}: {str(e)[:200]}")
+                continue
             except (httpx.TimeoutException, httpx.TransportError) as e:
                 self._mark_bad(endpoint, f"{type(e).__name__}: {str(e)[:200]}")
                 continue
@@ -162,7 +194,8 @@ class PveClient:
             self.endpoint_in_use = endpoint
             if stats is not None:
                 stats.endpoint = endpoint
-            return body.get("data") if isinstance(body, dict) else None
+            data = body.get("data") if isinstance(body, dict) else None
+            return _task_texts(data) if TASK_TEXTS.fullmatch(path) else data
         raise PveUnreachable("no Proxmox endpoint answered")
 
     async def agent_get(self, path: str, timeout: float = 5.0) -> tuple[Any, str | None]:
@@ -170,8 +203,16 @@ class PveClient:
         (None, reason). Unlike `get`, Proxmox's 5xx here is an answer about that one guest ("QEMU guest agent is not
         running", "No QEMU guest agent configured"), not a sick endpoint: it is never a failover reason and never marks
         the endpoint bad. A read timeout (the agent did not answer within `timeout` s) is the guest's too. Only a
-        connection that fails moves on to the next endpoint. The reason is one of a few fixed words, never the body."""
-        if not SAFE_PATH.fullmatch(path) or ".." in path or not AGENT_PATH.fullmatch(path):
+        connection that fails moves on to the next endpoint. The reason is one of a few fixed words, never the body.
+        LXC-01: also a container's interfaces (/nodes/{node}/lxc/{vmid}/interfaces), with a container's reasons. A container
+        has no agent whose errors arrive as 5xx, so there only "CT <id> not running" and Proxmox's own "got timeout" are answers
+        about the container. Any other error is not (a proxy's "504 Gateway Timeout", say): the next endpoint is asked, still
+        without marking this one bad (it may be this one call that fails). 401 and 403 are about the token, as for a VM. Its silence is
+        PveNoAnswer and not a reason: only app/ctstate.py asks this, and it does not ask such a container again.
+        "read error" is the reason when no endpoint had a better answer."""
+        container = CT_INTERFACES_PATH.fullmatch(path)
+        read_error = False
+        if not SAFE_PATH.fullmatch(path) or ".." in path or not (container or AGENT_PATH.fullmatch(path)):
             raise ValueError("unsafe path")
         stats = current_stats.get()
         for endpoint in self._order():
@@ -184,6 +225,8 @@ class PveClient:
                 self._mark_bad(endpoint, f"{type(e).__name__}: {str(e)[:200]}")
                 continue
             except httpx.TimeoutException:
+                if container:
+                    raise PveNoAnswer("Proxmox did not answer this read in time") from None
                 return None, "timeout"
             except httpx.TransportError as e:
                 self._mark_bad(endpoint, f"{type(e).__name__}: {str(e)[:200]}")
@@ -205,6 +248,13 @@ class PveClient:
                 # Proxmox puts the error in the status line's reason phrase, and in `message` in newer versions.
                 msg = str(body.get("message") or "") if isinstance(body, dict) else ""
                 low = f"{msg} {resp.reason_phrase or ''}".lower()
+                if container:
+                    if re.search(rf"\bct {path.split('/')[4]} not running\b", low):
+                        return None, "container not running"
+                    if re.search(r"\bgot timeout\b", low):
+                        return None, "timeout"
+                    read_error = True
+                    continue
                 if "no qemu guest agent configured" in low:
                     return None, "not configured"
                 if "guest agent is not running" in low:
@@ -214,8 +264,13 @@ class PveClient:
                 if re.search(r"\bvm \d+ not running\b", low):
                     return None, "VM not running"
                 return None, "agent error"
+            if container and not isinstance(body, dict):  # not Proxmox's answer: it says nothing about the container either
+                read_error = True
+                continue
             self.endpoint_in_use = endpoint
             if stats is not None:
                 stats.endpoint = endpoint
             return (body.get("data") if isinstance(body, dict) else None), None
+        if read_error:
+            return None, "read error"
         raise PveUnreachable("no Proxmox endpoint answered")

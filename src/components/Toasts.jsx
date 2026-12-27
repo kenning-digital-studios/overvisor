@@ -25,7 +25,7 @@ export default function Toasts() {
             <Icon aria-hidden="true" className={`mt-0.5 h-5 w-5 shrink-0 ${tone.ic}`} />
             <div className="min-w-0 flex-1">
               <p className="font-semibold">{t.title}</p>
-              {t.body && <p className="mt-0.5 break-words text-slate-600 dark:text-slate-400">{t.body}</p>}
+              {t.body && <p className="mt-0.5 whitespace-pre-line break-words text-slate-600 dark:text-slate-400">{t.body}</p>}
               {t.job && <Link to={`/jobs/${t.job}`} onClick={() => dismiss(t.id)} className={`mt-1 inline-block font-medium text-cobalt underline underline-offset-2 dark:text-cobalt-pale ${focusRing}`}>Open the progress page</Link>}
             </div>
             <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className={`rounded p-0.5 hover:bg-slate-100 dark:hover:bg-white/10 ${focusRing}`}>

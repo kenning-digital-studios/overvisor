@@ -9,6 +9,32 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.27-2`: containers, and backups of deleted guests
+
+`.env`, `site.json`, `clusters.json` and the tokens stay as they are. No Proxmox privilege is added.
+
+**One step: the reverse proxy.** The console of a container has its own address, `/api/v1/…/cts/<node>/<id>/console/ws`, and the proxy must pass its
+websocket on. Until then everything works except that console.
+
+| You use | Do this |
+|---|---|
+| the nginx example, unchanged | `scripts/deploy.sh <ref>` stops at `lxc01-host-nginx-ct-console`. `scripts/deploy.sh <ref> --install-host-files` installs the new file and deploys. The old one is kept in `/root` |
+| your own copy, named in `OVERVISOR_NGINX_SITE_FILE` | the deploy stops at the same step. In your copy change `vms` to `(vms\|cts)` in the `location` line that ends in `/console/ws$`, as in `deploy/nginx-overvisor.conf`. Then deploy with `--install-host-files` |
+| the example, changed on the host only | the first row's command would replace your changes. Make your own copy with them and the new line, name it in `.env`, then as in the second row |
+| another reverse proxy (`none`) | **the deploy does not tell you.** Let the rule for the console's websocket match `/cts/` as well as `/vms/` (`docs/DEPLOY.md` §8) |
+
+Good to know:
+
+- Containers have a page, and an admin can start, stop, snapshot, back up, move, clone, delete and restore them and open their console.
+  Privileged ones, and those with settings that only root may make, are shown and not changed.
+- A container cannot move live: a running one restarts, also when high availability moves it. Overvisor asks before.
+- An admin can create containers, download Proxmox's templates for them, and make a template of a container. Nothing to do for it.
+- With a backup server connected, the Backups page shows for deleted guests, too, where their backups are, and lists those that only a copy still holds. Nothing to do for it.
+- A clone of a container keeps its fixed IP address. Change it on the clone's page before it starts; the clone form says so.
+- **Not tried on a real server:** the container console through nginx, containers on ZFS, Btrfs or Ceph storage, and the backups of
+  deleted guests on copies. After the update, open the console of one container.
+- Going back to `2026.12.27-1` needs no step. `scripts/deploy.sh --rollback` also puts back the nginx file that the deploy replaced.
+
 ## `2026.12.27-1`: backup copies, and late backups judged by the job
 
 **Nothing to do, unless you want to see backup copies.** `.env`, `site.json`, `clusters.json` and the tokens stay as they are.

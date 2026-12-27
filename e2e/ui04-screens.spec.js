@@ -17,7 +17,7 @@ for (const scheme of ['light', 'dark']) {
     await page.goto('/nodes/node1')
     const sec = page.getByTestId('node-ha')
     await expect(sec).toBeVisible()
-    if (PHASE === 'after') await expect(sec.getByTestId('guest-row')).toHaveCount(8)
+    if (PHASE === 'after') await expect(sec.getByTestId('guest-row')).toHaveCount(12)
     else await expect(sec.getByTestId('maintenance-plan')).toBeVisible()
     await page.mouse.move(0, 0)
     await sec.screenshot({ path: `docs/screenshots/ui04-node1-${PHASE}-${scheme}.png` })

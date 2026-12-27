@@ -1,0 +1,18 @@
+{
+ "arch": "amd64",
+ "cores": 1,
+ "digest": "d5fa09fe22c412975713f43dbf00e1792d0b3ce0",
+ "hostname": "wiki1",
+ "memory": 1024,
+ "meta": "ctime=1787730887,rtime=1791000041003,uid=bqq1omazyokoig4uhpnk",
+ "nameserver": "10.20.0.60 10.20.0.61",
+ "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:96:A2:97,ip=10.20.0.83/24,type=veth",
+ "onboot": 0,
+ "ostype": "alpine",
+ "rootfs": "san-vm:vm-313-disk-0,size=10G",
+ "searchdomain": "acme.example",
+ "swap": 512,
+ "tags": "lab;app;alpine",
+ "tty": 2,
+ "unprivileged": 1
+}

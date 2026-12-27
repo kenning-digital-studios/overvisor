@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""UI-02 addition: the IP addresses a VM's guest agent reports. Reads, read token only.
+"""UI-02 addition: the IP addresses a VM's guest agent reports, and a container's (LXC-01). Reads, read token only.
 
-    GET /api/v1/vms/{node}/{vmid}/ips   one VM: its interfaces (name, MAC, IPv4 and IPv6 with prefix), loopback dropped
-    GET /api/v1/ips                     every running VM (not templates), for the guest list
+    GET /api/v1/vms/{node}/{vmid}/ips   one guest: its interfaces (name, MAC, IPv4 and IPv6 with prefix), loopback dropped
+    GET /api/v1/ips                     every running guest (not templates), for the guest list
 
 Proxmox: GET nodes/{node}/qemu/{vmid}/agent/network-get-interfaces (VM.GuestAgent.Audit; the read token has it,
 as Proxmox documents it). Each guest's answer is cached 60 s (single-flight, through the shared cache), the list
@@ -10,6 +10,10 @@ too; at most 6 agent calls are in flight, each with a 5 s timeout. A guest whose
 reason (not configured, not running, timeout, ...) and never fails the list. Whatever the agent says is the guest's
 own data, so it is checked and bounded: names are trimmed to printable text, MACs and addresses must parse, and the
 counts are capped.
+
+A container needs no agent: Proxmox reads nodes/{node}/lxc/{vmid}/interfaces from the container's network namespace
+(VM.Audit). The answer has the same shape, and the cache, the limit and the time-out are the same. It is asked through app/ctstate.py, which
+does not ask a container that a task holds; the reason is "timeout" then, and that is not cached.
 """
 
 from __future__ import annotations
@@ -24,7 +28,8 @@ from typing import Any, Awaitable, Callable
 from fastapi import FastAPI
 
 from .cache import Result
-from .pve import PveHttpError, PveUnreachable
+from .ctstate import CtStates
+from .pve import PveHttpError, PveNoAnswer, PveUnreachable
 
 TTL = 60
 CONCURRENCY = 6
@@ -45,6 +50,11 @@ class Kit:
     envelope: Callable[[Any], dict]
     wall: Callable[[], float]
     bad_request: type[Exception]
+    ct_states: CtStates | None = None  # app/main.py always passes it
+
+
+class Silent(Exception):
+    """This container did not answer, or is not asked now. Not an answer to cache, and no reason to show old addresses."""
 
 
 def _name(v: Any) -> str | None:
@@ -93,53 +103,80 @@ def interfaces(result: Any) -> list[dict]:
     return out
 
 
+def container_interfaces(rows: Any) -> list[dict]:
+    """lxc/{vmid}/interfaces → the same rows. Proxmox names the fields as the guest agent does, but `prefix` is a string."""
+    def address(a: Any) -> Any:
+        p = a.get("prefix") if isinstance(a, dict) else None
+        return {**a, "prefix": int(p)} if isinstance(p, str) and re.fullmatch(r"[0-9]{1,3}", p) else a
+    return interfaces([{**r, "ip-addresses": [address(a) for a in r["ip-addresses"]]}
+                       if isinstance(r, dict) and isinstance(r.get("ip-addresses"), list) else r
+                       for r in (rows if isinstance(rows, list) else [])])
+
+
 def register(app: FastAPI, k: Kit) -> None:
     sem = asyncio.Semaphore(CONCURRENCY)
 
-    async def one(node: str, vmid: int) -> dict:
+    async def one(node: str, vmid: int, kind: str) -> dict:
         """One guest's answer through the cache (60 s, single-flight): {interfaces, reason, fetched_at, stale}.
 
         Review L1: the cluster being unreachable is not an answer about the guest. PveUnreachable leaves the fetch, so
         the cache serves the last good value with stale=True (LIVE-01's rule, up to 60 s past its TTL); only when there
         is none does the guest say "unreachable", and that is not cached, so the next read asks again."""
+        container = kind == "lxc"
+
         async def fetch():
             async with sem:
                 try:
-                    data, reason = await asyncio.wait_for(
-                        k.client.agent_get(f"/nodes/{node}/qemu/{vmid}/agent/network-get-interfaces", TIMEOUT),
-                        TIMEOUT + 1)
+                    if container:
+                        data, reason = await k.ct_states.interfaces(node, vmid)
+                    else:
+                        path = f"/nodes/{node}/qemu/{vmid}/agent/network-get-interfaces"
+                        data, reason = await asyncio.wait_for(k.client.agent_get(path, TIMEOUT), TIMEOUT + 1)
+                except PveNoAnswer:
+                    raise Silent from None
                 except asyncio.TimeoutError:
                     data, reason = None, "timeout"
                 except PveHttpError:
                     data, reason = None, "unreachable"
-            return {"interfaces": [] if reason else interfaces(data), "reason": reason}
+            if container and data is None and reason is None:
+                reason = "container not running"  # Proxmox finds no process of it: it stopped since the resource list was read
+            return {"interfaces": [] if reason else container_interfaces(data) if container else interfaces(data), "reason": reason}
         try:
             r = await k.cache.get(f"ips:{node}:{vmid}", TTL, fetch)
+        except Silent:
+            return no_answer()
         except PveUnreachable:
             return {"interfaces": [], "reason": "unreachable", "fetched_at": k.wall(), "stale": False}
         return {**r.value, "fetched_at": r.fetched_at, "stale": r.stale}
 
+    def held(row: dict) -> bool:
+        """A task holds this container: Proxmox does not say its addresses before the task ends, so it is not asked and nothing is cached."""
+        return row.get("type") == "lxc" and bool(row.get("lock"))
+
+    def no_answer() -> dict:
+        return {"interfaces": [], "reason": "timeout", "fetched_at": k.wall(), "stale": False}
+
     def state_of(res: list[dict], vmid: int) -> dict | None:
-        return next((x for x in res if x.get("vmid") == vmid and x.get("type") == "qemu"), None)
+        return next((x for x in res if x.get("vmid") == vmid and x.get("type") in ("qemu", "lxc")), None)
 
     @app.get("/api/v1/vms/{node}/{vmid}/ips")
     async def vm_ips(node: str, vmid: str):
         node, id_ = k.check_node(node), k.check_vmid(vmid)
-        if await k.guest_kind(node, id_) != "qemu":
-            raise k.bad_request("IP addresses are shown for VMs only")
+        kind = await k.guest_kind(node, id_)
         r = state_of((await k.resources()).value or [], id_) or {}
         if r.get("template"):
             return {"data": {"interfaces": [], "reason": "template"}, "fetched_at": k.wall(), "stale": False}
         if r.get("status") != "running":
-            return {"data": {"interfaces": [], "reason": "VM not running"}, "fetched_at": k.wall(), "stale": False}
-        got = await one(node, id_)
+            return {"data": {"interfaces": [], "reason": "container not running" if kind == "lxc" else "VM not running"},
+                    "fetched_at": k.wall(), "stale": False}
+        got = await one(node, id_, kind) if not held(r) else no_answer()
         return {"data": {"interfaces": got["interfaces"], "reason": got["reason"]}, "fetched_at": got["fetched_at"], "stale": got["stale"]}
 
     @app.get("/api/v1/ips")
     async def all_ips():
         async def fetch():
             res = (await k.resources()).value or []
-            running = [x for x in res if x.get("type") == "qemu" and x.get("status") == "running" and not x.get("template")
+            running = [x for x in res if x.get("type") in ("qemu", "lxc") and x.get("status") == "running" and not x.get("template")
                        and isinstance(x.get("vmid"), int) and 100 <= x["vmid"] <= 999_999_999
                        and isinstance(x.get("node"), str)]
 
@@ -148,7 +185,7 @@ def register(app: FastAPI, k: Kit) -> None:
                     node = k.check_node(x["node"])
                 except Exception:  # a node name the API would refuse: leave that guest out, say why
                     return {"vmid": x["vmid"], "node": None, "interfaces": [], "reason": "unknown node", "fetched_at": k.wall(), "stale": False}
-                return {"vmid": x["vmid"], "node": node, **await one(node, x["vmid"])}
+                return {"vmid": x["vmid"], "node": node, **(no_answer() if held(x) else await one(node, x["vmid"], x["type"]))}
             rows = await asyncio.gather(*(guarded(x) for x in running))
             return sorted(rows, key=lambda r: r["vmid"])
         r = await k.cache.get("ips:all", TTL, fetch)

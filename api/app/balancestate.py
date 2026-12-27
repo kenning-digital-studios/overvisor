@@ -386,23 +386,44 @@ def _limits_text(rows: list[dict]) -> list[str]:
     return lines
 
 
-def _fixes(rows: list[dict], margin: float | None) -> list[str]:
+def _fixes(rows: list[dict], margin: float | None, ct_blockers: dict[str, list[str]] | None = None,
+           cands: list[dict] | None = None) -> list[str]:
+    """What the operator can do. LXC-01: a running container restarts when it moves, so it is named only when there is no VM to name, with
+    that said, and only when `ct_blockers` ({"ct:<vmid>": [why it cannot move]}) knows that nothing blocks its move."""
+    restarts = " (container: restarts)"
+    is_ct = lambda x: any(m.startswith("ct:") for m in x.get("members") or [x["sid"]])  # noqa: E731
+    named = [x for r in rows for x in [*r["auto_off"], *(y for y in r["not_ha"] if not y["passthrough"]), *r["no_target"]]]
+    vms = any(not is_ct(x) for x in named)
+
+    def clear(sids) -> bool:
+        return all((ct_blockers or {}).get(m) == [] for m in sids if m.startswith("ct:"))
+
+    def offer(x) -> bool:
+        return not is_ct(x) or (not vms and clear(x.get("members") or [x["sid"]]))
+
+    def name(x) -> str:
+        return x["name"] + (restarts if is_ct(x) else "")
     fixes = []
-    if margin is not None:  # only when Proxmox has candidates (review F15): the action, no predicted result
-        fixes.append(f"Lower the margin (now {margin:g} %) in Balancing settings")
-    off = [x["name"] for r in rows for x in r["auto_off"]]
+    candidates = [m for c in cands or [] for m in c["resources"]]
+    cts = [m for m in candidates if m.startswith("ct:")]
+    ct_only = bool(cts) and len(cts) == len(candidates)
+    if margin is not None and (not ct_only or clear(candidates)):  # only when Proxmox has candidates (review F15): the action, no predicted result
+        fixes.append(f"Lower the margin (now {margin:g} %) in Balancing settings" + (" (only containers can move: they restart)" if ct_only else
+                                                                                     " (HA may pick a container, which restarts)" if cts else ""))
+    off = [name(x) for r in rows for x in r["auto_off"] if offer(x)]
     if off:
         fixes.append(f"Allow auto-rebalance on {', '.join(off)}")
     errs = [x["name"] for r in rows for x in r["ha_state"] if x["state"] == "error"]
     if errs:
         fixes.append(f"Clear the HA error state of {', '.join(errs)} (HA view)")
-    movable = [x["name"] for r in rows for x in r["not_ha"] if not x["passthrough"]]
+    movable = [name(x) for r in rows for x in r["not_ha"] if not x["passthrough"] and offer(x)]
     if movable:
         fixes.append(f"Add {', '.join(movable[:3])} to HA or move {'it' if len(movable[:3]) == 1 else 'them'} by hand")
     for r in rows:
         for x in r["no_target"]:
-            fixes.append(f"Allow {x['name']} more nodes in {', '.join(x['rules'])}" if x["rules"]
-                         else "Bring another node online")
+            if offer(x):
+                fixes.append(f"Allow {name(x)} more nodes in {', '.join(x['rules'])}" if x["rules"]
+                             else "Bring another node online")
     return fixes
 
 
@@ -410,7 +431,8 @@ def _fixes(rows: list[dict], margin: float | None) -> list[str]:
 
 def state(*, crs: dict | None, imbalance: float | None, run: dict, now: float, quorate: bool | None,
           ha_status: list[dict], manager: dict | None, ha_resources: list[dict] | None, rules: list[dict],
-          resources: list[dict], tasks: list[dict] | None, hostpci: set[int], nodes: list[dict]) -> dict:
+          resources: list[dict], tasks: list[dict] | None, hostpci: set[int], nodes: list[dict],
+          ct_blockers: dict[str, list[str]] | None = None) -> dict:
     """The panel's whole content: {state, colour, detail, blockers[], settings, imbalance_pct, threshold_pct, hold_s,
     nodes, last_move, measured}. Every blocker is {code, why, fix}; Uneven always has at least one.
 
@@ -524,10 +546,10 @@ def state(*, crs: dict | None, imbalance: float | None, run: dict, now: float, q
         else:  # Manager.pm 271-272, 283-284: the best move did not reach the margin
             why = lead + (f"no single move lowers it to {_pct(imbalance * (1 - margin / 100))} or less (by the "
                           f"{margin:g} % margin)")
-        fixes = _fixes(rows, margin)
+        fixes = _fixes(rows, margin, ct_blockers, cands) or ["Check the guests above in the HA view"]
     else:  # Manager.pm 277-279: no candidate at all
         why = lead + ("there is no HA guest it may move" if ss else "there is no HA guest")
-        fixes = _fixes(rows, None) or (["Add guests to HA"] if not ss else ["Check the guests above in the HA view"])
+        fixes = _fixes(rows, None, ct_blockers) or (["Add guests to HA"] if not ss else ["Check the guests above in the HA view"])
     return done("Uneven", f"{now_txt} · above {t:g} % for {_mins(above_s)}",
                 [{"code": "no_move", "why": why, "limits": rows, "limits_text": _limits_text(rows),
                   "candidates": len(cands), "fix": "; ".join(fixes)}])

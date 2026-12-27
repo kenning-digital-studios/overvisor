@@ -173,7 +173,7 @@ That is on purpose: Docker would otherwise create an empty directory in its plac
 It must send everything for the public host name to `http://127.0.0.1:4183` (oauth2-proxy), with TLS, and set `Host`,
 `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto: https` and `X-Forwarded-Host`. Five things need care:
 
-- **the console's websocket**, `/api/v1/…/vms/<node>/<id>/console/ws`: pass `Upgrade` and `Connection: upgrade`, and allow
+- **the console's websocket**, `/api/v1/…/vms/<node>/<id>/console/ws`, and `/api/v1/…/cts/<node>/<id>/console/ws` for a container: pass `Upgrade` and `Connection: upgrade`, and allow
   reads to be quiet for 2000 s;
 - **uploads**, `/api/v1/…/nodes/<node>/storage/<storage>/upload`: allow bodies of 16 GiB and do not buffer them to disk;
 - **headers**: session cookies can be large, so allow 32 KB header buffers in both directions;
@@ -461,7 +461,7 @@ A job marked `interrupted` was running when the API restarted: look at the VM in
 
 ## 16. Console, uploads and alerts
 
-The VM console and uploads of ISO files need the websocket and upload rules of the reverse proxy (§8). With host nginx
+The console of a VM or a container and uploads of ISO files need the websocket and upload rules of the reverse proxy (§8). With host nginx
 the two `location ~` blocks of `deploy/nginx-overvisor.conf` are those rules, and `scripts/deploy.sh` checks them in the
 running configuration. Uploads are streamed. The target Proxmox node needs room for the file in `/var/tmp`.
 
@@ -492,7 +492,8 @@ The **Backups** page of a cluster shows, with the problems first:
 "OK" can be wrong if a job was changed, or a node left the cluster, since the run: Proxmox keeps no record that would show it.
 What could not be read is shown as unknown, never as fresh.
 
-Copies that a Proxmox Backup Server makes in a second place are shown once it is connected: §21.
+Copies that a Proxmox Backup Server makes in a second place are shown once it is connected: §21. Deleted guests of which only
+such a copy is left are listed then too, without **Restore…**.
 
 ## 18. Several clusters
 

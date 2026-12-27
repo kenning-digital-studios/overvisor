@@ -158,6 +158,7 @@ def test_back_filled_sections_12_to_18():
     ids = {s["id"] for s in MANIFEST["steps"]}
     assert {"live01-pve-read-token-and-ca", "act01-ops-token", "act01-audit-dir", "act01-env-admin-group",
             "prov01-state-dir", "ops01-host-nginx-console-upload", "clu01-host-nginx-cluster-paths",
+            "lxc01-host-nginx-ct-console",
             "gen01-env-required", "gen01-site-file", "gen01-env-cluster"} <= ids
 
 

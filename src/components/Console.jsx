@@ -9,9 +9,10 @@
 // again); 30 minutes without keyboard or mouse input closes the session (close code 4000).
 import { Expand, ExternalLink, Keyboard, Loader2, Maximize2, Plug, Unplug } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ops } from '../data'
 import { cp } from '../lib/cluster'
+import { guestOps } from '../lib/guestOps'
 import { GatedButton } from './Gated'
+import { Chip } from './NodeGuests'
 import Tooltip from './Tooltip'
 import { btnNeutral, btnPrimary, muted } from './ui'
 
@@ -33,14 +34,17 @@ const CLOSE_TEXT = {
  * refused 1008, ticket error, VM stopped) does not call it: the console stays with its reason and Connect again.
  * Without `onClose`, Disconnect leaves the console showing "Disconnected." as before.
  * @param {{ node: string, vmid: number, name: string, running: boolean, popout?: boolean, autoConnect?: boolean,
- *   onClose?: () => void }} props
+ *   onClose?: () => void, kind?: 'vm'|'ct', cmode?: string|null }} props  LXC-01: a container's console has its own routes; `cmode` is its config's
  */
-export default function Console({ node, vmid, name, running, popout = false, autoConnect = false, onClose }) {
+export default function Console({ node, vmid, name, running, popout = false, autoConnect = false, onClose, kind = 'vm', cmode = null }) {
   const screen = useRef(/** @type {HTMLDivElement|null} */ (null))
   const rfb = useRef(/** @type {any} */ (null))
   const [state, setState] = useState(/** @type {'idle'|'connecting'|'connected'|'closed'|'closing'} */ ('idle'))
   const [message, setMessage] = useState(/** @type {string|null} */ (null))
   const [scale, setScale] = useState(true)
+  const [mode, setMode] = useState(cmode) // the ticket's answer is newer than the page's config
+  const ops = guestOps(kind)
+  const what = kind === 'ct' ? 'container' : 'VM'
   // UI-07 review L1: the browser refused Pop out (window.open returned no window); said inline, the panel stays.
   const [blocked, setBlocked] = useState(false)
 
@@ -78,6 +82,7 @@ export default function Console({ node, vmid, name, running, popout = false, aut
     try {
       const [{ default: RFB }, ticket] = await Promise.all([import('../vendor/novnc/core/rfb.js'), ops.consoleTicket(node, vmid)])
       if (gen.current !== mine || !screen.current) return
+      if (ticket.cmode) setMode(ticket.cmode)
       // Our own WebSocket (noVNC takes one as its channel), so the close code is ours to read: 4000 is the API's idle
       // timeout, 1008 a refused ticket.
       const ws = new WebSocket(ops.consoleUrl(node, vmid, ticket), ['binary'])
@@ -113,7 +118,7 @@ export default function Console({ node, vmid, name, running, popout = false, aut
       setState('closed')
       setMessage(String(err?.message ?? err))
     }
-  }, [node, vmid, scale, disconnect])
+  }, [node, vmid, scale, disconnect, ops])
 
   useEffect(() => () => disconnect(), [disconnect])
   useEffect(() => { if (rfb.current) rfb.current.scaleViewport = scale }, [scale])
@@ -150,8 +155,8 @@ export default function Console({ node, vmid, name, running, popout = false, aut
     <section aria-label={`Console of ${name}`} data-testid="console" data-state={state} className="space-y-2" onFocus={onFocusIn} onBlur={onFocusOut}>
       <div role="toolbar" aria-label="Console" className="flex flex-wrap items-center gap-2">
         {!open && state !== 'closing' && (
-          <GatedButton className={btnPrimary} testid="console-connect" reason={running ? null : 'the VM is not running'}
-            tip="Opens the VM's screen here (VNC through overvisor-api). Closes after 30 minutes without input."
+          <GatedButton className={btnPrimary} testid="console-connect" reason={running ? null : `the ${what} is not running`}
+            tip={`Opens the ${what}'s ${kind === 'ct' ? 'console' : 'screen'} here (VNC through overvisor-api). Closes after 30 minutes without input.`}
             onClick={connect} label="Connect">
             {state === 'connecting' ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Plug aria-hidden="true" className="h-4 w-4" />}
             {state === 'connecting' ? 'Connecting…' : state === 'closed' ? 'Connect again' : 'Connect'}
@@ -159,11 +164,11 @@ export default function Console({ node, vmid, name, running, popout = false, aut
         )}
         {open && (
           <>
-            <Tooltip content="Sends Ctrl+Alt+Del to the VM">
+            {kind === 'vm' && <Tooltip content="Sends Ctrl+Alt+Del to the VM">
               <button type="button" className={btnNeutral} data-testid="console-cad" onClick={() => rfb.current?.sendCtrlAltDel()}>
                 <Keyboard aria-hidden="true" className="h-4 w-4" />Ctrl+Alt+Del
               </button>
-            </Tooltip>
+            </Tooltip>}
             <Tooltip content={scale ? 'Show the screen at its own size (scroll if larger)' : 'Fit the screen into the window'}>
               <button type="button" className={btnNeutral} aria-pressed={scale} onClick={() => setScale((v) => !v)} data-testid="console-scale">
                 <Expand aria-hidden="true" className="h-4 w-4" />{scale ? 'Fit' : '1:1'}
@@ -187,8 +192,9 @@ export default function Console({ node, vmid, name, running, popout = false, aut
           </Tooltip>
         )}
         <span role="status" data-testid="console-status" className={`text-sm ${muted}`}>
-          {state === 'connected' ? `Connected to ${name}` : message ?? (running ? 'Not connected' : 'The VM is not running')}
+          {state === 'connected' ? `Connected to ${name}` : message ?? (running ? 'Not connected' : `The ${what} is not running`)}
         </span>
+        {kind === 'ct' && mode === 'shell' && <Chip testid="console-cmode">root shell without sign-in</Chip>}
       </div>
       {blocked && (
         <p role="alert" data-testid="console-popout-blocked" className="text-sm text-amber-800 dark:text-amber-300">
@@ -199,7 +205,7 @@ export default function Console({ node, vmid, name, running, popout = false, aut
         className={`overflow-hidden rounded-xl bg-slate-950 ring-1 ring-slate-300 dark:ring-white/10 ${popout ? 'h-[calc(100vh-5rem)]' : 'h-[min(70vh,48rem)]'} ${open ? '' : 'flex items-center justify-center'}`}>
         {!open && <p className="px-4 text-center text-sm text-slate-400">{state === 'connecting' ? 'Connecting…' : state === 'closing' ? 'Closing the console…' : 'The console shows here once connected.'}</p>}
       </div>
-      <p className={`text-xs ${muted}`}>noVNC {NOVNC_VERSION}. Your keyboard and mouse go to the VM while the screen has focus; the session closes after 30 minutes without input.</p>
+      <p className={`text-xs ${muted}`}>noVNC {NOVNC_VERSION}. Your keyboard and mouse go to the {what} while the screen has focus; the session closes after 30 minutes without input.</p>
     </section>
   )
 }

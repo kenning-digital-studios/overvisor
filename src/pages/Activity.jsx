@@ -9,6 +9,7 @@ import { TaskLogDialog } from '../components/TaskTray'
 import { NotInData, PageError, btnNeutral, card, input, muted } from '../components/ui'
 import { IS_LIVE, ops } from '../data'
 import { seeTask } from '../lib/taskStore'
+import { ctTaskWords, wordOf } from '../lib/tasks'
 import { formatTimestamp } from '../lib/time'
 
 const PAGE = 100
@@ -99,8 +100,8 @@ export default function Activity() {
                 <tr key={r.key} data-testid="activity-row" data-source={r.source}>
                   <td className="whitespace-nowrap px-4 py-1.5 font-mono tabular-nums">{formatTimestamp(r.time)}</td>
                   <td className="pr-3">{r.user}{r.by && r.by !== r.user ? <span className={`block text-xs ${muted}`}>via {r.by}</span> : null}{r.source === 'overvisor' && <span className={`block text-xs ${muted}`}>overvisor</span>}</td>
-                  <td className="pr-3">{r.action}</td>
-                  <td className="pr-3">{r.vmid ? <Link to={`/guests/${r.vmid}`} className="hover:underline">VM {r.vmid}</Link> : null}{r.node ? <span className={muted}>{r.vmid ? ' on ' : ''}{r.node}</span> : null}</td>
+                  <td className="pr-3">{ctTaskWords(r) ? <>{ctTaskWords(r)} <span className={`text-xs ${muted}`}>{r.action}</span></> : r.action}</td>
+                  <td className="pr-3">{r.vmid ? <Link to={`/guests/${r.vmid}`} className="hover:underline">{wordOf({ type: r.task_type, id: r.vmid }, fleet.data?.guests)} {r.vmid}</Link> : null}{r.node ? <span className={muted}>{r.vmid ? ' on ' : ''}{r.node}</span> : null}</td>
                   <td className={`pr-3 ${STATUS[r.status] ?? ''}`}>{r.status}</td>
                   <td className="max-w-[28rem] pr-4">
                     {r.detail && <span className="block truncate" title={r.detail}>{r.detail}</span>}
@@ -119,21 +120,21 @@ export default function Activity() {
           <span className={`text-sm ${muted}`} role="status">{loading ? 'Loading…' : `${rows.length} shown${cursor ? '' : ', all'}`}</span>
         </div>
       )}
-      {task && <TaskFromUrl upid={task} onClose={() => setParams((p) => { p.delete('task'); return p })} />}
+      {task && <TaskFromUrl upid={task} guests={fleet.data?.guests} onClose={() => setParams((p) => { p.delete('task'); return p })} />}
     </div>
   )
 }
 
 /** The log of a task named in the URL (from the search palette or a row's "task log"). */
-function TaskFromUrl({ upid, onClose }) {
+function TaskFromUrl({ upid, guests, onClose }) {
   const ok = /^UPID:[A-Za-z0-9-]+:/.test(upid)
   if (!ok) return null
-  return <TaskLogByUpid upid={upid} onClose={onClose} />
+  return <TaskLogByUpid upid={upid} word={wordOf({ type: upid.split(':')[5], id: upid.split(':')[6] }, guests)} onClose={onClose} />
 }
 
-function TaskLogByUpid({ upid, onClose }) {
+function TaskLogByUpid({ upid, word, onClose }) {
   // Put the task in the tray's store (as a cluster task) so the log dialog can show and poll it.
   const [ready, setReady] = useState(false)
   useEffect(() => { seeTask(upid); setReady(true) }, [upid])
-  return ready ? <TaskLogDialog upid={upid} onClose={onClose} /> : null
+  return ready ? <TaskLogDialog upid={upid} word={word} onClose={onClose} /> : null
 }

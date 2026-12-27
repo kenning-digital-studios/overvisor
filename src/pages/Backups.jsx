@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Backups (BKP-01, BKP-03): is every guest protected? The last backup and every copy of it, the guests no job covers, the
-// backup jobs (view only), the backup servers, and the backups kept of deleted guests, whose Restore is the page's only
-// action. From GET /cluster/backups and GET /cluster/backup-copies; the page works without the second. What could not be
-// read is said to be unknown; it never looks like good news.
+// backup jobs (view only), the backup servers, and the backups kept of deleted guests with their copies (BKP-08), whose
+// Restore is the page's only action. From GET /cluster/backups and GET /cluster/backup-copies; the page works without the
+// second. What could not be read is said to be unknown; it never looks like good news.
 import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, RotateCcw, Search, XCircle } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { GatedButton, useWriteGate } from '../components/Gated'
@@ -10,10 +10,10 @@ import { RestoreDialog } from '../components/VmOps'
 import { PageError, btnNeutral, card, ease, focusRing, hairline, input, muted } from '../components/ui'
 import { IS_LIVE, getBackupCopies, getClusterBackups } from '../data'
 import {
-  checkedCopies, copiesByGuest, copyChips, copyCounts, copyState, errorText, gcOf, guestRows, hasCopies, labelOf, lastChips, lastIsElsewhere, lastIsIn, lastRuns, nextSyncOf, placeLabel, runChip,
+  allCopiesRead, allDeletedRead, checkedCopies, copiesByGuest, copyChips, copyCounts, copyState, deletedRows, errorText, gcOf, guestRows, hasCopies, labelOf, lastChips, lastIsElsewhere, lastIsIn, lastRuns, nextSyncOf, noBackupServer, noticeErrors, placeLabel, runChip,
   shortJobLabel, syncName, syncsOfStore, unknowns, verifiedCount,
 } from '../lib/backupCopies'
-import { freshness, inFuture, isContainerBackup, jobLabel, notCovered, onlyDisabled, restorable, runOf, selectionText, summarize } from '../lib/backups'
+import { freshness, inFuture, jobLabel, notCovered, onlyDisabled, restorable, runOf, selectionText, summarize } from '../lib/backups'
 import { currentCluster } from '../lib/cluster'
 import { formatBytes, formatDuration } from '../lib/format'
 import { Link, useOutletContext } from '../lib/router'
@@ -245,6 +245,13 @@ function linesOf({ g, copies, c, known, at }) {
   return lines
 }
 
+const bodyRow = 'border-b border-slate-100 last:border-0 dark:border-white/[0.06]'
+/** One line's two cells. `first`: it is in the row of the guest itself. */
+function CopyCells({ line, first = false }) {
+  const pad = first ? td : 'px-3 pb-1.5 align-top'
+  return <><td className={first ? `${pad} min-w-[16rem]` : pad} data-testid="copy-line" data-location={line.key}>{line.copy}</td><td className={pad}>{line.points}</td></>
+}
+
 /** Why a guest is late: the run that passed it by, or, when the API names none, the time that has passed. */
 function lateWhy(g, jobs, hours) {
   if (!g.late_why) return `No backup in ${hours} h`
@@ -280,18 +287,17 @@ function Guests({ d, c, at, jobs, loading, old }) {
           const [first, ...rest] = linesOf({ g, copies: copiesOf(g.vmid), c, known: d.known, at })
           const span = rest.length ? rest.length + 1 : undefined
           return (
-            <tbody key={g.vmid} data-testid="backups-guest" data-vmid={g.vmid} data-state={state} className="border-b border-slate-100 last:border-0 dark:border-white/[0.06]">
+            <tbody key={g.vmid} data-testid="backups-guest" data-vmid={g.vmid} data-state={state} className={bodyRow}>
               <tr>
                 <th scope="row" rowSpan={span} className={`${td} text-left font-normal`}>
                   <Link to={`/guests/${g.vmid}/backups`} className={`font-medium ${link}`}>{g.name ?? `VM ${g.vmid}`}</Link>
                   <span className={`block whitespace-nowrap text-xs ${muted}`}>{g.type === 'lxc' ? 'CT' : 'VM'} <span className={mono}>{g.vmid} · {g.node}</span>{g.template ? ' · template' : ''}</span>
                 </th>
                 <BackupCells last={d.known ? g.last : null} at={at} state={state} gaps={d.errors.length > 0} why={lateWhy(g, jobs, d.hours)} span={span} />
-                <td className={`${td} min-w-[16rem]`} data-testid="copy-line" data-location={first.key}>{first.copy}</td>
-                <td className={td}>{first.points}</td>
+                <CopyCells line={first} first />
                 <td rowSpan={span} className={td}><JobsCell g={g} jobs={jobs} known={d.jobs_known} paused={paused(g)} /></td>
               </tr>
-              {rest.map((l) => <tr key={l.key}><td className="px-3 pb-1.5 align-top" data-testid="copy-line" data-location={l.key}>{l.copy}</td><td className="px-3 pb-1.5 align-top">{l.points}</td></tr>)}
+              {rest.map((l) => <tr key={l.key}><CopyCells line={l} /></tr>)}
             </tbody>
           )
         })}
@@ -409,41 +415,51 @@ function BackupServers({ c, at }) {
   )
 }
 
-/** The cells of a deleted guest's newest backup. */
-function DeletedCells({ last, at }) {
-  return (
-    <>
-      <BackupCells last={last} at={at} state="deleted" />
-      <td className={`${td} whitespace-nowrap ${mono}`}>{last.size ? formatBytes(last.size) : '—'}</td>
-      <td className={td}>{last.verified === 'ok' ? <Mark tone="good" icon={CheckCircle2}>OK</Mark> : last.verified === 'failed' ? <Mark tone="bad" icon={XCircle}>Failed</Mark> : <span className={muted}>Not verified</span>}</td>
-      <td className={td}>{last.encrypted == null ? <span className={muted}>Unknown</span> : last.encrypted ? 'Yes' : 'No'}</td>
-      <td className={td}>{last.location}</td>
-    </>
-  )
+/** The lines of a deleted guest: as a guest's, and that its copies are unknown when nothing above says so and there may be some. */
+function deletedLines({ g, c, at, copiesOld }) {
+  const lines = g.backup || g.copies.length ? linesOf({ g: g.backup ?? { last: null }, copies: g.copies, c, known: !!g.backup, at }) : []
+  if (c?.deleted == null && !(noBackupServer(c) && !copiesOld) && !g.copies.some((x) => x.loc.role === 'copy')) lines.push({ key: 'copies', copy: <CopyLine label="Copies" chips={[{ label: 'Unknown', tone: 'none' }]} />, points: <Points n={null} /> })
+  return lines
 }
 
-function Deleted({ d, at, fleet }) {
+/** `old`: a refresh of one of the answers failed; `copiesOld`: of the one about the copies. */
+function Deleted({ d, c, at, fleet, old, copiesOld }) {
   const [restore, setRestore] = useState(null)
   const gate = useWriteGate()
   const at_ = gate.allowed ? null : 'deleted-gate'
-  if (!d.known) return <Section id="bk-deleted" title="Deleted guests with kept backups"><p className={`text-sm ${muted}`} data-testid="deleted-unknown">Unknown while the backups cannot be read.</p></Section>
-  if (!d.deleted.length) return <Section id="bk-deleted" title="Deleted guests with kept backups"><p className={`text-sm ${muted}`} data-testid="deleted-none">{d.errors.length ? 'None on the storages that could be read.' : 'None: every backup belongs to a guest of this cluster.'}</p></Section>
+  const rows = useMemo(() => deletedRows(d, c, { old }), [d, c, old])
+  const title = 'Deleted guests with kept backups'
+  const unread = !(rows.length ? allDeletedRead(d, c, { old }) : d.known) && <p className={`text-sm ${muted}`} data-testid="deleted-unknown">{!rows.length ? 'Unknown while the backups cannot be read.' : `${d.known ? 'Not everything was read' : 'What Proxmox lists is unknown'}: there may be more.`}</p>
+  if (!rows.length) {
+    const none = d.errors.length ? 'None on the storages that could be read.' : `None: every backup belongs to a guest of this cluster${allCopiesRead(c) && !old ? '' : ', on the storages that Proxmox read'}.`
+    return <Section id="bk-deleted" title={title}>{unread || <p className={`text-sm ${muted}`} data-testid="deleted-none">{none}</p>}</Section>
+  }
   return (
-    <Section id="bk-deleted" title="Deleted guests with kept backups" sub="No guest of this cluster has these ids now. The name comes from the backup's notes. If another cluster keeps its backups in the same PBS datastore and namespace, they may be its guests.">
+    <Section id="bk-deleted" title={title} sub="No guest of this cluster has these ids now. The name comes from the backup's notes. If another cluster keeps its backups in the same PBS datastore and namespace, they may be its guests.">
       {/* UI-03: one visible note that every row's button points at */}
       {!gate.allowed && <p id="deleted-gate" data-testid="deleted-gate" className={`text-sm ${muted}`}>You can look, not change: {gate.reason}.</p>}
-      <Table label="Deleted guests" testid="backups-deleted" heads={['Guest', 'Last backup', 'Age', 'Size', 'Verified', 'Encrypted', 'Location', 'Kept', 'Restore']}>
-        {d.deleted.map((g) => (
-          <tr key={g.vmid} data-testid="backups-deleted-row" data-vmid={g.vmid}>
-            <th scope="row" className={`${td} text-left font-normal`}><span className="font-medium">{g.name ?? 'Name unknown'}</span><span className={`block text-xs ${muted}`}>was <span className={mono}>{g.vmid}</span></span></th>
-            <DeletedCells last={g.last} at={at} />
-            <td className={`${td} ${mono}`}>{g.count}</td>
-            <td className={td}>
-              <GatedButton className={btnNeutral} testid="deleted-restore" reasonAt={at_} label={`Restore ${g.name ?? 'guest'} (${g.vmid})`} tip="Restores the newest backup to a new VM."
-                reason={isContainerBackup(g) ? 'container backups are out of scope' : fleet ? null : 'The cluster is still loading'} onClick={() => setRestore(g)}><RotateCcw aria-hidden="true" className="h-4 w-4" />Restore…</GatedButton>
-            </td>
-          </tr>
-        ))}
+      {unread}
+      <Table label="Deleted guests" testid="backups-deleted" groups heads={['Guest', 'Last backup', 'Age', 'Size', 'Copies', 'Restore points', 'Encrypted', 'Restore']}>
+        {rows.map((g) => {
+          const [first, ...rest] = deletedLines({ g, c, at, copiesOld })
+          const span = rest.length ? rest.length + 1 : undefined
+          return (
+            <tbody key={g.key} data-testid="backups-deleted-row" data-vmid={g.vmid} data-type={g.type} className={bodyRow}>
+              <tr>
+                <th scope="row" rowSpan={span} className={`${td} text-left font-normal`}><span className="font-medium">{g.name ?? 'Name unknown'}</span><span className={`block whitespace-nowrap text-xs ${muted}`}>was {g.type.toUpperCase()} <span className={mono}>{g.vmid}</span></span></th>
+                <BackupCells last={g.last} at={at} state={g.last ? 'deleted' : 'unknown'} span={span} />
+                <td rowSpan={span} className={`${td} whitespace-nowrap ${mono}`}>{g.last?.size ? formatBytes(g.last.size) : '—'}</td>
+                <CopyCells line={first} first />
+                <td rowSpan={span} className={td}>{g.last?.encrypted == null ? <span className={muted}>Unknown</span> : g.last.encrypted ? 'Yes' : 'No'}</td>
+                <td rowSpan={span} className={td}>
+                  <GatedButton className={btnNeutral} testid="deleted-restore" reasonAt={at_} label={`Restore ${g.name ?? 'guest'} (${g.vmid}), ${g.type.toUpperCase()}`} tip="Restores the newest backup to a new VM."
+                    reason={g.noRestore ?? (g.type === 'ct' ? 'container backups are out of scope' : fleet ? null : 'The cluster is still loading')} onClick={() => setRestore(g.backup)}><RotateCcw aria-hidden="true" className="h-4 w-4" />Restore…</GatedButton>
+                </td>
+              </tr>
+              {rest.map((l) => <tr key={l.key}><CopyCells line={l} /></tr>)}
+            </tbody>
+          )
+        })}
       </Table>
       {restore && fleet && <RestoreDialog backup={restorable(restore)} vm={null} fleet={fleet} onClose={() => setRestore(null)} />}
     </Section>
@@ -466,6 +482,7 @@ export default function Backups() {
   const at = d.at ?? Date.now() / 1000
   const c = copies.data ?? null
   const copiesError = copies.lastError
+  const old = !!(q.lastError || (c && copiesError))
   return (
     <div className="space-y-6" data-testid="backups-page">
       <div className="space-y-3">
@@ -473,7 +490,7 @@ export default function Backups() {
         <Summary d={d} c={c} loading={copies.loading} />
         {c?.configured !== false && <LastRun d={d} c={c} loading={copies.loading} at={c?.at ?? at} />}
         {copiesError && <Notice testid="copies-failed">{c ? `The last refresh of the copies failed (${String(copiesError.message ?? copiesError)}). They are shown as of ${formatTimestamp(c.at)}.` : `The copies are unknown: ${String(copiesError.message ?? copiesError)}.`}</Notice>}
-        {c?.errors?.length > 0 && <Notice testid="copies-errors">{c.errors.map((e) => errorText(c, e)).join('; ')}.</Notice>}
+        {noticeErrors(c).length > 0 && <Notice testid="copies-errors">{noticeErrors(c).map((e) => errorText(c, e)).join('; ')}.</Notice>}
         {q.lastError && <Notice testid="backups-refresh-failed">The last refresh failed ({String(q.lastError.message ?? q.lastError)}). This is the state of {formatTimestamp(at)}.</Notice>}
         {d.errors.length > 0 && (
           <Notice testid="backups-errors">
@@ -482,10 +499,10 @@ export default function Backups() {
         )}
         <NotCovered d={d} />
       </div>
-      <Guests d={d} c={c} at={at} jobs={jobs} loading={copies.loading} old={!!(q.lastError || (c && copiesError))} />
+      <Guests d={d} c={c} at={at} jobs={jobs} loading={copies.loading} old={old} />
       <Jobs d={d} nameOf={nameOf} />
       {hasCopies(c) && <BackupServers c={c} at={c.at ?? at} />}
-      <Deleted d={d} at={at} fleet={fleet.data} />
+      <Deleted d={d} c={c} at={at} fleet={fleet.data} old={old} copiesOld={!!copiesError} />
       <p className={`text-xs ${muted}`} data-testid="backups-asof">Backups as listed at {formatTimestamp(at)}; the list is read again after 5 minutes{d.stale ? ' (stale: the last good answer)' : ''}{hasCopies(c) ? `. Copies as read at ${formatTimestamp(c.at)}${c.stale ? ' (stale: the last good answer)' : ''}` : ''}</p>
     </div>
   )

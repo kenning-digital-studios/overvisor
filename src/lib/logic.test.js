@@ -114,6 +114,19 @@ describe('placement rules', () => {
     expect(v.map((x) => x.rule)).toEqual(['erp1-nodes'])
     expect(placementViolations({ vmid: 210, target: 'node3', rules, resources })).toEqual([])
   })
+  it('a keep-together partner that HA moves along does not break the rule; one that stays behind does (LXC-01)', () => {
+    const pair = [{ rule: 'pair', type: 'resource-affinity', affinity: 'positive', resources: 'vm:251,vm:224,vm:252' }]
+    const at = (over) => placementViolations({ vmid: 251, target: 'node2', rules: pair, resources, ...over })
+    expect(at({}).map((x) => x.rule)).toEqual(['pair'])
+    expect(at({ along: ['vm:224', 'vm:252'] })).toEqual([])
+    const [left] = at({ along: ['vm:224'] })
+    expect(left.message).toContain('vm:252 (web2) on node5')
+    expect(left.message).not.toContain('vm:224')
+    expect(at({ together: false })).toEqual([])
+    // only keep-together rules: the others are broken whoever moves along
+    expect(placementViolations({ vmid: 251, target: 'node5', rules, resources, along: ['vm:252'], together: false }).map((x) => x.rule)).toEqual(['web-apart'])
+    expect(placementViolations({ vmid: 210, target: 'node1', rules, resources, along: ['vm:210'], together: false }).map((x) => x.rule)).toEqual(['erp1-nodes'])
+  })
   it('ignores guests not in any rule and disabled rules', () => {
     expect(placementViolations({ vmid: 290, target: 'node2', rules, resources })).toEqual([])
     const off = rules.map((r) => ({ ...r, disable: 1 }))

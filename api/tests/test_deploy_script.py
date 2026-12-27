@@ -229,7 +229,7 @@ def test_steps_already_in_the_running_release_are_not_new(rig):
 
 def test_drift_stops_with_a_unified_diff(rig):
     shutil.copy(PRE_CLU01_SITE, rig.site)
-    res = rig.deploy("main", "--confirm", "clu01-host-nginx-cluster-paths")
+    res = rig.deploy("main", "--confirm", "clu01-host-nginx-cluster-paths", "--confirm", "lxc01-host-nginx-ct-console")
     assert_stopped(res, "drift", "has drifted from the repo's deploy/nginx-overvisor.conf", "--install-host-files")
     assert "-    location ~ ^/api/v1/vms/" in res.out and "+    location ~ ^/api/v1/(clusters/" in res.out
     assert not built_or_started(res)
@@ -244,6 +244,21 @@ def test_the_0828_failure_stops_at_the_release_step(rig):
                    "--install-host-files")
     assert "FAIL host nginx console (cluster) /api/v1/clusters/acme-lab/vms/node1/224/console/ws -> location /" in res.out
     assert not built_or_started(res)
+
+
+def test_a_host_nginx_from_before_the_container_console_stops_the_deploy(rig):
+    """LXC-01: with (vms|cts) still vms. The older steps pass, so only the new one is named; the install puts it right."""
+    old = rig.site.read_text().replace("(vms|cts)", "vms")
+    assert old != rig.site.read_text()
+    rig.site.write_text(old)
+    res = rig.deploy("main")
+    assert_stopped(res, "release", "manual step lxc01-host-nginx-ct-console is not done (DEPLOY.md §16)", "--install-host-files")
+    assert "FAIL host nginx console (ct) /api/v1/cts/node1/312/console/ws -> location /" in res.out
+    assert "FAIL host nginx console (ct) /api/v1/clusters/acme-lab/cts/node1/312/console/ws -> location /" in res.out
+    assert "FAIL host nginx console (cluster)" not in res.out and "clu01-host-nginx-cluster-paths is not done" not in res.out
+    assert not built_or_started(res)
+    res = rig.deploy("main", "--install-host-files")
+    assert res.rc == 0 and "ok   lxc01-host-nginx-ct-console passes after the install" in res.out
 
 
 def test_install_host_files_backs_up_installs_and_reloads(rig):

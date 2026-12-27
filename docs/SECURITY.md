@@ -87,10 +87,73 @@ Whatever the person's rights, there is no route for:
 - a shell on a node, and commands or files inside a guest;
 - the network, firewall, DNS, time, services or packages of a node;
 - raw host devices (`hostpci`, `usb` without a mapping) and `args` of a VM;
-- creating or changing containers.
+- creating a privileged container, and every option of one that is not named under "Containers" below;
+- anything but reading a container that is privileged, has a hook script, a device, a raw `lxc.*` option, a bind or device mount, a feature
+  other than `nesting`, or an option that Overvisor does not know.
 
 It also refuses to delete a protected VM, and asks for the name to be typed before a deletion, a hard stop, a rollback
 and other steps that lose data.
+
+**Containers.** For any other container an admin can start, stop, snapshot, back up, move, clone, delete and restore it, open its
+console, and change its HA settings, resources, networks, volumes and options. The rule above is checked on fresh data before each of these, and:
+
+- **A snapshot or a backup cannot bring something forbidden in.** A rollback and a clone from a snapshot are judged by the config the snapshot
+  holds, a restore by the config inside the backup. Every restored container is unprivileged. A backup of a privileged one is refused.
+- **What such a config says stays in the API.** A refused restore names the options, never a value or a path. No text of it is in an answer,
+  the audit log or a log, and when Proxmox refuses the restore, its message is replaced by a sentence of Overvisor.
+- **A change of a container's configuration** sets a fixed list of options: name, tags, notes, start at boot, start order, protection; cores, CPU limit and units,
+  memory, swap, DNS, time zone, console on or off and number of terminals, `nesting`; networks; the options, size and place of volumes. Proxmox lets Overvisor's token set more, `env`,
+  `entrypoint`, `cmode`, `ostype`, `arch` and `lock` among them: that list is the only thing that stops it, and it is checked again just before the call.
+  - The rule above is applied to the container as it is **and as it would be after the change**. If either is not allowed, nothing is sent.
+  - A volume is named by its place (`mp0`, `unused1`), never by its ID, a path or a device. A new one is a storage and a size.
+  - A value that is built of parts (a network, a volume, the features) is put together by Overvisor, and no part can hold a comma or a line break, so none can bring a
+    second option along. The notes can hold both; they are sent as one option of their own.
+  - A change is refused when somebody else changed the configuration since the page was read, if the request says which configuration that was (its digest). For resources it has to. For
+    the other changes it can; without it, the change is made to the configuration as it is now. A change between Overvisor's check and the call is always refused.
+  - Detaching or deleting a volume and removing the last network need the typed name. While protection is on, no volume is changed.
+  - Every other feature and every setting that Overvisor does not know stays as it is. A volume with its own ID mapping is shown and not changed.
+  - `quota` is never set on a volume, only taken off: Proxmox accepts it, and then an unprivileged container does not start.
+  - When Proxmox refuses a change, its message is replaced by a sentence of Overvisor, because it can repeat a value.
+- **A new container is always unprivileged.** That is not a choice in the request but a constant, and it is checked again just before the call, because Proxmox would make a privileged one for
+  Overvisor's token. It gets a name, a template, a root disk, CPU, memory, swap, one network, DNS, SSH keys, a password, `nesting`, start at boot, tags and a pool, and nothing else. It is created stopped. Overvisor then
+  reads its configuration, and starts it or adds it to HA only if the rule above allows it.
+  - The template must be on a storage of that node at that moment. A download takes a name from Proxmox's own list: there is no field for an address.
+  - **The root password** is turned into a salted hash (SHA-512, 5000 rounds, the usual form of `/etc/shadow`) as the first step, and Proxmox gets only the hash. Neither the password nor the hash is in a log, the audit log (it says
+    `password: set`), an error, the cache, a job or an answer. When Proxmox refuses the container, or its task fails, the message is replaced by a sentence of Overvisor, because it can repeat a value. The hash is as strong as the password:
+    5000 rounds slow guessing down only a little. An SSH key is the better choice.
+- **A container becomes a template** only when it is stopped, has no snapshots and HA is not told to run it, with its name typed. There is no way back.
+- **A restore over an existing container** needs that container stopped, not protected, its name typed, and a backup of the same container
+  (Proxmox VE 9.3 gives each guest an identity). A backup without an identity restores to a free ID only.
+- **A container cannot move live.** Moving a running one shuts it down and starts it on the other node. The request has to say that this is
+  accepted, else nothing is sent. That holds for:
+  - a move of the container, by itself or through high availability (HA), also for the other containers that HA moves with it;
+  - a move of a VM, from its own page or the HA page, when HA rules keep a running container with it;
+  - every change of the HA settings after which HA would choose another node for a running container: creating, changing or deleting a rule (also one
+    that names only VMs, when a container has to stay with one of them), adding a guest to HA, changing or removing it there, and arming HA. A change
+    that moves no container asks nothing. A container that maintenance mode moved, and that something has kept from going back, counts as moving when the change frees it;
+  - starting, stopping, shutting down or deleting a guest that HA manages, on its own page, when HA then moves a running container: one that has to stay with
+    it, or that it kept away. The same goes for rolling such a guest back and starting it afterwards;
+  - a rollback, which also stops it.
+
+  Maintenance mode needs no such word: its plan says which containers restart.
+- **A move that would fail after the shutdown is refused** when Overvisor can see it: a snapshot on a storage that cannot move it, a storage that
+  the other node does not have, a directory or device of the node, or no answer about them. This holds for all of the moves above. Maintenance mode is not
+  turned on while such a container runs under HA on the node, because Proxmox would keep it down until the end.
+- **A VM is not deployed into an HA rule that places a container**, by name or through a keep-together rule. Adding it on the HA page asks as above.
+- **While a task holds a container, Proxmox may not say whether it runs or which snapshots it has.** What depends on that is refused, and nothing is sent, also when HA
+  would move the container along with another guest and the restart was accepted. Its page shows the rest and says what is missing and, when it is known, which task holds it.
+- **Overvisor does not ask such a container again and again.** Each question about its state occupies one of the node's few API workers until the task ends, and some of them silence
+  the node for all of its containers. So there is one open question for each container, and after one without an answer none until the task has ended;
+  without a known task it is asked again after 10 s, or 60 s when the task list cannot be read. This holds for what Overvisor asks; another program with a token can still do it.
+- **What remains: HA also moves guests by itself, and then nobody is asked.** It does so after a failure, to balance the load, and **back to their node when
+  maintenance mode ends**: a running container restarts a second time then. Overvisor judges a change by where the guests and nodes are at that moment, so:
+  - it does not see a container that moves only because another guest has moved first, or later when an offline node that its rule prefers comes back;
+  - it can refuse too much: for a new rule that keeps containers on different nodes together it counts each of them as moving, also the one that the others would come
+    to. When that one cannot move, the rule is refused; move the others to its node first, then make the rule;
+  - a rule that somebody else makes while a dialog is open is not named in the dialog. The request is checked again and refused when a container cannot move, but the
+    restart that was accepted there counts for it too: it is a yes to the change, not to the names.
+- **One last check** sits before every call to Proxmox: the path must be exactly the one that is sent. For a container there is a fixed list of calls and
+  of the parameters each may have.
 
 `docs/PVE-PRIVILEGES.md` lists what the write token could do in Proxmox if it were stolen. `Permissions.Modify` and
 `User.Modify` are not among it.
@@ -128,6 +191,14 @@ The log contains names of people. Decide how long you keep it; Overvisor never d
 - **Everyone who may look can read every cluster's guests and settings**, also the notes of VMs and the comments of backup jobs. Keep
   secrets out of them. Only admins can read the audit log.
 - **Admins are trusted.** There is no second person who must approve a change.
+- **A stolen write token is not bound by the rules for containers.** It holds VM.Allocate on `/vms` and Sys.Modify on `/`, and that is what
+  Proxmox asks for to create a privileged container, whose root is root on the node in many respects. Overvisor's own route makes unprivileged ones only; the
+  token used directly against Proxmox does not need one. Proxmox keeps hook scripts, devices, bind mounts and features other than `nesting`
+  for root alone **only when a container is changed directly**. A restore or a clone made in Proxmox itself with this token brings such settings
+  back: on a test cluster a restore brought back `keyctl`, `fuse` and a hook script, which runs on the node as root. So whoever has the token, and a
+  backup or a container with such settings, can get them running. Overvisor refuses both.
+- **A container's root console**: with `cmode` set to `shell`, the console of a container is a root shell without sign-in.
+  Overvisor shows the console mode and cannot set it.
 - **The write token has a few privileges on `/`** that high availability and maintenance mode need and that also allow
   datacenter options to be changed. Overvisor has a route for one of those options only.
 - **The loopback port 8098** shows the app without sign-in, but no data.

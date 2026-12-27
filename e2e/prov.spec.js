@@ -323,3 +323,67 @@ test.describe('screenshots', () => {
     })
   }
 })
+
+// ---- LXC-01 phase 1, final review, finding 2: the saved SSH keys when their list cannot be read ----
+
+/** A public key made of `n`: valid in form, nobody's. */
+const madeKey = (n) => `ssh-ed25519 ${Buffer.concat([Buffer.from([0, 0, 0, 11]), Buffer.from('ssh-ed25519'), Buffer.from([0, 0, 0, 32]), Buffer.alloc(32, n)]).toString('base64')} k${n}`
+const failKeys = (page) => page.route(/\/me\/sshkeys$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 502, json: { error: 'upstream' } }) : r.continue()))
+
+test('finding 2: a failed reload of the saved SSH keys does not drop a ticked key from what Deploy sends', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/deploy?template=901')
+  const saved = page.getByTestId('saved-key')
+  for (const n of [1, 2]) {
+    await page.getByTestId('ssh-paste').fill(madeKey(n))
+    await page.getByTestId('ssh-save').click()
+    await expect(saved).toHaveCount(n)
+  }
+  await page.getByRole('button', { name: /^Forget the key/ }).last().click() // any write or finished task has the same effect here
+  await expect(saved).toHaveCount(1)
+  await expect(saved).toBeChecked()
+  await page.route(/\/me\/sshkeys$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 502, json: { error: 'upstream' } }) : r.continue()))
+  let plan = null
+  page.on('request', (r) => { if (r.method() === 'POST' && /deploy/.test(r.url())) plan = r.postDataJSON() })
+  await page.getByTestId('ssh-paste').fill(madeKey(3))
+  plan = null // from here on only what is asked after the save
+  await page.getByTestId('ssh-save').click()
+  await expect(page.getByTestId('ssh-paste')).toHaveValue('')
+  await page.waitForTimeout(1500) // the plan is asked 0.5 s after the last change
+  expect(plan?.cloudinit?.sshkeys ?? []).toContain(madeKey(1)) // the API sends it
+})
+
+test('finding 2: the form says that the list could not be read again, and sends the key just saved too', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/deploy?template=901')
+  await expect(page.getByTestId('ssh-paste')).toBeVisible()
+  await expect(page.getByTestId('saved-keys-error')).toHaveCount(0)
+  await page.getByTestId('ssh-paste').fill(madeKey(1))
+  await page.getByTestId('ssh-save').click()
+  await expect(page.getByTestId('saved-key')).toHaveCount(1)
+  await failKeys(page)
+  const plans = []
+  page.on('request', (r) => { if (r.method() === 'POST' && /deploy\/plan/.test(r.url())) plans.push(r.postDataJSON()) })
+  await page.getByTestId('ssh-paste').fill(madeKey(2))
+  await page.getByTestId('ssh-save').click()
+  await expect(page.getByTestId('saved-keys-error')).toContainText('could not be read again')
+  await expect(page.getByTestId('saved-key')).toHaveCount(2)
+  for (const n of [0, 1]) await expect(page.getByTestId('saved-key').nth(n)).toBeChecked()
+  await expect.poll(() => plans.at(-1)?.cloudinit?.sshkeys).toEqual([madeKey(1), madeKey(2)])
+  // forgotten: gone from the request, though the list is still the old one
+  await page.getByRole('button', { name: 'Forget the key k2' }).click()
+  await expect.poll(() => plans.at(-1)?.cloudinit?.sshkeys).toEqual([madeKey(1)])
+  // the next read that works takes the message away
+  await page.unroute(/\/me\/sshkeys$/)
+  await page.getByTestId('ssh-paste').fill(madeKey(3))
+  await page.getByTestId('ssh-save').click()
+  await expect(page.getByTestId('saved-keys-error')).toHaveCount(0)
+  await expect(page.getByTestId('saved-key')).toHaveCount(2)
+})
+
+test('finding 2: a list that was never read says so', async ({ page }) => {
+  await signIn(page)
+  await failKeys(page)
+  await page.goto('/deploy?template=901')
+  await expect(page.getByTestId('saved-keys-error')).toHaveText(/^Your saved keys could not be read: .+\.$/)
+})

@@ -110,6 +110,8 @@ describe('error states', () => {
     ['502 pve_error', { status: 502, body: { error: 'pve_error', upstream_status: 400 } }, 'upstream', 'error', 'Proxmox answered with an error (400)'],
     ['500 from the API', { status: 500, raw: 'Internal Server Error' }, 'upstream', 'error', 'Proxmox answered with an error'],
     ['200 that is not JSON (e.g. the SPA shell)', { status: 200, raw: '<!doctype html>' }, 'invalid', 'error', 'Unexpected answer from overvisor-api'],
+    ['504 container_no_answer: the container is named, not the cluster', { status: 504, body: { error: 'container_no_answer', detail: 'Proxmox does not answer for ci1 at the moment. A task may hold it: try again when the task has ended' } },
+      'no_answer', 'loading', 'Proxmox does not answer for ci1 at the moment. A task may hold it: try again when the task has ended'],
     ['network failure', new TypeError('Failed to fetch'), 'network', 'error', 'Cannot reach overvisor-api'],
   ]
   for (const [name, answer, kind, state, message] of cases) {

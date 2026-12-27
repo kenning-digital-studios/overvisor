@@ -210,7 +210,7 @@ def test_the_plan_of_903_shows_the_exact_call(admin, upstream):
     assert p["possible"] is True and p["blockers"] == [] and p["advice"] is None and p["name"] == NAME
     assert p["call"] == {"method": "PUT", "path": "/nodes/node4/qemu/903/config",
                          "params": {"tags": "windows", "delete": "template", "digest": T903["digest"]}}
-    assert p["checked"] == sum(1 for r in RESOURCES if r["type"] == "qemu" and r["vmid"] != 903)
+    assert p["checked"] == sum(1 for r in RESOURCES if r["type"] in ("qemu", "lxc") and r["vmid"] != 903)
     assert writes_sent(upstream) == [] and rig.puts == []  # planning sends nothing
 
 

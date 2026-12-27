@@ -193,9 +193,6 @@ class RestoreBody(Strict):
         m = BACKUP_VOLID_RE.fullmatch(v)
         if not m or ".." in v:
             raise ValueError("a backup volume ID (storage:backup/…)")
-        rest = m[2]
-        if rest.startswith("ct/") or "vzdump-lxc-" in rest:
-            raise ValueError("container backups are out of scope")
         return v
 
     @field_validator("storage")
@@ -264,9 +261,21 @@ def one_backup(r: dict, loc: dict, prefer: str | None = None) -> dict:
             "pbs": loc.get("type") == "pbs"}
 
 
+def backup_guest(volid: str) -> tuple[str, int] | None:
+    """(qemu or lxc, VMID) of the guest a backup is of, from its volume ID."""
+    m = re.search(r"(?:backup/(vm|ct)/|vzdump-(qemu|lxc)-)([0-9]{3,9})(?:[/-]|\Z)", volid)
+    return ("lxc" if "ct" in m.groups() or "lxc" in m.groups() else "qemu", int(m[3])) if m else None
+
+
+def of_container(volid: str) -> bool:
+    """A container's backup: by its place on a backup server or its file name, also when the ID in it cannot be read."""
+    rest = volid.partition(":")[2].removeprefix("backup/")
+    return rest.startswith("ct/") or "vzdump-lxc-" in rest
+
+
 def backup_vmid(volid: str) -> int | None:
-    m = re.search(r"(?:backup/vm/|vzdump-qemu-)([0-9]{3,9})(?:[/-]|\Z)", volid)
-    return int(m[1]) if m else None
+    guest = backup_guest(volid)
+    return guest[1] if guest else None
 
 
 def register(app: FastAPI, o) -> None:
@@ -341,7 +350,20 @@ def register(app: FastAPI, o) -> None:
     @app.get("/api/v1/vms/{node}/{vmid}/backups")
     async def vm_backups(node: str, vmid: str):
         node, id_ = await check_node(node), kit.ctx.check_vmid(vmid)
-        out, errors, oldest, stale, hit = [], [], None, False, True
+        # LXC-01: an ID can have been a container's and be a VM's now, or the reverse. Only the backups of the guest's own kind are
+        # its own. When the kind is not known (no guest has the ID, or the list of guests cannot be read), both kinds are listed, each
+        # row with its `subtype`, and `errors` says so.
+        kind, errors = None, []
+        try:
+            res = (await o.cached("resources", 5, lambda: client.get("/cluster/resources"))).value or []
+            kind = next((r["type"] for r in res if r.get("vmid") == id_ and r.get("type") in ("qemu", "lxc")), None)
+            why = "GuestNotListed"
+        except PveError as e:
+            why = type(e).__name__
+        if kind is None:
+            errors.append({"storage": "guest list", "error": why})  # the UI prints `storage`; no storage's name has a space
+        kinds = ("qemu", "lxc") if kind is None else (kind,)
+        out, oldest, stale, hit = [], None, False, True
         locs = backup_locations(await backup_storages(node), o.settings.site.backup_locations)
         for loc in locs:
             got = None
@@ -355,7 +377,11 @@ def register(app: FastAPI, o) -> None:
                 continue
             oldest = got.fetched_at if oldest is None else min(oldest, got.fetched_at)
             stale, hit = stale or got.stale, hit and got.hit
-            out += [one_backup(r, loc) for r in got.value if backup_vmid(str(r.get("volid"))) == id_]
+            for r in got.value:
+                of = backup_guest(str(r.get("volid")))
+                if of and of[0] in kinds and of[1] == id_:
+                    out.append(row := one_backup(r, loc))
+                    row.setdefault("subtype", of[0])
         body = {"backups": sorted(out, key=lambda r: (-(r.get("ctime") or 0), r["volid"])), "errors": errors,
                 "locations": [{k: v for k, v in loc.items() if k != "id"} for loc in locs],
                 "elsewhere": await local_elsewhere(node), **listed_with()}
@@ -473,6 +499,8 @@ def register(app: FastAPI, o) -> None:
         src_storage = BACKUP_VOLID_RE.fullmatch(body.archive)[1]
 
         async def run(rec):
+            if of_container(body.archive):  # LXC-01: the policy and the guest's identity are checked there
+                raise WriteRefused(409, "container_backup", f"This is a backup of a container: restore it with POST /api/v1/cts/{node}/restore")
             await o.storage_on(node, src_storage, "backup")
             vmid_of_archive = backup_vmid(body.archive)
             rows = await read_backups(node, src_storage, vmid_of_archive)  # fresh, with the ops token (read only)

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { IS_LIVE } from '../data'
 import { STATUS_MS, loadLog, stopTask, useTaskState } from '../lib/taskStore'
 import { Link } from '../lib/router'
-import { chipText, jobProgress, progressOf, runningCount, titleOf, visible, visibleJobs, whoOf } from '../lib/tasks'
+import { chipText, jobProgress, progressOf, runningCount, titleOf, visible, visibleJobs, whoOf, wordOf } from '../lib/tasks'
 import { JobStepsCompact } from './prov/JobSteps'
 import { formatTimestamp } from '../lib/time'
 import Dialog from './Dialog'
@@ -28,7 +28,7 @@ export function ResultChip({ e }) {
   )
 }
 
-const targetOf = (e) => e.target || [e.id && /^\d+$/.test(e.id) ? `VM ${e.id}` : e.id, e.node].filter(Boolean).join(' on ')
+const targetOf = (e, word = 'VM') => e.target || [e.id && /^\d+$/.test(e.id) ? `${word} ${e.id}` : e.id, e.node].filter(Boolean).join(' on ')
 
 /** For an HA task: what the HA manager did after it (the LRM's tasks, a move to another node). */
 function HaFollow({ e }) {
@@ -40,8 +40,8 @@ function HaFollow({ e }) {
   )
 }
 
-/** One task's log: live tail every 2 s while it runs, monospace, copy button, stop for tasks Overvisor started. */
-export function TaskLogDialog({ upid, onClose }) {
+/** One task's log: live tail every 2 s while it runs, monospace, copy button, stop for tasks Overvisor started. `word`: what the guest is, "CT" or "VM". */
+export function TaskLogDialog({ upid, onClose, word = 'VM' }) {
   const state = useTaskState()
   const e = state.byUpid[upid]
   const pre = useRef(null)
@@ -64,7 +64,7 @@ export function TaskLogDialog({ upid, onClose }) {
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { setCopied(false) }
   }
   return (
-    <Dialog open wide onClose={onClose} title={`${titleOf(e)} · ${targetOf(e)}`} labelledBy="task-log-title"
+    <Dialog open wide onClose={onClose} title={`${titleOf(e, word)} · ${targetOf(e, word)}`} labelledBy="task-log-title"
       footer={(
         <>
           <span className={`mr-auto break-all text-xs ${muted}`}>{e.upid}</span>
@@ -100,7 +100,7 @@ export function TaskLogDialog({ upid, onClose }) {
 }
 
 /** Header, right: the running count, and the panel with Overvisor's tasks first, then the cluster's last hour. */
-export default function TaskTray() {
+export default function TaskTray({ guests = null }) {
   const state = useTaskState()
   const [open, setOpen] = useState(false)
   const [logOf, setLogOf] = useState(null)
@@ -153,7 +153,7 @@ export default function TaskTray() {
                       <ResultChip e={{ phase: j.phase, stopping: false }} />
                     </span>
                     <span className={`mt-0.5 flex flex-wrap gap-x-3 text-xs ${muted}`}>
-                      <span>{j.chains?.length ?? 0} VM{j.chains?.length === 1 ? '' : 's'}</span>
+                      <span>{j.kind === 'create-container' ? '1 container' : `${j.chains?.length ?? 0} VM${j.chains?.length === 1 ? '' : 's'}`}</span>
                       {j.user && <span>{j.user}</span>}
                       {j.created && <span>{formatTimestamp(j.created)}</span>}
                       {j.phase === 'running' && p.line && <span>{p.line}</span>}
@@ -169,11 +169,11 @@ export default function TaskTray() {
                 <li key={e.upid} data-testid="task-row" data-upid={e.upid} data-mine={e.mine || undefined}>
                   <button type="button" onClick={() => setLogOf(e.upid)} className={`block w-full px-4 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-white/[0.04] ${focusRing}`}>
                     <span className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate font-medium">{titleOf(e)}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{titleOf(e, wordOf(e, guests))}</span>
                       <ResultChip e={e} />
                     </span>
                     <span className={`mt-0.5 flex flex-wrap gap-x-3 text-xs ${muted}`}>
-                      <span>{targetOf(e)}</span>
+                      <span>{targetOf(e, wordOf(e, guests))}</span>
                       <span>{whoOf(e)}</span>
                       {e.starttime && <span>{formatTimestamp(e.starttime)}</span>}
                     </span>
@@ -198,7 +198,7 @@ export default function TaskTray() {
           </ul>
         </section>
       )}
-      {logOf && <TaskLogDialog upid={logOf} onClose={() => setLogOf(null)} />}
+      {logOf && <TaskLogDialog upid={logOf} word={wordOf(state.byUpid[logOf] ?? {}, guests)} onClose={() => setLogOf(null)} />}
     </div>
   )
 }

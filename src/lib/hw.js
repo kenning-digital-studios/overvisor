@@ -605,6 +605,9 @@ export function mergeResults(results) {
   return out
 }
 
+/** The keys that differ between two readings of a config. */
+export const changedKeys = (was, now) => [...new Set([...Object.keys(now), ...Object.keys(was)])].filter((k) => k !== 'digest' && String(now[k]) !== String(was[k]))
+
 /** Is there anything to send? */
 export const hasChanges = (r) => Object.keys(r.changes).length > 0 || r.delete.length > 0 || r.add_disks.length > 0
 

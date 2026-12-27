@@ -104,7 +104,7 @@ def test_the_tile_and_the_page_agree(make, upstream, clock):
     assert compare(make()) == {290, 291}
     clock.t += 86400  # a day without a backup: everything is late but the templates
     late = compare(make())
-    assert len(late) == 23 and not late & {901, 902}
+    assert len(late) == 27 and not late & {901, 902, 314}  # LXC-01: 25 VMs and 5 containers; 314 is the container template
     assert compare(make(writes=False)) == set()
 
 
@@ -153,7 +153,7 @@ def test_a_node_that_is_offline_hides_its_local_backups_and_says_so(make, upstre
 
 def test_no_jobs(make, upstream):
     upstream.cluster.backup_jobs, upstream.cluster.not_backed_up = [], [
-        {"vmid": r["vmid"], "type": r["type"]} for r in upstream.cluster.resources if r["type"] == "qemu"]
+        {"vmid": r["vmid"], "type": r["type"]} for r in upstream.cluster.resources if r["type"] in ("qemu", "lxc")]
     d = page(make())
     assert d["jobs"] == [] and d["jobs_known"] is True and d["jobs_why"] is None
     assert all(g["covered"] is False and g["jobs"] == [] for g in d["guests"])
@@ -235,7 +235,7 @@ JOBS = {
 
 @pytest.mark.parametrize("jobs", JOBS.values(), ids=JOBS.keys())
 def test_our_lists_and_not_backed_up_agree(make, upstream, jobs):
-    rows = [r for r in upstream.cluster.resources if r["type"] == "qemu"]
+    rows = [r for r in upstream.cluster.resources if r["type"] in ("qemu", "lxc")]
     for r in rows:
         if r["vmid"] in (218, 251, 252):
             r["pool"] = "shop"
@@ -249,7 +249,7 @@ def test_our_lists_and_not_backed_up_agree(make, upstream, jobs):
 
 
 def test_the_examples_not_backed_up_is_what_proxmox_would_say(upstream):
-    rows = [r for r in upstream.cluster.resources if r["type"] == "qemu"]
+    rows = [r for r in upstream.cluster.resources if r["type"] in ("qemu", "lxc")]
     assert [x["vmid"] for x in proxmox_not_backed_up(upstream.cluster.backup_jobs, rows)] == [x["vmid"] for x in upstream.cluster.not_backed_up]
 
 

@@ -199,3 +199,14 @@ def test_a_clusters_file_installation_needs_no_single_token_files(rig):
     assert rig.deploy("--check").last.startswith("CHECK_OK")
     env(rig, OVERVISOR_PVE_READ_TOKEN="/srv/t")
     assert "/srv/t (/etc/overvisor/pve/token): owner 0:0" in rig.deploy("--check").out
+
+
+@pytest.mark.parametrize("server,name", [("host", "nginx-overvisor.conf"), ("container", "nginx-container.conf")])
+def test_both_nginx_files_route_a_containers_console(server, name):
+    conf = (ROOT / "deploy" / name).read_text()
+    args = ("nginx-routes", "--server", server, "--host-name", "overvisor.acme.example", "--forms", "legacy,cluster,ct")
+    r = tool(*args, stdin=conf)
+    assert r.returncode == 0 and r.stdout.count("console (ct)") == 2 and "FAIL" not in r.stdout, r.stdout
+    r = tool(*args, stdin=conf.replace("(vms|cts)", "vms"))
+    assert r.returncode == 1 and r.stdout.count("FAIL") == 2 and "/api/v1/cts/node1/312/console/ws" in r.stdout
+    assert tool(*args[:-1], "legacy,cluster", stdin=conf.replace("(vms|cts)", "vms")).returncode == 0  # what smoke asks of an older release

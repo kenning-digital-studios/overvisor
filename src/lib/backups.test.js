@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { AT, backups, noJobsRead, noOpsToken } from '../../e2e/bkp01-data.mjs'
 import { AT as COPIES_AT, EXAMPLE, answer, backupsOf, copies, only } from '../../e2e/bkp03-data.mjs'
 import {
-  checkedCopies, copiesByGuest, copyChips, copyCounts, copyState, errorText, gcOf, guestRows, labelOf, lastChips, lastIsElsewhere, lastIsIn, lastRuns, nextSyncOf, runChip, runItems, shortJobLabel, syncName,
+  allCopiesRead, checkedCopies, copiesByGuest, copyChips, copyCounts, copyState, deletedRows, errorText, gcOf, guestRows, labelOf, lastChips, lastIsElsewhere, lastIsIn, lastRuns, nextSyncOf, runChip, runItems, shortJobLabel, syncName,
   syncOf, syncsOfStore, unknowns, verifiedCount,
 } from './backupCopies'
 import { cp } from './cluster'
@@ -141,7 +141,7 @@ describe('the contract example', () => {
   it('the demonstration data have the same keys, at every level', () => {
     const demo = demoCopies(backups(), AT)
     expect(new Set(keysOf(demo))).toEqual(new Set(keysOf(EXAMPLE)))
-    const one = (d) => shape({ ...d, guests: [d.guests.find((g) => g.copies.length === 2)], servers: [server(d)].map((s) => ({ ...s, datastores: [s.datastores[0]] })) })
+    const one = (d) => shape({ ...d, guests: [d.guests.find((g) => g.copies.length === 2)], deleted: [d.deleted[0]], servers: [server(d)].map((s) => ({ ...s, datastores: [s.datastores[0]] })) })
     const text = (d) => JSON.stringify(one(d)).replaceAll('null', 'string')
     expect(text(demo)).toBe(text(EXAMPLE))
   })
@@ -737,4 +737,84 @@ describe('labels', () => {
 it('short dates carry the year only when it is another one', () => {
   expect(formatDate(1790800000, COPIES_AT)).toBe('30 Sep')
   expect([formatDate(1792350000, COPIES_AT), formatDate(1735689600, COPIES_AT), formatDate(null, COPIES_AT), formatShort(1795055400, COPIES_AT)]).toEqual(['18 Oct', '1 Jan 2025', '—', '19 Nov 02:30'])
+})
+
+// ---- BKP-08: the copies of deleted guests ----
+
+describe('deleted guests and their copies', () => {
+  const NONE = { ...only(backupsOf(), 205), deleted: [] }
+  const LOCAL = { vmid: 270, name: 'lab1', count: 1, node: 'node2', storage: 'local', last: { ctime: 1794500000, size: 1e9, verified: null, encrypted: false, volid: 'local:backup/vzdump-qemu-270-x.vma.zst', location: 'local' } }
+  /** Each row: number, name, whether Proxmox lists it, and its lines. */
+  const said = (d, c) => deletedRows(d, c).map((r) => [r.key, r.name, !!r.backup, r.copies.map((x) => [x.loc.label, labels(copyChips(x))[0], x.copy.count])])
+
+  it('from both answers, once each, by number', () => {
+    expect(said(backupsOf(), EXAMPLE)).toEqual([
+      ['vm/250', 'intra1', true, [['vault', 'Verified/good', 3], ['Offsite', 'Synced/good', 3]]],
+      ['vm/260', null, false, [['vault', 'No backup/none', 0], ['Offsite', 'Only here/none', 2]]],
+    ])
+    const [a, b] = deletedRows(backupsOf(), EXAMPLE)
+    expect([a.last, a.noRestore]).toEqual([backupsOf().deleted[0].last, null])
+    expect([b.last, b.noRestore]).toEqual([{ ctime: 1794510360, size: null, encrypted: true }, 'This cluster has no storage on Offsite'])
+  })
+  it('a container and a VM of one number are two rows', () => {
+    const c = copies((x) => { x.deleted.push({ ...structuredClone(x.deleted[1]), type: 'ct', vmid: 250 }) })
+    expect(deletedRows(backupsOf(), c).map((r) => [r.key, r.name])).toEqual([['ct/250', null], ['vm/250', 'intra1'], ['vm/260', null]])
+  })
+  it('a guest that Proxmox still, or already, has is not a deleted one', () => {
+    const c = copies((x) => { x.deleted.push({ ...x.deleted[0], vmid: 205 }) })
+    expect(deletedRows(backupsOf(), c).map((r) => r.vmid)).toEqual([250, 260])
+  })
+  it('one that is in a place with a storage, but not in what Proxmox lists, is not said to have no storage', () => {
+    expect(deletedRows({ ...backupsOf(), deleted: [] }, EXAMPLE)[0]).toMatchObject({ name: null, noRestore: 'Proxmox does not list this backup' })
+    expect(deletedRows({ ...backupsOf(), known: false, deleted: [] }, EXAMPLE).map((r) => r.vmid)).toEqual([250, 260])
+  })
+  it('without the second answer, and while it does not say it: what Proxmox lists, and every copy unknown', () => {
+    for (const c of [null, undefined, answer('not_configured')]) expect(said(backupsOf(), c)).toEqual([['vm/250', 'intra1', true, []]])
+    for (const edit of [(x) => { x.deleted = null }, (x) => { delete x.deleted }]) {
+      expect(said(backupsOf(), checkedCopies(copies(edit)))).toEqual([['vm/250', 'intra1', true, [['Offsite', 'Unknown/none', null]]]])
+      expect(allCopiesRead(copies(edit))).toBe(false)
+    }
+    expect(() => checkedCopies(copies((x) => { x.deleted = [{ vmid: 1 }] }))).toThrow('Unexpected answer')
+    expect(() => checkedCopies(copies((x) => { x.deleted[0].type = 'host' }))).toThrow('Unexpected answer')
+  })
+  it('a backup on another storage: no copy when all was read, unknown ones when not', () => {
+    const d = { ...NONE, deleted: [LOCAL] }
+    const of = (c) => said(d, { ...c, deleted: c.deleted && [] })[0][3]
+    expect(of(copies())).toEqual([])
+    expect(of(answer('copy_shared'))).toEqual([['Offsite', 'Unknown/none', null]])
+    expect(of(answer('down'))).toEqual([['vault', 'Unknown/none', null], ['Backup server A', 'Copies unknown/none', null]])
+    expect(of(answer('second_down'))).toEqual([['Backup server B', 'Copies unknown/none', null]])
+    expect(of(answer('copy_forbidden'))).toEqual([['copy-s3', 'Unknown/none', null]])
+    expect(of(answer('push_elsewhere'))).toEqual([['site-b: vault', 'Not checked/none', null]])
+    expect(of(answer('primary_unread'))).toEqual([['vault', 'Unknown/none', null], ['Offsite', 'Unknown/none', null]])
+  })
+  it('Proxmox lists a backup that the copies were read before: not compared yet, never synced', () => {
+    const d = { ...backupsOf(), at: COPIES_AT + 100 }
+    d.deleted[0].last.ctime += 86400
+    expect(said(d, { ...copies(), at: COPIES_AT })[0][3][1]).toEqual(['Offsite', 'Not compared yet/none', 3])
+    expect(said(d, { ...copies((x) => { x.deleted = [] }), at: COPIES_AT })[0][3]).toEqual([['Offsite', 'Not compared yet/none', null]])
+    expect(said({ ...d, at: COPIES_AT + 301 }, { ...copies(), at: COPIES_AT })[0][3][1][1]).toBe('Unknown/none')
+  })
+  it('"not in source" is no state of a guest that exists', () => {
+    const c = copies((x) => { offsite(x, 205).state = 'not_in_source' })
+    expect(labels(copyChips(copiesByGuest(c)(205)[1]))).toEqual(['Unknown/none'])
+    expect(copyCounts(c)[0].states).toMatchObject({ unknown: 1, synced: 0 })
+  })
+  it('none is said of all copies only when every place was read', () => {
+    expect(allCopiesRead(copies((x) => { x.deleted = [] }))).toBe(true)
+    for (const name of ['down', 'refused', 'copy_forbidden', 'primary_unread', 'copy_shared', 'push_elsewhere', 'push_failed', 'second_down', 'not_configured']) expect([name, allCopiesRead({ ...answer(name), deleted: [] })]).toEqual([name, false])
+    expect([allCopiesRead(null), allCopiesRead({ ...EXAMPLE, stale: true })]).toEqual([false, false])
+  })
+  it('they change no count, no order and no problem', () => {
+    const [with_, without] = [copies(), copies((x) => { x.deleted = [] })]
+    const all = (c) => [copyCounts(c, backupsOf()), verifiedCount(backupsOf(), c), unknowns(backupsOf(), c), guestRows(backupsOf(), c, { problems: true }).map((g) => g.vmid)]
+    expect(all(with_)).toEqual(all(without))
+  })
+  it('the example cluster: its two deleted guests are in both places, with fewer restore points in the copy', () => {
+    const file = JSON.parse(readFileSync(new URL('../../fixtures/clu-01-synthetic/backups-acme-lab.json', import.meta.url), 'utf8'))
+    expect(said(file.data, demoCopies(file.data, file.fetched_at))).toEqual([
+      ['vm/226', 'intranet1', true, [['store1', 'Verified/good', 3], ['Offsite', 'Synced/good', 2]]],
+      ['vm/239', null, true, [['store1', 'Verified/good', 1], ['Offsite', 'Synced/good', 1]]],
+    ])
+  })
 })

@@ -8,6 +8,7 @@ import { BellOff, BellRing, ChevronDown, ChevronRight, ShieldAlert } from 'lucid
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { IS_LIVE, ops } from '../data'
 import { onClusterChange } from '../lib/cluster'
+import { guestWord } from '../lib/ct'
 import { formatTimestamp } from '../lib/time'
 import Tooltip from './Tooltip'
 import { ease, focusRing, muted } from './ui'
@@ -91,8 +92,14 @@ export function AlertBadge({ vmid = null, node = null }) {
   )
 }
 
+/** The guest an alert is about. The API does not say its kind: the guest list does. */
+export function guestText(target, guests) {
+  const word = guestWord(guests?.find((g) => g.vmid === target.vmid)?.type)
+  return `${target.name ?? `${word} ${target.vmid}`} (${word} ${target.vmid}, ${target.node})`
+}
+
 /** Header: how many alerts fire across the cluster; the panel lists them all, with what each is about. */
-export function AlertIndicator() {
+export function AlertIndicator({ guests = [] }) {
   const { alerts, configured, error, at } = useAlerts()
   const [open, setOpen] = useState(false)
   const [showVulns, setShowVulns] = useState(false)
@@ -140,7 +147,7 @@ export function AlertIndicator() {
                   <li key={`${a.name}-${i}`} data-testid="alert-row" data-cluster={a.target ? undefined : ''} className="rounded-lg p-2 ring-1 ring-inset ring-slate-200 dark:ring-white/10">
                     <span className={`mr-2 rounded-full px-1.5 text-xs font-semibold ring-1 ring-inset ${TONE[a.severity] ?? TONE.info}`}>{a.severity}</span>
                     <span className="font-semibold">{a.name}</span>
-                    <span className={`block ${muted}`}>{a.target ? (a.target.kind === 'guest' ? `${a.target.name ?? `VM ${a.target.vmid}`} (VM ${a.target.vmid}, ${a.target.node})` : `node ${a.target.node}`)
+                    <span className={`block ${muted}`}>{a.target ? (a.target.kind === 'guest' ? guestText(a.target, guests) : `node ${a.target.node}`)
                       : `Cluster-level${a.labels?.instance ? `: ${a.labels.instance} is not a guest or node of this cluster` : ''}`}</span>
                     {a.summary && <span className="block">{a.summary}</span>}
                   </li>

@@ -60,8 +60,8 @@ test('Uneven: no balancer move after the hold, with Why (the movable-set limits 
   await expect(b.getByTestId('balance-detail')).toHaveText('18.6 % · above 15 % for 9 min')
   const x = b.getByTestId('balance-blockers').locator('li[data-code=no_move]')
   await expect(x.getByTestId('blocker-why')).toHaveText('Why: 18.6 % has stayed above 15 % for 9 min and Proxmox started no move: no single move lowers it to 16.7 % or less (by the 10 % margin)')
-  await expect(x.getByTestId('blocker-limits').locator('li')).toHaveText(['node1: not HA: render1 64 GiB, license1 6 GiB', 'node5: auto-rebalance off: erp1 16 GiB'])
-  await expect(x.getByTestId('blocker-fix')).toHaveText('Fix: Lower the margin (now 10 %) in Balancing settings; Allow auto-rebalance on erp1; Add license1 to HA or move it by hand')
+  await expect(x.getByTestId('blocker-limits').locator('li')).toHaveText(['node1: not HA: render1 64 GiB, license1 6 GiB, ci1 2 GiB, media1 2 GiB', 'node5: auto-rebalance off: erp1 16 GiB'])
+  await expect(x.getByTestId('blocker-fix')).toHaveText('Fix: Lower the margin (now 10 %) in Balancing settings (HA may pick a container, which restarts); Allow auto-rebalance on erp1; Add license1 to HA or move it by hand')
   await expect(b).not.toContainText(GONE)
 })
 

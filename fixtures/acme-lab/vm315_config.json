@@ -1,0 +1,19 @@
+{
+ "arch": "amd64",
+ "cores": 2,
+ "digest": "277021d1374f486abdd4408243bc4a2a6f69a23b",
+ "hostname": "media1",
+ "memory": 2048,
+ "meta": "ctime=1787730885,rtime=1791000041265,uid=4bdvyxw4wzaoh62b5nyy",
+ "mp0": "/srv/media,mp=/media,ro=1",
+ "nameserver": "10.20.0.60 10.20.0.61",
+ "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:5F:38:C0,ip=10.20.0.85/24,type=veth",
+ "onboot": 1,
+ "ostype": "debian",
+ "protection": 1,
+ "rootfs": "san-vm:vm-315-disk-0,size=16G",
+ "searchdomain": "acme.example",
+ "swap": 512,
+ "tags": "lab;media;debian",
+ "tty": 2
+}

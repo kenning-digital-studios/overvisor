@@ -60,7 +60,9 @@ class Cache:
         if stats is not None:
             stats.cache.append(what)
 
-    async def get(self, key: str, ttl: float, fetch: Callable[[], Awaitable[Any]]) -> Result:
+    async def get(self, key: str, ttl: float, fetch: Callable[[], Awaitable[Any]], *, patience: float | None = None) -> Result:
+        """`patience`: with an expired value that is still within `stale_seconds`, wait that many seconds for the new one and else take the old
+        one (LXC-01). The fetch goes on and is there for the next read. Without such a value: as long as the fetch takes."""
         entry = self._entries.get(key)
         if entry is not None and self._clock() < entry.expires:
             self._note("hit")
@@ -71,9 +73,15 @@ class Cache:
             task = asyncio.ensure_future(self._fetch(key, ttl, fetch))
             self._inflight[key] = task
             task.add_done_callback(lambda t, k=key: self._done(k, t))
+        usable = entry is not None and self._clock() - entry.expires <= self.stale_seconds
         try:
             # shield: a client that disconnects does not cancel the fetch other callers are waiting for
-            fresh = await asyncio.shield(task)
+            fresh = await asyncio.wait_for(asyncio.shield(task), patience if usable else None)
+        except TimeoutError:
+            if not usable:
+                raise
+            self._note("stale")
+            return Result(entry.value, entry.fetched_at, stale=True, hit=True)
         except PveUnreachable:
             entry = self._entries.get(key)
             if entry is not None and self._clock() - entry.expires <= self.stale_seconds:

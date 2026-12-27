@@ -200,6 +200,33 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         # PROV-02: a template back to a VM, and its plan
         ("/api/v1/vms/{node}/{vmid}/convert-to-vm", ("POST",)),
         ("/api/v1/vms/{node}/{vmid}/convert-to-vm/plan", ("POST",)),
+        # LXC-01 phase 2: containers (app/lxc.py, and the console in app/console.py)
+        ("/api/v1/cts/{node}/{vmid}/power", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/snapshots", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/snapshots/{name}/rollback", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/snapshots/{name}", ("DELETE",)),
+        ("/api/v1/cts/{node}/{vmid}/backup", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/migrate", ("GET",)),
+        ("/api/v1/nodes/{node}/appliances", ("GET",)),  # LXC-01 phase 4
+        ("/api/v1/cts/{node}/{vmid}/migrate", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/clone", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}", ("DELETE",)),
+        ("/api/v1/cts/{node}/restore", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/console", ("POST",)),
+        # LXC-01 phase 3: changes to a container (app/lxcedit.py)
+        ("/api/v1/cts/{node}/{vmid}/options", ("PUT",)),
+        ("/api/v1/cts/{node}/{vmid}/resources", ("PUT",)),
+        ("/api/v1/cts/{node}/{vmid}/volumes/{key}/resize", ("PUT",)),
+        ("/api/v1/cts/{node}/{vmid}/volumes/{key}/move", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/volumes/{key}/detach", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/volumes/{key}/attach", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/volumes/{key}", ("DELETE",)),
+        ("/api/v1/cts/{node}/{vmid}/pending/revert", ("POST",)),
+        # LXC-01 phase 4 (app/lxccreate.py)
+        ("/api/v1/cts/plan", ("POST",)),
+        ("/api/v1/cts", ("POST",)),
+        ("/api/v1/cts/{node}/{vmid}/template", ("POST",)),
+        ("/api/v1/nodes/{node}/storage/{storage}/appliances", ("POST",)),
         ("/api/v1/me/sshkeys", ("POST",)),
         ("/api/v1/me/sshkeys/{key_id}", ("DELETE",)),
     }
@@ -245,7 +272,8 @@ def test_ops01_websocket_route_is_the_console_only(settings):
     from app.config import tls_context
     from starlette.routing import WebSocketRoute
     app = create_app(settings, client=PveClient(settings.endpoints, "a@b!c", "x", tls_context(certifi.where())), ops=None)
-    assert [r.path for r in all_routes(app) if isinstance(r, WebSocketRoute)] == ["/api/v1/vms/{node}/{vmid}/console/ws"]
+    assert [r.path for r in all_routes(app) if isinstance(r, WebSocketRoute)] == [
+        "/api/v1/vms/{node}/{vmid}/console/ws", "/api/v1/cts/{node}/{vmid}/console/ws"]
 
 
 def test_every_ops01_write_route_declares_the_write_gate(settings):

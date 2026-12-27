@@ -48,8 +48,8 @@ describe('bulk power', () => {
   it('plans per action and names what it leaves out', () => {
     const start = bulkPlan(BULK.find((a) => a.id === 'start'), sel)
     expect(start.go.map((g) => g.vmid)).toEqual([214])
-    expect(start.skip.map((s) => `${s.g.name}: ${s.why}`)).toEqual(['shop1: already running', 'ct1: a container (VMs only)', 'tpl: a template'])
-    expect(bulkPlan(BULK.find((a) => a.id === 'reboot'), sel).go.map((g) => g.vmid)).toEqual([218])
+    expect(start.skip.map((s) => `${s.g.name}: ${s.why}`)).toEqual(['shop1: already running', 'ct1: already running', 'tpl: a template'])
+    expect(bulkPlan(BULK.find((a) => a.id === 'reboot'), sel).go.map((g) => g.vmid)).toEqual([218, 200])
   })
   it('sends one request per guest, tracks each task, and reports the failures', async () => {
     const power = vi.fn(async (node, vmid) => {

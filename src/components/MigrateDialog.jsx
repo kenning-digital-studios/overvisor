@@ -5,7 +5,9 @@ import { IS_LIVE, getRemotes, getStorage, ops } from '../data'
 import { formatBytes, formatPct } from '../lib/format'
 import { formatClock, formatTimestamp, zoneAbbr } from '../lib/time'
 import { placementViolations } from '../lib/placement'
+import { alongOf } from '../lib/ctActions'
 import { bindingReason, parseDisks } from '../lib/vm'
+import { HaRestartNote, useHaRestart } from './ct/HaRestart'
 import Dialog from './Dialog'
 import { SubmitButton, focusProblem, useWriteGate } from './Gated'
 import { useRunTask } from './VmActions'
@@ -26,13 +28,65 @@ function NodeBar({ health, label }) {
 
 const nics = (config) => Object.keys(config ?? {}).filter((k) => /^net\d+$/.test(k)).sort().map((k) => ({ key: k, bridge: /bridge=([^,]+)/.exec(config[k])?.[1] ?? '?' }))
 
-function Section({ title, icon: Icon, children, id }) {
+export function Section({ title, icon: Icon, children, id }) {
   return (
     <section aria-labelledby={id} className="space-y-2">
       <h3 id={id} className="flex items-center gap-2 text-sm font-semibold"><Icon aria-hidden="true" className="h-4 w-4" />{title}</h3>
       {children}
     </section>
   )
+}
+
+/** The choice of the target node, for a VM and for a container (ct/CtMigrateDialog.jsx): load, memory, and the HA rules a move would break. */
+export function TargetNodes({ vm, fleet, target, onTarget, violationsFor }) {
+  const candidates = fleet.nodes.filter((n) => n.node !== vm.node)
+  const nodeH = (n) => fleet.health?.byNode.get(n.node)
+  const guestsOn = (node) => fleet.guests.filter((g) => g.node === node && g.status === 'running').length
+  const measuredAt = `${formatClock(fleet.liveAt)} ${zoneAbbr(fleet.liveAt)}`
+  return (
+    <div role="radiogroup" aria-labelledby="mig-target" className="grid gap-2 sm:grid-cols-2">
+      {candidates.map((n) => {
+        const v = violationsFor(n.node)
+        const off = n.status !== 'online'
+        const checked = target === n.node
+        return (
+          <label key={n.node} data-testid={`target-${n.node}`}
+            className={`relative block cursor-pointer rounded-xl p-3 ring-1 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-cobalt dark:has-[:focus-visible]:ring-cobalt-soft ${checked ? 'bg-cobalt-tint ring-cobalt dark:bg-cobalt-soft/10 dark:ring-cobalt-soft' : 'ring-slate-300 hover:bg-slate-50 dark:ring-white/10 dark:hover:bg-white/10'} ${off ? 'cursor-not-allowed opacity-60' : ''}`}>
+            <input type="radio" name="target" value={n.node} checked={checked} disabled={off} onChange={() => onTarget(n.node)} className="sr-only" />
+            <span className="flex items-center justify-between gap-2">
+              <span className="font-mono font-semibold">{n.node}</span>
+              <span className={`text-xs ${muted}`}>{off ? 'offline' : `${guestsOn(n.node)} running guests`}</span>
+            </span>
+            <span className="mt-2 grid grid-cols-[3rem_1fr] items-center gap-x-2 gap-y-1 text-xs">
+              <span className={muted}>CPU</span><NodeBar health={nodeH(n)?.cpu} label={`${n.node} CPU`} />
+              <span className={muted}>RAM</span><NodeBar health={nodeH(n)?.mem} label={`${n.node} memory`} />
+            </span>
+            <span className={`mt-1 block text-xs ${muted}`}>{nodeH(n)?.cores ?? n.maxcpu} CPUs · {formatBytes(nodeH(n)?.memInUse ?? n.mem)} of {formatBytes(nodeH(n)?.memTotal ?? n.maxmem)} in use{nodeH(n)?.live && !IS_LIVE ? ` (${measuredAt})` : ''}</span>
+            {v.length > 0 && (
+              <span className="mt-2 block text-xs font-medium text-amber-800 dark:text-amber-300">
+                <AlertTriangle aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />Breaks {v.map((x) => x.rule).join(', ')}
+              </span>
+            )}
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * The HA rules that a move would break, for both Migrate dialogs. `forNode`: for a node's card. `violations`: for the target, once the API's
+ * check has said who moves along (`along`, sids; `pending` while it runs): a keep-together partner that HA moves too stays together, and only one
+ * that stays behind breaks the rule. The cards leave those rules out for a guest that HA manages, since the check knows one target only.
+ * `ack` is a yes to the rules that were on screen: other rules, or another target, ask again.
+ */
+export function useBrokenRules({ vm, fleet, target, along, pending }) {
+  const [yes, setYes] = useState(/** @type {string|null} */ (null))
+  const broken = (node, more) => placementViolations({ vmid: vm.vmid, kind: vm.kind === 'ct' ? 'ct' : 'vm', target: node, rules: fleet.haRules, resources: fleet.resources, ...more })
+  const violations = target && !pending ? broken(target, { along: (along ?? []).map((g) => g.sid) }) : []
+  const names = violations.map((v) => v.rule).join(',')
+  useEffect(() => { setYes(null) }, [target])
+  return { forNode: (node) => broken(node, { together: !vm.haManaged }), violations, ack: yes !== null && yes === names, setAck: (on) => setYes(on ? names : null) }
 }
 
 /**
@@ -49,29 +103,25 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
   // Proxmox's targetstorage is a storage map (source storage → target storage), so local disks are mapped per
   // source storage: every disk on the same storage goes to the same place.
   const [targetStorage, setTargetStorage] = useState({})
-  const [check, setCheck] = useState(null)
+  const [checkOf, setCheck] = useState(null)
+  const check = checkOf?.target === target ? checkOf : null  // never the previous target's, not for one frame
+  const [round, setRound] = useState(0)  // the check again, after the API asked for the restart of a container
   const [targetPools, setTargetPools] = useState(null)
   const [remotes, setRemotes] = useState(null)
-  const [ack, setAck] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const gate = useWriteGate()
-  const measuredAt = `${formatClock(fleet.liveAt)} ${zoneAbbr(fleet.liveAt)}`
   const run = useRunTask()
 
   const bound = config ? bindingReason(config, vm.node) : null
   const disks = useMemo(() => (config ? parseDisks(config, fleet.storageConfig) : null), [config, fleet.storageConfig])
   const localDisks = (disks ?? []).filter((d) => !d.shared && !d.isIso)
   const localIso = (disks ?? []).filter((d) => d.isIso && !d.shared)
-  const candidates = fleet.nodes.filter((n) => n.node !== vm.node)
-  const nodeH = (n) => fleet.health?.byNode.get(n.node)
-  const guestsOn = (node) => fleet.guests.filter((g) => g.node === node && g.status === 'running').length
-  const violationsFor = (node) => placementViolations({ vmid: vm.vmid, kind: vm.kind, target: node, rules: fleet.haRules, resources: fleet.resources })
-  const violations = target ? violationsFor(target) : []
+  const { forNode, violations, ack, setAck } = useBrokenRules({ vm, fleet, target, along: check?.pre?.along, pending: gate.allowed && (!check || check.state === 'checking') })
 
   useEffect(() => { getRemotes().then(setRemotes, () => setRemotes([])) }, [])
   useEffect(() => {
-    setAck(false)
+    setError(null)
     setTargetPools(null)
     if (!target) return undefined
     let live = true
@@ -88,18 +138,21 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
     setCheck(null)
     if (!target || !gate.allowed) return undefined
     let live = true
-    setCheck({ state: 'checking' })
+    setCheck({ target, state: 'checking' })
     ops.migrateCheck(vm.node, vm.vmid, target).then(
-      (pre) => live && setCheck({ state: 'done', blockers: pre?.blockers ?? [], pre }),
-      (e) => live && setCheck({ state: 'error', error: e }),
+      (pre) => live && setCheck({ target, state: 'done', blockers: pre?.blockers ?? [], pre }),
+      (e) => live && setCheck({ target, state: 'error', error: e }),
     )
     return () => { live = false }
-  }, [target, gate.allowed, vm.node, vm.vmid])
+  }, [target, round, gate.allowed, vm.node, vm.vmid])
 
   const sources = [...new Set(localDisks.map((d) => d.storage))]
   const missingStorage = sources.some((st) => !targetStorage[st])
   const blocked = bound ? bound : localIso.length ? `Local ISO mounted (${localIso.map((d) => `${d.key} ${d.storage}:${d.volume}`).join(', ')}): eject it first` : null
   const checked = check?.state === 'done' && check.blockers.length === 0
+  // LXC-01: a running container that HA moves along with this VM restarts; the API's check names who goes along
+  const along = alongOf(check?.pre?.along)
+  const restart = useHaRestart(along.restarting.length > 0, target)
   const canSubmit = gate.allowed && mode === 'cluster' && !blocked && target && !missingStorage && (violations.length === 0 || ack) && !busy && targetPools && checked
   // UI-03: why Migrate cannot run yet, shown at the button (never only a dimmed button); a click goes to what to do.
   const why = busy ? null : !gate.allowed ? gate.reason : mode !== 'cluster' ? 'Migrating to another cluster is not built yet.'
@@ -120,12 +173,13 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
     setError(null)
     try {
       const map = Object.fromEntries(sources.filter((st) => targetStorage[st] && targetStorage[st] !== st).map((st) => [st, targetStorage[st]]))
-      const body = { target, online: vm.status === 'running' ? online : false, with_local_disks: localDisks.length > 0 || undefined, targetstorage: Object.keys(map).length ? map : undefined }
-      await run(ops.migrate(vm.node, vm.vmid, body), { label: `Migrate ${vm.name} to ${target}`, target: `${vm.name} from ${vm.node}`, vmid: vm.vmid })
+      const body = { target, online: vm.status === 'running' ? online : false, with_local_disks: localDisks.length > 0 || undefined, targetstorage: Object.keys(map).length ? map : undefined, ...restart.body }
+      await run(restart.guard(() => ops.migrate(vm.node, vm.vmid, body)), { label: `Migrate ${vm.name} to ${target}`, target: `${vm.name} from ${vm.node}`, vmid: vm.vmid })
       onClose()
     } catch (e) {
       setError(e)
       setBusy(false)
+      if (e?.code === 'restart_required') setRound((n) => n + 1)
     }
   }
 
@@ -172,33 +226,7 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
           ) : (
             <>
               <Section title="Target node" icon={Server} id="mig-target">
-                <div role="radiogroup" aria-labelledby="mig-target" className="grid gap-2 sm:grid-cols-2">
-                  {candidates.map((n) => {
-                    const v = violationsFor(n.node)
-                    const off = n.status !== 'online'
-                    const checked = target === n.node
-                    return (
-                      <label key={n.node} data-testid={`target-${n.node}`}
-                        className={`relative block cursor-pointer rounded-xl p-3 ring-1 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-cobalt dark:has-[:focus-visible]:ring-cobalt-soft ${checked ? 'bg-cobalt-tint ring-cobalt dark:bg-cobalt-soft/10 dark:ring-cobalt-soft' : 'ring-slate-300 hover:bg-slate-50 dark:ring-white/10 dark:hover:bg-white/10'} ${off ? 'cursor-not-allowed opacity-60' : ''}`}>
-                        <input type="radio" name="target" value={n.node} checked={checked} disabled={off} onChange={() => setTarget(n.node)} className="sr-only" />
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-semibold">{n.node}</span>
-                          <span className={`text-xs ${muted}`}>{off ? 'offline' : `${guestsOn(n.node)} running guests`}</span>
-                        </span>
-                        <span className="mt-2 grid grid-cols-[3rem_1fr] items-center gap-x-2 gap-y-1 text-xs">
-                          <span className={muted}>CPU</span><NodeBar health={nodeH(n)?.cpu} label={`${n.node} CPU`} />
-                          <span className={muted}>RAM</span><NodeBar health={nodeH(n)?.mem} label={`${n.node} memory`} />
-                        </span>
-                        <span className={`mt-1 block text-xs ${muted}`}>{nodeH(n)?.cores ?? n.maxcpu} CPUs · {formatBytes(nodeH(n)?.memInUse ?? n.mem)} of {formatBytes(nodeH(n)?.memTotal ?? n.maxmem)} in use{nodeH(n)?.live && !IS_LIVE ? ` (${measuredAt})` : ''}</span>
-                        {v.length > 0 && (
-                          <span className="mt-2 block text-xs font-medium text-amber-800 dark:text-amber-300">
-                            <AlertTriangle aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />Breaks {v.map((x) => x.rule).join(', ')}
-                          </span>
-                        )}
-                      </label>
-                    )
-                  })}
-                </div>
+                <TargetNodes vm={vm} fleet={fleet} target={target} onTarget={setTarget} violationsFor={forNode} />
                 {vm.haManaged && <p className={`text-xs ${muted}`}>HA-managed: the move is carried out by the HA manager, which enforces the cluster's HA rules.</p>}
               </Section>
 
@@ -279,7 +307,9 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
                   </div>
                 </div>
               )}
-              {error && <p role="alert" data-testid="migrate-error" className="text-sm text-rose-700 dark:text-rose-300">{String(error.message ?? error)}</p>}
+              {checked && restart.shown && <HaRestartNote names={restart.named}>{along.count > 0 ? <span data-testid="moves-along">HA rules move these with it: {along.text}.</span> : null}</HaRestartNote>}
+              {checked && !restart.shown && along.count > 0 && <p data-testid="moves-along" className="text-sm">HA rules move these with it: {along.text}.</p>}
+              {restart.holds(error) && <p role="alert" data-testid="migrate-error" className="text-sm text-rose-700 dark:text-rose-300">{String(error.message ?? error)}</p>}
               {target && targetPools && (
                 <p className={`text-xs ${muted}`}>Target {target}: {(() => { const h = fleet.health?.byNode.get(target); return h ? `CPU ${formatPct(h.cpu.value)} (15-min average), memory ${formatPct(h.mem.value)} in use, as of ${formatTimestamp(h.live ? fleet.liveAt : fleet.asOf)}; CPU ${STATE_LABEL[h.cpu.state]}, memory ${STATE_LABEL[h.mem.state]}.` : 'no figures.' })()}</p>
               )}

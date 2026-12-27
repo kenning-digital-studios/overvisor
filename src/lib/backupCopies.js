@@ -3,7 +3,7 @@
 // BKP-03: what the Backups page says about GET /cluster/backup-copies: where each guest's backups are, whether every copy
 // is current, and whether the backup server's jobs ran. Pure. The rule of lib/backups.js holds here too: what could not be
 // read, or is not understood, is "unknown" and never good news.
-import { onlyDisabled, problemRank, runOf } from './backups'
+import { isContainerBackup, onlyDisabled, problemRank, runOf } from './backups'
 import { formatTimestamp } from './time'
 
 /**
@@ -20,7 +20,7 @@ import { formatTimestamp } from './time'
  * @typedef {{ location: string, count: number|null, first: number|null, last: number|null, verified: 'ok'|'failed'|null, encrypted: boolean|null,
  *   state: string|null, behind: number|null, why: string|null }} Copy
  * @typedef {{ configured: boolean, why: string|null, servers: BackupServer[], locations: Location[], guests: Array<{ vmid: number, copies: Copy[] }>,
- *   errors: Array<{ location: string|null, error: string }>, at?: number|null, stale?: boolean }} BackupCopies
+ *   deleted?: Array<{ type: 'vm'|'ct', vmid: number, copies: Copy[] }>|null, errors: Array<{ location: string|null, error: string }>, at?: number|null, stale?: boolean }} BackupCopies
  * @typedef {import('./backups').GuestBackups} GuestBackups
  * @typedef {import('./backups').ClusterBackups} ClusterBackups
  * @typedef {'good'|'warn'|'bad'|'none'} Tone
@@ -32,8 +32,10 @@ import { formatTimestamp } from './time'
  * sends the backups to a server that is not set up here, and as far as the job says all is well.
  */
 const COPY_STATES = ['synced', 'uncompared', 'unchecked', 'waiting', 'syncing', 'behind', 'missing', 'excluded', 'unknown']
+/** The API says it of deleted guests only: the copy holds the guest, and no place that it is made from does. Another place may: see `isOnlyHere`. */
+const NOT_IN_SOURCE = 'not_in_source'
 /** A copy's state; one we do not know is unknown. @param {Copy|null|undefined} c */
-export const copyState = (c) => (c && COPY_STATES.includes(String(c.state)) ? String(c.state) : 'unknown')
+export const copyState = (c) => (c && [...COPY_STATES, NOT_IN_SOURCE].includes(String(c.state)) ? String(c.state) : 'unknown')
 
 // ---- the short label of a backup job ----
 
@@ -64,6 +66,7 @@ const [strN, numN] = [orNull(str), orNull(num)]
 const JOB = { schedule: strN, next_run: numN, last: orNull(having({ started: numN, ended: numN, why: strN })) }
 const isJob = having({ id: str, ...JOB })
 const isEnd = having({ remote: strN, server: strN, store: str, ns: str })
+const isCopies = listOf(having({ location: str, count: numN, first: numN, last: numN, behind: numN, why: strN }))
 const isAnswer = having({
   configured: (v) => typeof v === 'boolean',
   servers: listOf(having({
@@ -74,7 +77,8 @@ const isAnswer = having({
     syncs: listOf(having({ id: str, from: isEnd, to: isEnd, ...JOB })),
   })),
   locations: listOf(having({ key: str, server: str, store: str, ns: str, role: str, label: str, storages: listOf(str), via: strN, from: strN })),
-  guests: listOf(having({ vmid: num, copies: listOf(having({ location: str, count: numN, first: numN, last: numN, behind: numN, why: strN })) })),
+  guests: listOf(having({ vmid: num, copies: isCopies })),
+  deleted: orNull(listOf(having({ type: (v) => v === 'vm' || v === 'ct', vmid: num, copies: isCopies }))), // an older API does not have it
   errors: listOf(having({ location: strN, error: str })),
 })
 /** The second answer, or an error: one that cannot be shown is a failed one, and must not take the first answer's tables away. @param {any} data @returns {BackupCopies} */
@@ -93,6 +97,9 @@ function below(ns, top) {
   const [parts, first] = [ns, top].map((n) => (n ? n.split('/') : []))
   return first.every((x, i) => parts[i] === x) ? parts.slice(first.length) : null
 }
+
+/** What the notice at the top names. A whole server that was not read is not among it: its own row says so. @param {BackupCopies|null|undefined} c */
+export const noticeErrors = (c) => (c?.errors ?? []).filter((e) => !c?.servers.some((s) => s.id === e.location))
 
 /** What the API says about a place it could not show, or null. @param {BackupCopies} c @param {string} key */
 const errorAt = (c, key) => c.errors.find((e) => e.location === key)?.error ?? null
@@ -169,14 +176,32 @@ const mayHaveBackup = (d, g) => !(d.known && g && !g.last && !d.errors.length)
  * The copies of one guest with their locations. `source`: the copy this one is made from. What the answer leaves out is
  * there too, as unknown. With `d`, Proxmox's own list is compared: when it has a newer backup than the one that the
  * copies were compared with, no copy is "synced".
- * @typedef {{ loc: Location, copy: Copy, source: Copy|null }} GuestCopy
+ * @typedef {{ loc: Location, copy: Copy, source: Copy|null, only?: boolean }} GuestCopy `only`: this copy is the only place that holds the guest
  * @param {BackupCopies|null|undefined} c @param {ClusterBackups|null} [d] @returns {(vmid: number) => GuestCopy[]}
  */
 export function copiesByGuest(c, d = null) {
   if (!hasCopies(c)) return () => []
+  const known = (/** @type {Copy} */ x) => (x.state === NOT_IN_SOURCE ? { ...x, state: 'unknown' } : x)
+  return lister(c, d, new Map(c.guests.map((g) => [g.vmid, g.copies.map(known)])), new Map((d?.guests ?? []).map((g) => [g.vmid, g])))
+}
+
+/**
+ * The same for the deleted guests, by their type and number ("vm/250").
+ * @param {BackupCopies|null|undefined} c @param {ClusterBackups} d @returns {(group: string) => GuestCopy[]}
+ */
+export function copiesOfDeleted(c, d) {
+  if (!hasCopies(c)) return () => []
+  return lister(c, d, new Map((c.deleted ?? []).map((g) => [groupOf(g), g.copies])), new Map(d.deleted.map((g) => [groupOf(typed(g)), g])), true)
+}
+
+/**
+ * @template K
+ * @param {BackupCopies} c @param {ClusterBackups|null} d @param {Map<K, Copy[]>} guests what the answer says of each
+ * @param {Map<K, { last: import('./backups').LastBackup|null }>} proxmox what Proxmox lists of each @param {boolean} [gone] they are deleted guests
+ * @returns {(id: K) => GuestCopy[]}
+ */
+function lister(c, d, guests, proxmox, gone = false) {
   const locs = new Map(c.locations.map((l) => [l.key, l]))
-  const guests = new Map(c.guests.map((g) => [g.vmid, g.copies]))
-  const proxmox = new Map((d?.guests ?? []).map((g) => [g.vmid, g]))
   const extra = unlistedPlaces(c, Math.max(c.at ?? 0, d?.at ?? 0))
   const extraKeys = new Set(extra.map((x) => x.loc.key))
   const copyLocs = c.locations.filter((l) => l.role === 'copy')
@@ -199,9 +224,25 @@ export function copiesByGuest(c, d = null) {
     return roots
   }
 
-  /** @param {number} vmid @returns {GuestCopy[]} */
+  /** Why a place may hold something that the answer does not say: an error at it, or at one that it is filled from. @param {string} key @param {Set<string>} [seen] @returns {string|null} */
+  function doubt(key, seen = new Set()) {
+    if (seen.has(key)) return null
+    seen.add(key)
+    return errorAt(c, key) ?? (sources.get(key) ?? []).reduce((why, from) => why ?? doubt(from, seen), /** @type {string|null} */ (null))
+  }
+  /**
+   * A deleted guest that the answer does not name. It is in none of the places that were read, unless `deleted` itself is not
+   * known. The API leaves out a guest that may be another cluster's, and names that copy in `errors`.
+   */
+  const notNamed = () => c.locations.flatMap((loc) => {
+    const why = doubt(loc.key) ?? (c.deleted == null && loc.role === 'copy' ? 'The answer about the copies does not name the deleted guests' : null)
+    return why ? [unseen(loc.key, loc.role === 'copy' ? 'unknown' : '', why)] : []
+  })
+
+  /** @param {K} vmid @returns {GuestCopy[]} */
   function listed(vmid) {
-    const said = guests.get(vmid)
+    const named = guests.has(vmid)
+    const said = guests.get(vmid) ?? (gone ? notNamed() : null)
     if (!said) {
       const why = 'The answer about the copies does not name this guest'
       const places = [...copyLocs, ...extra.map((x) => x.loc)]
@@ -209,7 +250,7 @@ export function copiesByGuest(c, d = null) {
       return all.map((loc) => ({ loc, copy: unseen(loc.key, 'unknown', why), source: null }))
     }
     // Proxmox read every storage and lists no backup of the guest: then a primary place that could not be read here holds none.
-    const none = !!d && !mayHaveBackup(d, proxmox.get(vmid))
+    const none = !gone && !!d && !mayHaveBackup(d, /** @type {GuestBackups|undefined} */ (proxmox.get(vmid)))
     const own = none ? said.map((x) => (x.count == null && locs.get(x.location)?.role === 'primary' ? { ...x, count: 0 } : x)) : said
     const has = (key) => own.some((x) => x.location === key && x.count !== 0)
     const out = own.map((copy) => {
@@ -226,14 +267,14 @@ export function copiesByGuest(c, d = null) {
     }
     for (const { loc, said: all } of extra) {
       if (out.some((x) => x.loc.key === loc.key)) continue
-      const mine = loc.unread ? (!none && own.some((x) => x.count !== 0) ? all : []) : all.filter((x) => has(x.from))
+      const mine = gone && !named ? all : loc.unread ? (!none && own.some((x) => x.count !== 0) ? all : []) : all.filter((x) => has(x.from))
       const worst = mine.find((x) => x.state === 'unknown') ?? mine[0]
       if (worst) out.push({ loc, copy: unseen(loc.key, worst.state, worst.why), source: null })
     }
     return out
   }
 
-  /** @param {GuestCopy[]} copies @param {GuestBackups|undefined} g @returns {GuestCopy[]} */
+  /** @param {GuestCopy[]} copies @param {{ last: import('./backups').LastBackup|null }|undefined} g @returns {GuestCopy[]} */
   function compared(copies, g) {
     const last = d?.known ? g?.last : null
     const home = last && c?.locations.find((l) => l.storages.includes(storageOf(last)))
@@ -258,7 +299,7 @@ export function copiesByGuest(c, d = null) {
     return out
   }
 
-  return (vmid) => (guests.has(vmid) ? compared(listed(vmid), proxmox.get(vmid)) : listed(vmid)).sort((a, b) => Number(a.loc.role === 'copy') - Number(b.loc.role === 'copy'))
+  return (vmid) => (guests.has(vmid) || (gone && c.deleted != null) ? compared(listed(vmid), proxmox.get(vmid)) : listed(vmid)).sort((a, b) => Number(a.loc.role === 'copy') - Number(b.loc.role === 'copy'))
 }
 
 /** Is there anything to copy? Only a source that was read and is empty says no. @param {GuestCopy} g */
@@ -297,7 +338,7 @@ export const lastChips = (last) => [...snapshotChips(last, true), ...(last.encry
 
 /** @type {Record<string, Chip>} */
 const COPY_CHIP = {
-  synced: { label: 'Synced', tone: 'good' }, uncompared: { label: 'Not compared yet', tone: 'none' }, unchecked: { label: 'Not checked', tone: 'none' }, waiting: { label: 'Waiting', tone: 'none' }, syncing: { label: 'Syncing', tone: 'none' },
+  synced: { label: 'Synced', tone: 'good' }, [NOT_IN_SOURCE]: { label: 'Not in source', tone: 'none' }, uncompared: { label: 'Not compared yet', tone: 'none' }, unchecked: { label: 'Not checked', tone: 'none' }, waiting: { label: 'Waiting', tone: 'none' }, syncing: { label: 'Syncing', tone: 'none' },
   behind: { label: 'Behind', tone: 'warn' }, missing: { label: 'Missing', tone: 'bad' }, excluded: { label: 'Excluded', tone: 'none' },
   unknown: { label: 'Unknown', tone: 'none' },
 }
@@ -313,6 +354,7 @@ export function copyChips(g) {
   if (loc.role === 'primary') return has ? snapshotChips(copy, true) : [{ label: copy.count === 0 ? 'No backup' : 'Unknown', tone: 'none' }]
   if (!isDue(g) && !has) return [{ label: 'Nothing to copy', tone: 'none' }]
   const state = copyState(copy)
+  if (state === NOT_IN_SOURCE && g.only) return [{ label: 'Only here', tone: 'none' }, ...snapshotChips(copy)]
   const chip = state === 'behind' && copy.behind ? { ...COPY_CHIP.behind, label: `Behind ${copy.behind}` } : COPY_CHIP[state]
   return [chip, ...(has && isOurs(g) ? snapshotChips(copy) : [])]
 }
@@ -339,6 +381,89 @@ export function nextSyncOf(c, loc) {
 
 /** A place of the cluster's own storages whose list could not be read. @param {GuestCopy} g */
 const isUnreadPrimary = (g) => g.loc.role === 'primary' && g.copy.count == null
+
+// ---- the backups of deleted guests ----
+
+/** @param {{ type: string, vmid: number }} g */
+const groupOf = (g) => `${g.type}/${g.vmid}`
+/** @param {import('./backups').DeletedBackups} g @returns {{ type: 'vm'|'ct', vmid: number }} */
+const typed = (g) => ({ type: isContainerBackup(g) ? 'ct' : 'vm', vmid: g.vmid })
+
+/**
+ * Does the answer say that this cluster has no backup server? Then there are no copies, and nothing was left unread. An answer that is old, names
+ * an error or does not know the deleted guests (an older API) does not count.
+ * @param {BackupCopies|null|undefined} c
+ */
+export const noBackupServer = (c) => !!c && !c.configured && c.deleted !== undefined && !c.stale && !c.errors.length
+
+/**
+ * Does a sync job copy this very place on to one that the answer does not list? The API follows a copy only when a storage is on it, and a push can
+ * go to a server that is not set up here: only the job itself says that there is one more place.
+ * @param {BackupCopies} c @param {Location} loc
+ */
+const copiedOn = (c, loc) => allSyncs(c).some((s) => {
+  const ns = targetNs(s, loc)
+  return ns != null && !c.locations.some((l) => l.server === s.to.server && l.store === s.to.store && l.ns === ns)
+})
+
+/** Whether both answers say of every place that may hold a deleted guest what is in it. @param {ClusterBackups} d @param {BackupCopies|null|undefined} c @param {{ old?: boolean }} [q] */
+export const allDeletedRead = (d, c, { old = false } = {}) => !old && (noBackupServer(c) || allCopiesRead(c)) && d.known && !d.errors.length && !d.stale
+
+/**
+ * Is a copy that holds what its source does not the only place that holds it? Asked only when everything was read. Proxmox's list goes by the
+ * number alone, and what it lists must be this very copy, seen through a storage of the cluster.
+ * @param {GuestCopy} g @param {GuestCopy[]} copies all of the row @param {BackupCopies} c @param {ClusterBackups} d @param {number} vmid
+ */
+function isOnlyHere(g, copies, c, d, vmid) {
+  if (copies.some((x) => x !== g && x.copy.count !== 0) || copiedOn(c, g.loc)) return false
+  return d.deleted.filter((x) => x.vmid === vmid).every((x) => x.last && g.loc.storages.includes(storageOf(x.last)) && x.count <= (g.copy.count ?? 0))
+}
+
+/** Why a guest that Proxmox's list does not name, and that is in a place with a storage, cannot be restored. @param {ClusterBackups} d @param {number} vmid */
+function notListed(d, vmid) {
+  if (d.deleted.some((x) => x.vmid === vmid)) return 'This cluster cannot restore it from here' // it names the number, as the other type
+  return !d.known || d.errors.length ? 'What Proxmox lists is unknown' : 'Proxmox does not list this backup'
+}
+
+/**
+ * Every deleted guest that one of the two answers names, once. `backup`: what Proxmox lists of it, null when it lists nothing;
+ * `last` is then the newest backup in the copies. `noRestore`: why there is nothing to restore from.
+ * @typedef {{ key: string, type: 'vm'|'ct', vmid: number, name: string|null, backup: import('./backups').DeletedBackups|null, copies: GuestCopy[],
+ *   last: { ctime: number, size: number|null, encrypted: boolean|null }|null, noRestore: string|null }} DeletedGuest
+ * @param {ClusterBackups} d @param {BackupCopies|null|undefined} c @param {{ old?: boolean }} [q] `old`: a refresh of one of the answers failed since
+ * @returns {DeletedGuest[]}
+ */
+export function deletedRows(d, c, { old = false } = {}) {
+  const copiesOf = copiesOfDeleted(c, d)
+  const allRead = allDeletedRead(d, c, { old })
+  /** @param {string} key @param {number} vmid @returns {GuestCopy[]} */
+  const of = (key, vmid) => {
+    const copies = copiesOf(key).map((x) => (x.loc.role === 'copy' && !isDue(x) && x.copy.count === 0 ? { ...x, copy: { ...x.copy, why: null } } : x))
+    return copies.map((x) => (copyState(x.copy) === NOT_IN_SOURCE ? { ...x, only: allRead && isOnlyHere(x, copies, /** @type {BackupCopies} */ (c), d, vmid) } : x))
+  }
+  /** @type {DeletedGuest[]} */
+  const rows = !d.known ? [] : d.deleted.map((g) => {
+    const key = groupOf(typed(g))
+    return { ...typed(g), key, name: g.name, backup: g, copies: of(key, g.vmid), last: g.last, noRestore: null }
+  })
+  const [listed, exists] = [new Set(rows.map((r) => r.key)), new Set(d.guests.map((g) => g.vmid))]
+  for (const g of (hasCopies(c) && c.deleted) || []) {
+    const key = groupOf(g)
+    if (listed.has(key) || exists.has(g.vmid)) continue // `exists`: the two answers are not of the same moment
+    const copies = of(key, g.vmid)
+    const held = copies.filter((x) => (x.copy.count ?? 0) > 0 && x.copy.last != null)
+    const newest = held.reduce((a, b) => (!a || (b.copy.last ?? 0) > (a.copy.last ?? 0) ? b : a), /** @type {GuestCopy|null} */ (null))
+    rows.push({
+      type: g.type, vmid: g.vmid, key, name: null, backup: null, copies,
+      last: newest && { ctime: newest.copy.last ?? 0, size: null, encrypted: newest.copy.encrypted },
+      noRestore: !newest || held.some((x) => x.loc.storages.length) ? notListed(d, g.vmid) : `This cluster has no storage on ${labelOf(/** @type {BackupCopies} */ (c), newest.loc)}`,
+    })
+  }
+  return rows.sort((a, b) => a.vmid - b.vmid || a.type.localeCompare(b.type))
+}
+
+/** Whether the second answer says of every place that may hold copies what is in it. @param {BackupCopies|null|undefined} c */
+export const allCopiesRead = (c) => hasCopies(c) && c.deleted != null && !c.stale && !c.errors.length && !unlistedPlaces(c, c.at ?? 0).length
 
 // ---- problems, order, filter ----
 
@@ -397,7 +522,7 @@ export function unknowns(d, c, { loading = false, old = false } = {}) {
     if (c.servers.some((s) => !s.known) || states.some((x) => x.states.unknown)) out.push('some copies')
     if (states.some((x) => x.states.uncompared)) out.push('whether the newest backups are copied')
   }
-  if (c?.errors.length) out.push('what the notice above names')
+  if (noticeErrors(c).length) out.push('what the notice above names')
   if (old || d.stale || c?.stale) out.push('what has changed since the last good answer')
   return out
 }

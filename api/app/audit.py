@@ -170,7 +170,9 @@ class Auditor:
         return AuditRecord(self, rid, base)
 
     def read(self, limit: int = 100, before: str | None = None) -> list[dict]:
-        """Newest first. `before` is an ISO time: only lines strictly older. Malformed lines are skipped."""
+        """Newest first. `before` is an ISO time: only lines strictly older. Malformed lines are skipped. The error of a
+        line is cleaned here (LXC-01, rule 10): lines from before that version hold Proxmox's text as it came."""
+        from .lxcview import log_line  # not at the top: lxcview imports hardware, which imports pve_ops, which imports this module
         out: list[dict] = []
         try:
             files = sorted(self.dir.glob("audit-????-??.jsonl"), reverse=True)
@@ -190,6 +192,8 @@ class Auditor:
                     continue
                 if before and e["time"] >= before:
                     continue
+                if isinstance(e.get("result"), dict) and "error" in e["result"]:
+                    e["result"]["error"] = log_line(e["result"]["error"])
                 out.append(e)
                 if len(out) >= limit:
                     return out

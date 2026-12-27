@@ -136,7 +136,7 @@ def test_nothing_but_id_name_and_labels_of_the_setting_reaches_the_browser(world
 def test_without_a_backup_server(world):
     world.servers = []
     d = world()
-    assert d == {"configured": False, "why": "No backup server is set up in site.json", "servers": [], "locations": [], "guests": [], "errors": []}
+    assert d == {"configured": False, "why": "No backup server is set up in site.json", "servers": [], "locations": [], "guests": [], "deleted": None, "errors": []}
 
 
 @pytest.mark.parametrize("change", [{"server": "10.30.0.45"}, {"port": 8008}, {"type": "cifs"}, {"disable": 1}, {"server": None}, {"port": "x"}])

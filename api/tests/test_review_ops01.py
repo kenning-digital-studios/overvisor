@@ -97,12 +97,17 @@ def test_fine_console_ticket_is_single_use_bound_and_expires():
     assert t.take(d, "A", "node2", 218, 5900) is not None and t.take(d, "A", "node2", 218, 5900) is None
 
 
-@pytest.mark.parametrize("archive", ["local:backup/../../etc/x", "pbs:backup/ct/101/2026-10-04T10:00:00Z",
-                                     "local:backup/vzdump-lxc-101-2026.tar.zst", "local:images/vm-1-disk-0",
+@pytest.mark.parametrize("archive", ["local:backup/../../etc/x", "local:images/vm-1-disk-0",
                                      "/var/lib/vz/dump/x.vma"])
 def test_fine_restore_archive_shapes(admin, upstream, archive):
     r = admin.post("/api/v1/vms/node2/restore", json={"archive": archive, "vmid": 150}, headers=H)
     assert r.status_code == 400 and sent(upstream) == []
+
+
+@pytest.mark.parametrize("archive", ["pbs:backup/ct/101/2026-10-04T10:00:00Z", "local:backup/vzdump-lxc-101-2026.tar.zst"])
+def test_fine_restore_of_a_container_backup_names_its_route(admin, upstream, archive):
+    r = admin.post("/api/v1/vms/node2/restore", json={"archive": archive, "vmid": 150}, headers=H)
+    assert (r.status_code, r.json()["error"]) == (409, "container_backup") and sent(upstream) == []
 
 
 @pytest.mark.parametrize("extra", [{"bwlimit": 0}, {"live_restore": True}, {"pool": "x"}, {"force": True}])

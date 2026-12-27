@@ -29,6 +29,9 @@ import { createOps01 } from './mock-ops01.mjs'
 import { createProv, synthConfig } from './mock-prov.mjs'
 import { createClu01 } from './mock-clu01.mjs'
 import { createBal01 } from './mock-bal01.mjs'
+import { createLxc01 } from './mock-lxc01.mjs'
+import { createLxc02 } from './mock-lxc02.mjs'
+import { createLxc04 } from './mock-lxc04.mjs'
 import { setSite } from '../src/lib/site.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -111,7 +114,7 @@ function guestState(S, vmid) {
 const overlayResource = (S, r) => {
   if (r.vmid == null || !S.guests[r.vmid]) return r
   const g = S.guests[r.vmid]
-  return { ...r, status: g.status, name: g.config.name ?? r.name, node: g.node, tags: g.config.tags ?? r.tags, uptime: g.status === 'running' ? r.uptime : 0, cpu: g.status === 'running' ? r.cpu : 0, ...(r.type === 'qemu' ? { template: Number(g.config.template ?? r.template ?? 0) ? 1 : 0 } : {}) }
+  return { ...r, status: g.status, name: g.config.name ?? r.name, node: g.node, tags: g.config.tags ?? r.tags, uptime: g.status === 'running' ? r.uptime : 0, cpu: g.status === 'running' ? r.cpu : 0, ...(r.type === 'qemu' ? { template: Number(g.config.template ?? r.template ?? 0) ? 1 : 0 } : S.cts?.[r.vmid] ? { template: S.cts[r.vmid].template ? 1 : 0 } : {}) }
 }
 const sessionResources = (S, list = resources) => [...list, ...S.extra].filter((r) => !S.removed.has(r.vmid)).map((r) => overlayResource(S, r)).filter((r) => !S.oneNode || r.node === S.oneNode)
 
@@ -139,17 +142,19 @@ function route(S, path, query) {
   let m
   const o1 = ops01.read(S, path, query)
   if (o1 !== undefined) return o1
+  const ct = lxc04.read(S, path) ?? lxc02.read(S, path) ?? lxc01.read(path)
+  if (ct) return ct
   if (path === '/cluster/resources') return sessionResources(S, resources)
   if (path === '/cluster/status') return clusterStatusOf(S)
   if (path === '/cluster/ha/status') return haStatusOf(S)
-  if (path === '/cluster/ha/rules') return F('ha_rules')
+  if (path === '/cluster/ha/rules') return ops01.st(S).rules
   if (path === '/storage/config') return F('storage_cfg')
   if (path === '/remotes') return []
   if (path === '/nodes') {
     return resources.filter((r) => r.type === 'node' && (!S.oneNode || r.node === S.oneNode)).map((r) => Object.fromEntries(NODE_FIELDS.map((k) => [k, r[k]]))).sort((a, b) => a.node.localeCompare(b.node))
   }
   if (path === '/live') {
-    const guests = Object.fromEntries(Object.entries(capture.guests).filter(([id]) => !S.removed.has(Number(id))).map(([id, g]) => {
+    const guests = Object.fromEntries(Object.entries(capture.guests).filter(([id]) => !S.removed.has(Number(id)) && !lxc02.silent(S, id, 'status')).map(([id, g]) => {
       const st = S.guests[id]
       return [id, st ? { ...g, status: { ...g.status, status: st.status, qmpstatus: st.status, uptime: st.status === 'running' ? g.status.uptime : 0 } } : g]
     }))
@@ -173,7 +178,7 @@ function route(S, path, query) {
   // /__mock/agent?vmid=&reason= makes one guest's agent answer with that reason in this session.
   if (path === '/ips') {
     const rows = sessionResources(S, resources).filter((r) => r.type === 'qemu' && r.status === 'running' && !r.template)
-      .map((r) => ({ vmid: r.vmid, node: r.node, ...agentOf(S, r.vmid) })).sort((a, b) => a.vmid - b.vmid)
+      .map((r) => ({ vmid: r.vmid, node: r.node, ...agentOf(S, r.vmid) })).concat(lxc01.ipRows().map((r) => (lxc02.silent(S, r.vmid, 'status') ? { ...r, interfaces: [], reason: 'timeout' } : r))).sort((a, b) => a.vmid - b.vmid)
     return { status: 200, body: { data: rows, fetched_at: AGENT_AT(), stale: false } }
   }
   if ((m = /^\/vms\/(node\d)\/(\d+)\/ips$/.exec(path))) {
@@ -290,9 +295,10 @@ function settle(S) {
     if (t.stopped || Date.now() - t.began >= t.dur) {
       t.done = true
       t.endtime = Math.floor(Date.now() / 1000)
-      t.status = t.stopped ? 'unexpected status' : S.fail ? `VM ${t.id} qmp command failed` : 'OK'
-      if (t.status === 'OK') t.effect?.()
-      t.log = [...t.lines, t.status === 'OK' ? 'TASK OK' : `TASK ERROR: ${t.status}`]
+      t.status = t.stopped ? 'unexpected status' : t.exit ? t.exit : S.fail ? `VM ${t.id} qmp command failed` : 'OK'
+      const warned = t.status.startsWith('WARNINGS')
+      if (t.status === 'OK' || warned) t.effect?.()
+      t.log = [...t.lines, t.status === 'OK' ? 'TASK OK' : warned ? `TASK ${t.status}` : `TASK ERROR: ${t.status}`]
     }
   }
 }
@@ -322,6 +328,10 @@ function writeRoute(S, req, path, query, body) {
     t.stopped = true
     return { status: 200, body: { ok: true } }
   }
+  const made = lxc04.write(S, req, path, body)
+  if (made) return made
+  const ct = lxc02.write(S, req, path, query, body)
+  if (ct) return ct
   const o1 = ops01.write(S, req, path, query, body)
   if (o1) return o1
   if (!(m = /^\/vms\/(node\d)\/(\d+)(\/.*)?$/.exec(path))) return undefined
@@ -337,6 +347,8 @@ function writeRoute(S, req, path, query, body) {
     const a = body?.action
     if (!POWER[a]) return { status: 400, body: { error: 'bad_request', detail: [{ field: 'action', msg: 'Input should be start, shutdown, reboot, stop, reset, suspend or resume' }] } }
     if (a === 'stop' || a === 'reset') { const bad = confirm(body.confirm); if (bad) return bad }
+    const asks = lxc02.powerAsks(S, `vm:${vmid}`, a, body)
+    if (asks) return asks
     if (haManaged(vmid) && ['start', 'shutdown', 'stop'].includes(a)) return started(haPower(S, node, vmid, g, a))
     return started(startTask(S, node, POWER[a], vmid, [`${a} VM ${vmid}`, 'waiting for the guest', 'done'], () => { g.status = AFTER[a]; if (['start', 'reboot', 'stop', 'shutdown'].includes(a)) applyPending(g) }))
   }
@@ -356,6 +368,8 @@ function writeRoute(S, req, path, query, body) {
     if (m[2] && req.method === 'POST') {
       const bad = confirm(body?.confirm)
       if (bad) return bad
+      const asks = body.start ? lxc02.powerAsks(S, `vm:${vmid}`, 'start', body) : undefined // as Start does (fourth fix round, 2)
+      if (asks) return asks
       return started(startTask(S, node, 'qmrollback', vmid, [`rolling back to ${snap}`, 'done'], () => {
         const cur = g.snapshots.find((x) => x.name === 'current')
         if (cur) cur.parent = snap
@@ -373,11 +387,16 @@ function writeRoute(S, req, path, query, body) {
   if (rest === '/migrate' && req.method === 'GET') {
     const target = query.get('target')
     const local = g.config.hostpci0 ? ['hostpci0'] : []
-    const blockers = target ? [...(local.length ? [`Local devices bind it to this node: ${local.join(', ')}`] : [])] : undefined
-    return { status: 200, body: { data: { running: g.status === 'running', allowed_nodes: ['node1', 'node2', 'node3', 'node4', 'node5'].filter((n) => n !== node), not_allowed_nodes: {}, local_disks: [], local_resources: local, mapped_not_live: [], ...(target ? { blockers } : {}) } } }
+    const along = lxc02.alongOf(S, `vm:${vmid}`, target)
+    const held = lxc02.alongUnknown(S, along)
+    if (held) return held
+    const blockers = target ? [...(local.length ? [`Local devices bind it to this node: ${local.join(', ')}`] : []), ...lxc02.alongBlockers(S, along, target)] : undefined
+    return { status: 200, body: { data: { running: g.status === 'running', allowed_nodes: ['node1', 'node2', 'node3', 'node4', 'node5'].filter((n) => n !== node), not_allowed_nodes: {}, local_disks: [], local_resources: local, mapped_not_live: [], dependent_ha_resources: lxc02.dependents(S, `vm:${vmid}`), along, ...(target ? { blockers } : {}) } } }
   }
   if (rest === '/migrate' && req.method === 'POST') {
     if (g.config.hostpci0) return { status: 409, body: { error: 'migrate_blocked', detail: 'Local devices bind it to this node: hostpci0', blockers: ['Local devices bind it to this node: hostpci0'] } }
+    const { refused } = lxc02.vmMove(S, `vm:${vmid}`, body?.target, body)
+    if (refused) return refused
     return started(startTask(S, node, 'qmigrate', vmid, [`starting migration of VM ${vmid} to node '${body?.target}'`, 'migration status: active (transferred 1.0 GiB of 4.0 GiB), 25%', 'migration status: active (transferred 3.0 GiB of 4.0 GiB), 75%', 'migration finished successfully'], () => { g.node = body.target }))
   }
   if (rest === '/options' && req.method === 'PUT') {
@@ -397,7 +416,7 @@ function writeRoute(S, req, path, query, body) {
   if (vm01) return vm01
   if (rest === '' && req.method === 'DELETE') {
     if (Number(g.config.protection)) return { status: 409, body: { error: 'protected', detail: 'Protection is on: turn it off in Options first' } }
-    const bad = confirm(body?.confirm)
+    const bad = confirm(body?.confirm) ?? lxc02.deleteAsks(S, `vm:${vmid}`, body)
     if (bad) return bad
     return started(startTask(S, node, 'qmdestroy', vmid, [`destroying VM ${vmid}`], () => { S.removed.add(vmid) }))
   }
@@ -563,7 +582,7 @@ function taskRoute(S, req, path, query) {
     return { status: 200, body: { data: list.map(row), fetched_at: fetchedAt(), stale: false } }
   }
   if ((m = /^\/tasks\/(node\d)\/([^/]+)(\/log)?$/.exec(path))) {
-    const t = S.tasks.find((x) => x.upid === decodeURIComponent(m[2]))
+    const t = [...S.tasks, ...lxc01.tasks].find((x) => x.upid === decodeURIComponent(m[2]))
     if (!t) return { status: 404, body: { error: 'not_found', detail: 'no such task' } }
     if (m[3]) {
       const start = Number(query.get('start') ?? 0)
@@ -574,7 +593,7 @@ function taskRoute(S, req, path, query) {
   return undefined
 }
 
-const provRoute = createProv({ ME, OPS_USER, F, resources, startTask, settle, guestState: (S, v) => guestState(S, v), sessionResources, CHOICES })
+const provRoute = createProv({ ME, OPS_USER, F, resources, startTask, settle, guestState: (S, v) => guestState(S, v), sessionResources, CHOICES, haRules: (S) => ops01.st(S).rules })
 
 function api(req, res, url, body) {
   const S = sessionOf(req)
@@ -613,8 +632,11 @@ function api(req, res, url, body) {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff' }
 
 const clu01 = createClu01({ root, fetchedAt })
+const lxc01 = createLxc01({ root, fetchedAt })
 const bal01 = createBal01({ fetchedAt, ME, STATES: JSON.parse(readFileSync(join(root, 'fixtures/clu-01-synthetic/balance-states-acme-lab.json'), 'utf8')) })
-const ops01 = createOps01({ root, F, resources, capture, guestState, startTask, haStatusOf, OPS_USER, ME, sessionResources })
+const ops01 = createOps01({ root, F, resources, capture, guestState, startTask, haStatusOf, OPS_USER, ME, sessionResources, ctTasks: lxc01.tasks, ctPlan: (...a) => lxc02.planRow(...a), ctVmMove: (...a) => lxc02.vmMove(...a), ctUnknown: (...a) => lxc02.stateUnknown(...a) })
+const lxc02 = createLxc02({ root, F, resources, startTask, haStatusOf, sessionResources, ops01, OPS_USER, toTemplate: (...a) => lxc04.convert(...a) })
+const lxc04 = createLxc04({ root, F, resources, sessionResources, startTask, ops01, prov: provRoute, add: lxc02.add, OPS_USER })
 
 const server = createServer((req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${port}`)
@@ -638,6 +660,8 @@ const server = createServer((req, res) => {
     S.calls.length = 0
     return json({ mode: S.mode })
   }
+  if (url.pathname === '/__mock/ct') lxc04.hook(sessionOf(req), url.searchParams)
+  if (url.pathname === '/__mock/ct') return json(lxc02.hook(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/calls') return json(sessionOf(req).calls)
   if (url.pathname === '/__mock/crs') return json(bal01.touch(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/balance') { // N1-01: the overview's balance in one of the API-built states

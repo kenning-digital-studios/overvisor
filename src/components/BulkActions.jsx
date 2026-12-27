@@ -3,7 +3,7 @@
 // own Proxmox task; they show together in the task tray. Guests the action does not apply to are left out and named.
 import { Play, Power, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
-import { ops } from '../data'
+import { guestOps } from '../lib/guestOps'
 import { useMe } from '../lib/session'
 import { trackTask } from '../lib/taskStore'
 import { toast } from '../lib/toasts'
@@ -22,8 +22,7 @@ export function bulkPlan(action, guests) {
   const go = []
   const skip = []
   for (const g of guests) {
-    if (g.type !== 'qemu') skip.push({ g, why: 'a container (VMs only)' })
-    else if (g.template) skip.push({ g, why: 'a template' })
+    if (g.template) skip.push({ g, why: 'a template' })
     else if (!action.applies(g)) skip.push({ g, why: action.not })
     else go.push(g)
   }
@@ -32,10 +31,10 @@ export function bulkPlan(action, guests) {
 
 /**
  * Send one power request per guest, all at once. Returns { ok: [...], failed: [{ g, error }] }.
- * @param {(node: string, vmid: number, body: object) => Promise<{upid: string, node: string}>} power
+ * @param {(node: string, vmid: number, body: object, guest: any) => Promise<{upid: string, node: string}>} power
  */
 export async function runBulk(action, guests, power, track) {
-  const results = await Promise.allSettled(guests.map((g) => power(g.node, g.vmid, { action: action.id })))
+  const results = await Promise.allSettled(guests.map((g) => power(g.node, g.vmid, { action: action.id }, g)))
   const ok = []
   const failed = []
   results.forEach((r, i) => {
@@ -72,12 +71,12 @@ export default function BulkBar({ selected, onClear, onSelectAll, shown }) {
         <InlineConfirm question={`${action.verb} ${plan.go.length} guest${plan.go.length === 1 ? '' : 's'}?`} effect={plan.go.map((g) => g.name).join(', ')}
           confirmLabel={`${action.verb} ${plan.go.length}`} disabled={plan.go.length === 0} reason={`None of the selected guests can ${action.verb.toLowerCase()} now.`} onCancel={() => setPending(null)} testid="bulk-confirm"
           onConfirm={async () => {
-            const { ok, failed } = await runBulk(action, plan.go, ops.power,
+            const { ok, failed } = await runBulk(action, plan.go, (node, vmid, body, g) => guestOps(g.type === 'lxc' ? 'ct' : 'vm').power(node, vmid, body),
               (started, g) => trackTask(started, { label: `${action.verb} ${g.name}`, target: `${g.name} on ${g.node}`, by: me?.user ?? null, vmid: g.vmid }))
             if (ok.length) toast({ tone: 'info', title: `Started: ${action.verb} ${ok.length} guest${ok.length === 1 ? '' : 's'}`, body: 'Follow them in Tasks.' })
             setPending(null)
             if (failed.length) {
-              toast({ tone: 'error', title: `${failed.length} not started`, body: failed.map((f) => `${f.g.name}: ${f.error?.message ?? f.error}`).join('; ') })
+              toast({ tone: 'error', title: `${failed.length} not started`, body: failed.map((f) => `${f.g.name}: ${f.error?.message ?? f.error}`).join('\n') })
               onClear(failed.map((f) => f.g.vmid))
             } else onClear()
           }}>

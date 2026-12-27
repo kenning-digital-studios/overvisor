@@ -26,9 +26,12 @@ from __future__ import annotations
 
 import asyncio
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Callable
+
+from fastapi.responses import JSONResponse
 
 from .cache import Result
 from .clusterview import CLOCK_SLACK_S
@@ -39,6 +42,7 @@ from .site import PBS_PORT
 OVERDUE_S = 900  # a run this long after it was due has not come
 UPID_RE = re.compile(r"^UPID:[A-Za-z0-9][A-Za-z0-9-]*:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:[0-9A-Fa-f]{8,16}:([0-9A-Fa-f]{8}):[^:\s]+:[^:\s]*:[^:\s]+:\Z")
 GROUP_RE = re.compile(r"^(vm|ct|host)/[A-Za-z0-9_][A-Za-z0-9._-]*\Z")
+GUEST_RE = re.compile(r"(vm|ct)/([1-9][0-9]{0,8})")  # a group that is a Proxmox guest's: its number has at most nine digits
 # The part of Rust's regular expressions that means the same in Python. Anything else is "not understood".
 SAME_REGEX = re.compile(r"(?:[A-Za-z0-9_/ ,:=@%~-]|\\[dDwW./_-]|\.|[\^$|]|\((?:\?:)?|\)|\[\^?(?:[A-Za-z0-9_/.](?:-[A-Za-z0-9])?|\\[dw./-])+-?\]"
                         r"|(?<![*+?}(|^])(?:[*+?]|\{[0-9]{1,3}(?:,[0-9]{0,3})?\})\??)*\Z")
@@ -411,6 +415,19 @@ def included(filters: tuple[str, ...], group: str) -> bool | None:
     return (not include or any(include)) and not any(exclude)
 
 
+# What `included` said while the present answer is made. With very many groups its shared cache is too small for one answer: the rules
+# would work the first ones out again, and that without a pause.
+ANSWER: ContextVar[dict[tuple[tuple[str, ...], str], bool | None]] = ContextVar("the filters of this answer")
+
+
+def chosen_by(filters: tuple[str, ...], group: str) -> bool | None:
+    """`included`, worked out once for an answer."""
+    kept = ANSWER.get()
+    if (filters, group) not in kept:
+        kept[filters, group] = included(filters, group)
+    return kept[filters, group]
+
+
 @dataclass(frozen=True)
 class Judged:
     state: str
@@ -471,7 +488,7 @@ def judge(group: str, source: list[Snapshot], copy: list[Snapshot], job: Sync, r
         return Judged("synced")
     if not reached:
         return Judged("excluded", "The sync job's max-depth leaves this namespace out")
-    chosen = included(job.filters, group)
+    chosen = chosen_by(job.filters, group)
     if chosen is None:
         return Judged("unknown", "The sync job's group filter was not understood")
     if not chosen:
@@ -703,7 +720,7 @@ def foreign(place: Place, group: str) -> Judged | None:
     """Whether what is in a copy under this guest's number can be another guest's. What is mixed on the way is mixed here too."""
     for p in (place, *place.above()):
         for job in p.mixed:
-            if included(job.filters, group) is not False:
+            if chosen_by(job.filters, group) is not False:
                 return Judged("unknown", f"Sync job {job.id} fills {'this copy' if p is place else p.key} from a place that is not this "
                               "cluster's: these can be another guest's backups")
     return None
@@ -795,16 +812,38 @@ def copy_state(place: Place, group: str, now: float) -> dict:
     return answer(worst, max(len(newer), 1))
 
 
-def guest_copies(places: list[Place], group: str, now: float) -> list[dict]:
-    """A guest's entry for each place. A primary place and its copies in which nothing is found of the guest are left out."""
+def not_in_source(place: Place, group: str) -> bool:
+    """Whether a copy holds the group while every place that it is made from was read and holds nothing of it. Another copy can hold it."""
+    return bool(place.groups and place.groups.get(group)) and not foreign(place, group) and all(
+        p.groups is not None and not p.groups.get(group) for p in place.above())
+
+
+def deleted_groups(places: list[Place], resources: Any) -> list[tuple[int, str]] | None:
+    """The groups of guests that this cluster does not have, by the number alone as `deleted` of /cluster/backups. None: which guests
+    it has is not known. Proxmox lists the nodes among the resources too, so an empty list is no answer. A row with a number is a guest,
+    whatever its type is."""
+    guests = [r.get("vmid") for r in resources or [] if r.get("type") in TYPES or r.get("vmid") is not None]
+    if not resources or not all(isinstance(v, int) for v in guests):
+        return None
+    found = {(int(m[2]), m[1]) for p in places for group in p.groups or () if (m := GUEST_RE.fullmatch(group))}
+    return [(vmid, f"{kind}/{vmid}") for vmid, kind in sorted(found - {(v, k) for v in guests for k in ("vm", "ct")})]
+
+
+def guest_copies(places: list[Place], group: str, now: float, deleted: bool = False) -> list[dict]:
+    """A guest's entry for each place. A primary place and its copies in which nothing is found of the guest are left out.
+    `deleted`: the guest does not exist, so a copy that nothing is left to compare with is no fault."""
+    def state(p: Place) -> dict:
+        if not p.origins or deleted and not_in_source(p, group):
+            return {"state": "not_in_source" if p.origins else None, "behind": None, "why": None}
+        return copy_state(p, group, now)
+
     def found_in(p: Place) -> bool:
         return p.groups is None or bool(p.groups.get(group))
     kept = set()
     for p in places:
         if found_in(p):  # of several sources only the ones that hold the guest, if any does
             kept |= {id(f) for f in [f for f in p.first() if found_in(f)] or p.first()}
-    return [{**newest(p, group), **(copy_state(p, group, now) if p.origins else {"state": None, "behind": None, "why": None})}
-            for p in places if any(id(f) in kept for f in p.first())]
+    return [{**newest(p, group), **state(p)} for p in places if any(id(f) in kept for f in p.first())]
 
 
 # ---- reading ----
@@ -896,7 +935,7 @@ class Kit:
 
 
 def nothing(why: str) -> dict:
-    return {"configured": False, "why": why, "servers": [], "locations": [], "guests": [], "errors": []}
+    return {"configured": False, "why": why, "servers": [], "locations": [], "guests": [], "deleted": None, "errors": []}
 
 
 def register(app, k: Kit) -> None:
@@ -931,6 +970,8 @@ def register(app, k: Kit) -> None:
             return None
         hidden = {key for key in await asyncio.gather(*(fill(p) for p in places.values())) if key}
         errors += [{"location": p.key, "error": p.error} for p in places.values() if p.error]
+        # A server that was not read and holds no known place may hold copies that nothing else here names.
+        errors += [{"location": r.reader.server.id, "error": r.why} for r in reads if r.why and not any(p.server is r.reader for p in places.values())]
         shown = [p for p in places.values() if p.key not in hidden]
         shown.sort(key=lambda p: (bool(p.origins), p.key))
         used = {id(p.server) for p in shown}
@@ -946,16 +987,31 @@ def register(app, k: Kit) -> None:
         now = k.wall()
         guests = sorted((r for r in resources.value or [] if r.get("type") in TYPES and isinstance(r.get("vmid"), int)), key=lambda r: r["vmid"])
         groups = [(g["vmid"], f"{TYPES[g['type']]}/{g['vmid']}") for g in guests]
-        for filters in {job.filters for p in shown for job in (*(job for job, _ in p.by), *p.mixed) if job.filters}:
-            for _, group in groups:
-                included(filters, group)  # kept for the rules below
+        gone = None if resources.stale else deleted_groups(shown, resources.value)
+        ANSWER.set({})
+        for filters in {job.filters for s in shown for p in (s, *s.above()) for job in (*(job for job, _ in p.by), *p.mixed) if job.filters}:
+            for _, group in (*groups, *(gone or ())):
+                chosen_by(filters, group)  # kept for the rules below
                 await asyncio.sleep(0)  # other requests go on in between
+
+        async def entries(of: list[tuple[int, str]], deleted: bool = False) -> list[tuple[str, dict]]:
+            out = []
+            for vmid, group in of:
+                out.append((group, {"vmid": vmid, "copies": guest_copies(shown, group, now, deleted=deleted)}))
+                await asyncio.sleep(0)
+            return out
+        if gone:  # what is only in copies that another place fills too can be another cluster's guest
+            gone = [(vmid, group) for vmid, group in gone if any((p.groups or {}).get(group) and not foreign(p, group) for p in shown)]
+        if not gone and (any(r.why for r in reads) or any(p.groups is None for p in places.values())):
+            gone = None  # "none" is said only when everything was read
         data = {"configured": True, "why": None, "servers": [r.public(first, k.readers) for r in reads if id(r.reader) in used],
                 "locations": [p.public() for p in shown],
-                "guests": [{"vmid": vmid, "copies": guest_copies(shown, group, now)} for vmid, group in groups],
+                "guests": [g for _, g in await entries(groups)],
+                "deleted": None if gone is None else [{"type": group.partition("/")[0], **g} for group, g in await entries(gone, deleted=True)],
                 "errors": errors}
         return Result(data, min(times), storage.stale or resources.stale, hit=False)
 
     @app.get("/api/v1/cluster/backup-copies")
     async def backup_copies():
-        return k.envelope(await build())
+        # Plain values already. FastAPI would go through all of them first, which takes much longer than writing them, without a pause.
+        return JSONResponse(k.envelope(await build()))

@@ -363,13 +363,13 @@ def test_migrate_to_the_same_node_is_400(admin, upstream):
     assert admin.post("/api/v1/vms/node2/218/migrate", json={"target": "node2"}, headers=H).status_code == 400
 
 
-def test_containers_are_out_of_scope(admin, upstream, monkeypatch):
+def test_a_containers_id_is_refused(admin, upstream, monkeypatch):
     from tests import pvemock
     res = [dict(r) for r in pvemock.RESOURCES]
     next(r for r in res if r.get("vmid") == 266).update(type="lxc", id="lxc/266")
     upstream.override = lambda path, params: (200, {"data": res}) if path == "/cluster/resources" else None
     r = admin.post("/api/v1/vms/node4/266/power", json={"action": "start"}, headers=H)
-    assert r.status_code == 400 and "LXC" in r.json()["detail"]
+    assert r.status_code == 400 and r.json()["detail"] == "This is a container: use its own actions"
 
 
 # ---- Proxmox's own errors ----

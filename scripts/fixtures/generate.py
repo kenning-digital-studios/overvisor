@@ -18,6 +18,7 @@ Guests that exist because a test needs the case:
   license1   (291)  pinned, not HA-managed, waits for its disk now and then
   web1/web2, queue1/queue2, kube1-3, db1/files1   kept on different nodes by HA rules
   phone1     (258)  an appliance: no known operating system, no guest agent
+  containers (311-315)  one of each kind the container page shows (LXC-01), see CONTAINERS
 
 Backups (BKP-01), the evening before: a nightly job for nearly all guests; a second one that starts in the same second and
 fails on node1 (render1, whose last backup is three days old); a weekly one whose run is not in the nodes' task history; a
@@ -46,6 +47,7 @@ GIB = 1024 ** 3
 T0800 = int(datetime(2026, 10, 5, 8, 0, tzinfo=timezone.utc).timestamp())
 T1000 = int(datetime(2026, 10, 5, 10, 0, tzinfo=timezone.utc).timestamp())
 CLUSTER = "acme-lab"
+DAY = 86400
 
 # ---- the lab ----
 
@@ -98,6 +100,30 @@ TEMPLATES = [
     (902, "windows-server", 4, 4, 8, 75, "template;windows"),
 ]
 
+# LXC-01. Shapes: what real containers answered, and the API reference for what that does not cover.
+CONTAINER_COLUMNS = GUEST_COLUMNS[:-2] + ("up", "swap", "diskused", "status", "template", "config", "pending", "snapshots")
+# memnow, mem10, memhost: fraction of the size; diskused: GiB; config: what differs from the usual one; pending: changes that wait
+# for the next start; snapshots: (name, description, days before). Those without HA are on node1, where render1 and license1 are too:
+# node5 stays the node that maintenance can empty.
+CONTAINERS = [
+    # running, a static address, HA-managed
+    (311, 'assets1', 4, 2, 1, 8, 'prod;web;debian', 1, 0.004, 0.005, 0.02, 0.18, 0.19, 0.25, 0, 0, 0, 9000, 300000, 24000, 90000, 61000, 240000, 96,
+     512, 1.4, 'running', 0, {'description': 'Static files of the web shop.\n', 'startup': 'order=3'}, None, ()),
+    # running, nesting, one mount point, two snapshots, backups, and changes that wait: only a running container has any
+    (312, 'ci1', 1, 4, 2, 12, 'dev;ci;debian', 0, 0.03, 0.032, 0.2, 0.41, 0.43, 0.6, 0, 40000, 900000, 210000, 6000000, 52000, 700000, 21000, 90000, 210,
+     1024, 5.2, 'running', 0, {'features': 'nesting=1', 'mp0': 'scratch:vm-312-disk-1,mp=/var/lib/ci,backup=1,size=40G'},
+     {'set': {'features': 'nesting=0', 'searchdomain': 'lab.acme.example'}, 'delete': ['nameserver']},
+     (('before-upgrade', 'Before the upgrade of the build tools', 12), ('clean', 'All jobs green', 3))),
+    # stopped: a shutdown applies what was pending, and a change is applied at once
+    (313, 'wiki1', 1, 1, 1, 10, 'lab;app;alpine', 0, *[0] * 15, 0, 512, 0, 'stopped', 0, {'ostype': 'alpine', 'onboot': 0, 'searchdomain': 'acme.example'},
+     None, ()),
+    # a template
+    (314, 'debian-13-ct', 1, 1, 0.5, 4, 'template;debian', 0, *[0] * 15, 0, 512, 0, 'stopped', 1, {'onboot': 0}, None, ()),
+    # not managed: privileged, and a directory of the node as a mount point
+    (315, 'media1', 1, 2, 2, 16, 'lab;media;debian', 0, 0.01, 0.012, 0.09, 0.35, 0.35, 0.5, 0, 30000, 2000000, 12000, 500000, 9000, 60000, 310000,
+     4100000, 210, 512, 6.1, 'running', 0, {'mp0': '/srv/media,mp=/media,ro=1', 'protection': 1}, None, ()),
+]
+
 SAN_TOTAL, SAN_USED = 24576 * GIB, 6656 * GIB
 BACKUP_TOTAL, BACKUP_USED = 16384 * GIB, 5120 * GIB
 SMB_TOTAL, SMB_USED = 20480 * GIB, 7680 * GIB
@@ -113,7 +139,8 @@ VERSION = dict(kernel="7.0.0-1-pve", built="#1 SMP PREEMPT_DYNAMIC PMX 7.0.0-1 (
                qemu="11.1.0")
 
 guests = [dict(zip(GUEST_COLUMNS, g, strict=True)) for g in GUESTS]
-for g in guests:
+containers = [dict(zip(CONTAINER_COLUMNS, c, strict=True)) for c in CONTAINERS]
+for g in guests + containers:
     g["node"] = f"node{g['node']}"
 
 
@@ -197,6 +224,16 @@ def template_row(t: tuple) -> dict:
             "type": "qemu", "uptime": 0, "vmid": vmid}
 
 
+def container_row(c: dict, at: int) -> dict:
+    """A container's line in cluster/resources: a VM's, but with the root disk's use."""
+    if c["status"] != "running":
+        off = ("cpu", "disk", "diskread", "diskwrite", "mem", "memhost", "netin", "netout", "uptime")
+        row = {**guest_row(c, at), **dict.fromkeys(off, 0), "status": "stopped"}
+    else:
+        row = {**guest_row(c, at), "disk": page(c["diskused"] * GIB)}
+    return {**row, "id": f"lxc/{c['vmid']}", "type": "lxc", "template": c["template"]}
+
+
 def storages(node: str) -> list[dict]:
     """One node's storages: name, type, content, shared, total, used (bytes), enabled here."""
     lvm = [round(x * GIB) for x in LOCAL_LVM[node]]
@@ -212,7 +249,7 @@ def storages(node: str) -> list[dict]:
 
 def cluster_resources(at: int) -> list[dict]:
     order = sorted(guests, key=lambda g: str(g["vmid"]))
-    rows = [guest_row(g, at) for g in order] + [template_row(t) for t in TEMPLATES]
+    rows = [guest_row(g, at) for g in order] + [template_row(t) for t in TEMPLATES] + [container_row(c, at) for c in containers]
     if at != T0800:
         return rows
     for n, d in NODES.items():
@@ -279,10 +316,10 @@ def ha_status() -> list[dict]:
     for n, late in zip(NODES, (2, 0, -2, -5, -6), strict=True):
         rows.append({"id": f"lrm:{n}", "maintenance-request-queued": 0, "maintenance-requested": 0, "node": n,
                      "status": f"{n} (active, watchdog active, {stamp(T0800 + late)})", "timestamp": T0800 + late, "type": "lrm"})
-    for g in guests:
+    for g in guests + containers:
         if not g["ha"]:
             continue
-        sid, free = f"vm:{g['vmid']}", int(g["vmid"] != 210)
+        sid, free = f"{'ct' if g in containers else 'vm'}:{g['vmid']}", int(g["vmid"] != 210)
         row = {"auto-rebalance": free, "crm_state": "started", "failback": free, "id": f"service:{sid}", "max_relocate": 2, "max_restart": 2,
                "node": g["node"], "request_state": "started", "sid": sid, "state": "started", "status": f"{sid} ({g['node']}, started)", "type": "service"}
         if g["vmid"] == 245:
@@ -450,6 +487,72 @@ def vm_config(vmid: int) -> dict:
     return dict(sorted(c.items()))
 
 
+# ---- containers ----
+
+CT_ADDRESS = {311: 81, 312: 82, 313: 83, 315: 85}  # 10.20.0.x; the template has none
+
+
+def ct_config(c: dict) -> dict:
+    """GET lxc/{vmid}/config?current=1."""
+    vmid = c["vmid"]
+    store = "scratch" if vmid in (312, 314) else "san-vm"  # snapshots and templates need a storage that has them
+    address = f"gw=10.20.0.1,hwaddr={mac(str(vmid))},ip=10.20.0.{CT_ADDRESS[vmid]}/24" if vmid in CT_ADDRESS else f"hwaddr={mac(str(vmid))},ip=dhcp"
+    out = {"arch": "amd64", "cores": c["cpus"], "digest": digest(f"config {vmid}"), "hostname": c["name"], "memory": int(c["mem"] * 1024),
+           "meta": f"ctime={T0800 - 40 * DAY - vmid},rtime={1791000000000 + vmid * 131},uid={uid(vmid)}", "nameserver": DNS,
+           "net0": f"name=eth0,bridge=vmbr0,{address},type=veth", "onboot": 1, "ostype": "debian",
+           "rootfs": f"{store}:{'base' if c['template'] else 'vm'}-{vmid}-disk-0,size={c['disk']}G", "searchdomain": "acme.example", "swap": c["swap"],
+           "tags": c["tags"], "tty": 2, "unprivileged": 1, **c["config"]}
+    if c["snapshots"]:
+        out["parent"] = c["snapshots"][-1][0]
+    if c["template"]:
+        out["template"] = 1
+    if vmid == 315:  # Proxmox writes the line for unprivileged containers only
+        del out["unprivileged"]
+    return dict(sorted(out.items()))
+
+
+def ct_status(c: dict, at: int) -> dict:
+    """GET lxc/{vmid}/status/current. The pressure figures are strings, as Proxmox answers them for a container."""
+    row, r = container_row(c, at), rng(f"status {c['vmid']} {at}")
+    out = {k: row[k] for k in ("cpu", "disk", "maxdisk", "diskread", "diskwrite", "maxmem", "mem", "name", "netin", "netout", "status", "tags", "type",
+                               "uid", "uptime", "vmid")}
+    out |= {"cpus": c["cpus"], "ha": {"managed": 1, "state": "started"} if c["ha"] else {"managed": 0}, "maxswap": c["swap"] * 2 ** 20, "swap": 0}
+    if c["status"] == "running":
+        out |= {"pid": r.randrange(2000, 12000), "swap": page(c["swap"] * 2 ** 20 * 0.02),
+                **{f"pressure{k}": "0.00" for k in ("cpufull", "cpusome", "iofull", "iosome", "memoryfull", "memorysome")}}
+    if c["template"]:
+        out["template"] = 1
+    return dict(sorted(out.items()))
+
+
+def ct_rrd(c: dict, end: int) -> list[dict]:
+    """GET lxc/{vmid}/rrddata. The first point has only a time, as Proxmox answers a minute without data; no memhost."""
+    rows = [{k: v for k, v in p.items() if k != "memhost"} | {"disk": page(c["diskused"] * GIB)} for p in guest_rrd(c, end)]
+    return [{"time": rows[0]["time"]}, *rows[1:]]
+
+
+def ct_snapshots(c: dict) -> list[dict]:
+    out = []
+    for i, (name, text, days) in enumerate(c["snapshots"]):
+        parent = {"parent": c["snapshots"][i - 1][0]} if i else {}
+        out.append({"name": name, "description": text, "snaptime": T0800 - days * DAY - 1800, **parent})
+    parent = {"parent": out[-1]["name"]} if out else {}
+    return [*out, {"name": "current", "description": "You are here!", "digest": digest(f"config {c['vmid']}"),
+                   "running": int(c["status"] == "running"), **parent}]
+
+
+def ct_interfaces(c: dict) -> list[dict]:
+    """GET lxc/{vmid}/interfaces. `prefix` is a string."""
+    def nic(name: str, hw: str, v4: str, v6: str) -> dict:
+        both = (("inet", v4), ("inet6", v6))
+        return {"name": name, "hwaddr": hw, "hardware-address": hw, **dict(both),
+                "ip-addresses": [{"ip-address": a.split("/")[0], "ip-address-type": k, "prefix": a.split("/")[1]} for k, a in both]}
+    hw = mac(str(c["vmid"])).lower()
+    h = hw.split(":")
+    local = f"fe80::be24:11ff:fe{h[3]}:{int(h[4] + h[5], 16):x}/64"
+    return [nic("lo", "00:00:00:00:00:00", "127.0.0.1/8", "::1/128"), nic("eth0", hw, f"10.20.0.{CT_ADDRESS[c['vmid']]}/24", local)]
+
+
 # ---- backups ----
 
 def job_id(label: str) -> str:
@@ -459,7 +562,6 @@ def job_id(label: str) -> str:
 
 NIGHTLY, CRITICAL, WEEKLY, UPGRADE = (job_id(x) for x in ("nightly", "critical", "weekly", "upgrade"))
 T2000 = int(datetime(2026, 10, 4, 20, 0, tzinfo=timezone.utc).timestamp())
-DAY = 86400
 
 
 def backup_jobs() -> list[dict]:
@@ -490,10 +592,11 @@ def backup_content() -> list[dict]:
     """GET /nodes/{node}/storage/backup-a/content?content=backup, with a token that may see them."""
     out = []
 
-    def add(vmid: int, t: int, size: int, notes: str | None, verified: str, enc: bool = False, keep: int = 0) -> None:
+    def add(vmid: int, t: int, size: int, notes: str | None, verified: str, enc: bool = False, keep: int = 0, ct: bool = False) -> None:
         iso = f"{datetime.fromtimestamp(t, timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
-        row = {"volid": f"backup-a:backup/vm/{vmid}/{iso}", "format": "pbs-vm", "size": size, "ctime": t, "content": "backup", "vmid": vmid,
-               "subtype": "qemu", "protected": keep, "verification": {"state": verified, "upid": "UPID:pbs:0:0:0:verify::root@pam:"}}
+        kind = "ct" if ct else "vm"
+        row = {"volid": f"backup-a:backup/{kind}/{vmid}/{iso}", "format": f"pbs-{kind}", "size": size, "ctime": t, "content": "backup", "vmid": vmid,
+               "subtype": "lxc" if ct else "qemu", "protected": keep, "verification": {"state": verified, "upid": "UPID:pbs:0:0:0:verify::root@pam:"}}
         if notes:
             row["notes"] = notes
         if enc:
@@ -512,6 +615,10 @@ def backup_content() -> list[dict]:
             verified = "none" if vmid in SAME and i == 0 else "failed" if vmid == 236 and i == 0 else "ok"
             add(vmid, T2000 + 60 + second - back * DAY, gb * 10 ** 9 + i * 10 ** 7, name if own else f"{name} nightly", verified, own,
                 int(back == 7 and vmid in SAME))
+    for c in containers:  # the nightly job is for all guests
+        for i, back in enumerate((0, 1, 2, 7)):
+            size = max(1, round((c["diskused"] or 2) * 0.5)) * 10 ** 9 + i * 10 ** 6
+            add(c["vmid"], T2000 + 60 + c["vmid"] % 97 - back * DAY, size, f"{c['name']} nightly", "ok", ct=True)
     for back in (60, 61, 67):
         add(226, T2000 + 95 - back * DAY, 12 * 10 ** 9, "intranet1 nightly", "ok")
     add(239, T2000 + 100 - 122 * DAY, 5 * 10 ** 9, None, "ok", keep=1)
@@ -673,12 +780,38 @@ def apt_repositories() -> dict:
     """node1's apt/repositories: Debian's and Proxmox's own files, and one third-party list with a warning."""
     return APT_REPOSITORIES
 
+
+# LXC-01 phase 4. What `GET nodes/{node}/aplinfo` answers: name, os, version, section, headline. Two of them are on `local` already (ops01-synthetic).
+APPLIANCES = [
+    ("alpine-3.24-default_20260612_amd64.tar.xz", "alpine", "20260612", "system", "LXC default image for alpine 3.24"),
+    ("debian-12-standard_12.12-1_amd64.tar.zst", "debian-12", "12.12-1", "system", "Debian 12 Bookworm (standard)"),
+    ("debian-13-standard_13.1-1_amd64.tar.zst", "debian-13", "13.1-1", "system", "Debian 13 Trixie (standard)"),
+    ("rockylinux-10-default_20260301_amd64.tar.xz", "rockylinux", "20260301", "system", "LXC default image for rockylinux 10"),
+    ("ubuntu-24.04-standard_24.04-2_amd64.tar.zst", "ubuntu-24.04", "24.04-2", "system", "Ubuntu 24.04 Noble (standard)"),
+    ("ubuntu-26.04-standard_26.04-1_amd64.tar.zst", "ubuntu-26.04", "26.04-1", "system", "Ubuntu 26.04 (standard)"),
+    ("proxmox-mail-gateway-9.0-standard_9.0-1_amd64.tar.zst", "debian-13", "9.0-1", "mail", "Proxmox Mail Gateway 9.0"),
+    ("debian-12-turnkey-mediawiki_18.2-1_amd64.tar.gz", "debian-12", "18.2-1", "turnkeylinux", "TurnKey MediaWiki"),
+    ("debian-12-turnkey-wordpress_18.2-1_amd64.tar.gz", "debian-12", "18.2-1", "turnkeylinux", "TurnKey WordPress"),
+]
+
+
+def appliances() -> list[dict]:
+    """Proxmox's fifteen fields; the API hands seven of them on."""
+    return [{"template": name, "headline": headline, "description": f"{headline}. Made up for the example cluster.", "os": os, "version": version,
+             "section": section, "architecture": "amd64", "type": "lxc", "package": name.rsplit("_", 2)[0], "maintainer": "Acme <images@acme.example>",
+             "infopage": f"https://images.acme.example/{name.split('_')[0]}", "location": f"{section}/{name}", "source": "https://images.acme.example",
+             "md5sum": digest(f"md5 {name}")[:32], "sha512sum": hashlib.sha512(name.encode()).hexdigest()}
+            for name, os, version, section, headline in APPLIANCES]
+
+
 def metrics() -> dict:
     order = sorted(guests, key=lambda g: str(g["vmid"]))
     return {
         "captured_at": "2026-10-05 10:00 UTC", "source": "scripts/fixtures/generate.py (made up)",
         "guests": {str(g["vmid"]): {"name": g["name"], "node": g["node"], "type": "qemu", "status": guest_status(g, T1000), "rrd_hour": guest_rrd(g, T1000)}
-                   for g in order},
+                   for g in order} | {
+                       str(c["vmid"]): {"name": c["name"], "node": c["node"], "type": "lxc", "status": ct_status(c, T1000), "rrd_hour": ct_rrd(c, T1000)}
+                       for c in containers if c["status"] == "running"},
         "nodes": {n: {"status": node_status(n, T1000), "rrd_hour": node_rrd(n)} for n in NODES},
         "cluster_resources": cluster_resources(T1000),
     }
@@ -690,7 +823,7 @@ def files() -> dict[str, str]:
     out = {"cluster_resources": pretty(cluster_resources(T0800)), "cluster_status": pretty(cluster_status()), "ha_rules": pretty(ha_rules()),
            "ha_status": pretty(ha_status()), "storage_cfg": pretty(storage_cfg()),
            "backup_jobs": pretty(backup_jobs()), "not_backed_up": pretty(not_backed_up()), "backup_content": pretty(backup_content()),
-           "backup_tasks": pretty(backup_tasks()),
+           "backup_tasks": pretty(backup_tasks()), "appliances": pretty(appliances()),
            "apt-repositories-node1": json.dumps(apt_repositories(), separators=(",", ":")) + "\n",
            "metrics": json.dumps(metrics(), separators=(",", ":")) + "\n"}
     for n in NODES:
@@ -699,6 +832,13 @@ def files() -> dict[str, str]:
         g = next(g for g in guests if g["vmid"] == vmid)
         out |= {f"vm{vmid}_config": pretty(vm_config(vmid)), f"vm{vmid}_status": pretty(guest_status(g, T0800)),
                 f"vm{vmid}_rrd_hour": pretty(guest_rrd(g, T0800 + 60)), f"vm{vmid}_snapshots": pretty(snapshots(vmid))}
+    for c in containers:
+        name = f"vm{c['vmid']}"
+        out |= {f"{name}_config": pretty(ct_config(c)), f"{name}_status": pretty(ct_status(c, T0800)), f"{name}_snapshots": pretty(ct_snapshots(c))}
+        if c["status"] == "running":
+            out |= {f"{name}_interfaces": pretty(ct_interfaces(c))}
+        if c["pending"]:  # {"set": …, "delete": …}: the mocks make lxc/{vmid}/pending and the config without current=1 of it
+            out |= {f"{name}_pending": pretty(c["pending"])}
     return {f"{k}.json": v for k, v in out.items()}
 
 

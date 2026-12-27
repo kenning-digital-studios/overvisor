@@ -1,0 +1,9 @@
+{
+ "set": {
+  "features": "nesting=0",
+  "searchdomain": "lab.acme.example"
+ },
+ "delete": [
+  "nameserver"
+ ]
+}

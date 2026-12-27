@@ -16,15 +16,17 @@ export const btnDanger = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.
  * shown inline and the form stays open. UI-02: the same form is used in a dialog (ConfirmDialog) and inside the VM
  * page's side panel; its buttons go to the footer of whichever holds it (SlotFooter).
  * @param {{ summary: React.ReactNode, confirmName?: string|null, confirmLabel: string, danger?: boolean,
+ *   reason?: string|null,  why it cannot be confirmed at all now (the button is disabled and says so)
+ *   showError?: (error: any) => boolean,  false: this refusal is about something that is not on screen any more
  *   onConfirm: () => Promise<any>, onClose: () => void, children?: React.ReactNode, testid?: string, cancelLabel?: string }} props
  */
-export function ConfirmForm({ summary, confirmName = null, confirmLabel, danger = true, onConfirm, onClose, children, testid = 'confirm-dialog', cancelLabel = 'Cancel' }) {
+export function ConfirmForm({ summary, confirmName = null, confirmLabel, danger = true, onConfirm, onClose, children, testid = 'confirm-dialog', cancelLabel = 'Cancel', reason = null, showError = () => true }) {
   const [typed, setTyped] = useState('')
   const typedRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const id = useId()
-  const ok = confirmName == null || confirmMatches(typed, confirmName)
+  const ok = !reason && (confirmName == null || confirmMatches(typed, confirmName))
   // Decided 20:55: in the side panel, Cancel closes the panel (the "‹ …" link in its header goes up one level).
   const panel = usePanel()
   const cancel = panel ? panel.requestClose : onClose
@@ -58,13 +60,13 @@ export function ConfirmForm({ summary, confirmName = null, confirmLabel, danger 
             {typed && !ok && <span className={`block text-xs ${muted}`}>Not yet: it must match exactly, including case.</span>}
           </label>
         )}
-        {error && <p role="alert" data-testid="confirm-error" className="rounded-lg bg-rose-50 p-3 text-rose-800 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-rose-400/30">{String(error.message ?? error)}</p>}
+        {error && showError(error) && <p role="alert" data-testid="confirm-error" className="rounded-lg bg-rose-50 p-3 text-rose-800 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-200 dark:ring-rose-400/30">{String(error.message ?? error)}</p>}
       </form>
       <SlotFooter>
         <button type="button" className={btnNeutral} onClick={cancel} data-testid="confirm-cancel">{panel ? 'Cancel' : cancelLabel}</button>
         {/* UI-03: not silently disabled: until the name is typed it says so, and a click goes to the field */}
         <SubmitButton form={`${id}-form`} className={danger ? btnDanger : `${btnPrimary} disabled:cursor-not-allowed disabled:opacity-50`}
-          reason={ok ? null : `Type ${confirmName} above to confirm.`} onBlocked={() => focusProblem(typedRef.current)} busy={busy} disabled={busy} testid="confirm-submit">
+          reason={reason ?? (ok ? null : `Type ${confirmName} above to confirm.`)} onBlocked={() => focusProblem(typedRef.current)} busy={busy} disabled={busy} testid="confirm-submit">
           {busy ? 'Working…' : confirmLabel}
         </SubmitButton>
       </SlotFooter>

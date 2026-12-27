@@ -130,11 +130,273 @@ def answer(path: str, params: dict[str, str]) -> tuple[int, object]:
 AGENT = json.loads((ROOT / "fixtures" / "ui-02-synthetic" / "agent_interfaces.json").read_text())["guests"]
 
 
+# ---- LXC-01: containers ----
+
+def example_containers() -> dict[int, dict]:
+    """The containers of fixtures/acme-lab, each as container_read takes it."""
+    out = {}
+    for row in RESOURCES:
+        if row["type"] != "lxc":
+            continue
+        name, live = f"vm{row['vmid']}", CAPTURE["guests"].get(str(row["vmid"]), {})
+        ct = {"row": row, "config": load(f"{name}_config"), "status": live.get("status") or load(f"{name}_status"), "snapshots": load(f"{name}_snapshots"),
+              "interfaces": load(f"{name}_interfaces"), "pending": load(f"{name}_pending"), "rrd_hour": live.get("rrd_hour")}
+        out[row["vmid"]] = {k: v for k, v in ct.items() if v is not None}
+    return out
+
+
+def container_read(ct: dict, what: str, params: dict) -> tuple[int, object] | None:
+    """What Proxmox answers for nodes/{node}/lxc/{vmid}/<what>. `ct`: `row` (its line in
+    cluster/resources), `config` (the running one), `pending` ({"set": {…}, "delete": […]}), `status`, `snapshots`, `interfaces`,
+    `rrd_hour`; what is not given is made from the row."""
+    row, cfg = ct["row"], ct["config"]
+    new, gone = ct.get("pending", {}).get("set", {}), ct.get("pending", {}).get("delete", [])
+    running = row["status"] == "running"
+    if what == "config":  # without current=1: the pending changes are already in it
+        return 200, {"data": dict(cfg) if params.get("current") == "1" else {k: v for k, v in {**cfg, **new}.items() if k not in gone}}
+    if what == "pending":  # Proxmox leaves out what is not a plain value: the raw lxc.* list
+        return 200, {"data": [{"key": k, **({"value": cfg[k]} if k in cfg else {}), **({"pending": new[k]} if k in new else {}),
+                               **({"delete": 1} if k in gone else {})}
+                              for k in sorted(cfg.keys() | new.keys()) if not isinstance(cfg.get(k), list)]}
+    if what == "status/current":
+        made = {**dict.fromkeys(("cpu", "disk", "diskread", "diskwrite", "mem", "netin", "netout", "swap", "uptime"), 0),
+                "status": row["status"], "vmid": row["vmid"], "name": row["name"], "type": "lxc", "cpus": row["maxcpu"], "maxmem": row["maxmem"],
+                "maxdisk": row["maxdisk"], "maxswap": cfg.get("swap", 512) * 2**20, "ha": {"managed": 0}, "uid": "abcdefghijkmnopqrstu",
+                **({"tags": cfg["tags"]} if "tags" in cfg else {}), **({"template": 1} if row["template"] else {})}
+        if running:  # a stopped one has neither
+            made |= {"pid": 4321, **{f"pressure{k}": "0.00" for k in ("cpufull", "cpusome", "iofull", "iosome", "memoryfull", "memorysome")}}
+        return 200, {"data": ct.get("status") or made}
+    if what == "snapshot":
+        return 200, {"data": ct.get("snapshots") or [{"name": "current", "description": "You are here!", "running": int(running),
+                                                      "digest": cfg.get("digest")}]}
+    if m := re.fullmatch(r"snapshot/([\w-]+)/config", what):  # phase 2: `snapshot_configs` {name: config}, else the container's own
+        if m[1] not in [s["name"] for s in ct.get("snapshots", [])]:
+            return 500, {"data": None, "message": f"snapshot '{m[1]}' does not exist\n"}
+        return 200, {"data": {**ct.get("snapshot_configs", {}).get(m[1], {k: v for k, v in cfg.items() if k != "digest"}), "snaptime": 1791000000}}
+    if what == "migrate":  # these three and no list of local volumes
+        return 200, {"data": ct.get("migrate") or {"running": int(running), "allowed-nodes": [n for n in NODES if n != row["node"]], "not-allowed-nodes": {}}}
+    if what == "rrddata":
+        return 200, {"data": ct.get("rrd_hour", []) if params.get("timeframe") == "hour" else []}
+    if what == "interfaces":
+        return 200, {"data": ct.get("interfaces", []) if running else None}
+    return None
+
+
 # ---- ACT-01: the write side of the mocked cluster (task table, writes, migrate precondition) ----
 
 OPS_USER = "overvisor-ops@pve!console"
 TASK_TYPES = {"start": "qmstart", "shutdown": "qmshutdown", "reboot": "qmreboot", "stop": "qmstop", "reset": "qmreset",
               "suspend": "qmsuspend", "resume": "qmresume"}
+
+
+CT_TASKS = {"start": "vzstart", "shutdown": "vzshutdown", "reboot": "vzreboot", "stop": "vzstop"}
+
+
+# what our token may not set when it creates a container, with Proxmox's words, and what is a mistake
+CT_ROOT_ONLY = ((r"hookscript", "changing the hookscript is"), (r"dev\d+", "configuring device passthrough is"))
+CT_CREATE = {"vmid", "ostemplate", "hostname", "rootfs", "storage", "cores", "cpulimit", "cpuunits", "memory", "swap", "nameserver", "searchdomain",
+             "ssh-public-keys", "password", "features", "onboot", "startup", "protection", "tags", "description", "pool", "unprivileged", "start", "force",
+             "restore", "unique", "allow-identity-mismatch", "ignore-unpack-errors", "template", "entrypoint", "env", "ostype", "arch", "cmode", "lock",
+             "debug", "bwlimit", "ha-managed", "console", "tty", "timezone", "hookscript"}
+
+
+def container_create(cluster: "Ops01Cluster", node: str, params: dict) -> tuple[int, object]:
+    """POST nodes/{node}/lxc without `restore`, on a free ID: the container is there afterwards, also a **privileged** one. Proxmox is
+    no second gate for what Overvisor must not send, so this is none either."""
+    def no(message, status=500):
+        return status, {"data": None, "message": message + "\n"}
+    if odd := [k for k in params if k not in CT_CREATE and not re.fullmatch(r"(net|mp|dev|unused)\d+", k)]:
+        return 400, {"data": None, "message": "Parameter verification failed.\n", "errors": {odd[0]: "property is not defined in schema"}}
+    for name in ("unique", "allow-identity-mismatch"):
+        if name in params:
+            return 400, {"data": None, "message": "Parameter verification failed.\n", "errors": {name: "missing property - 'restore'"}}
+    if params.get("pool") not in (None, *(p["poolid"] for p in cluster.pools)):
+        return no("Permission check failed", 403)
+    for pattern, what in CT_ROOT_ONLY:
+        if any(re.fullmatch(pattern, k) for k in params):
+            return no(f"Permission check failed ({what} only allowed for root@pam)", 403)
+    if any(re.fullmatch(r"mp\d+", k) and v.startswith("/") for k, v in params.items()):
+        return no("Permission check failed (mount point type bind is only allowed for root@pam)", 403)
+    if {f.partition("=")[0] for f in params.get("features", "").split(",") if f} - {"nesting"}:
+        return no("Permission check failed (changing feature flags (except nesting) is only allowed for root@pam)", 403)
+    if params["ostemplate"] not in [r["volid"] for r in cluster.content.get(params["ostemplate"].split(":")[0], [])]:
+        return no(f"volume '{params['ostemplate']}' does not exist")
+    vmid = int(params["vmid"])
+    config = {k: int(v) if v.isdigit() else v for k, v in params.items() if k not in (
+        "vmid", "ostemplate", "rootfs", "storage", "password", "ssh-public-keys", "pool", "start", "force", "unprivileged", "bwlimit", "ha-managed")}
+    storage, _, rest = params.get("rootfs", "local-lvm:4").partition(":")
+    size, _, options = rest.partition(",")
+    config |= {"rootfs": f"{storage}:vm-{vmid}-disk-0,{options + ',' if options else ''}size={size}G", "digest": cluster.new_digest(),
+               "arch": params.get("arch", "amd64"), "ostype": params.get("ostype", "debian"),
+               "meta": "ctime=1791000000,uid=abcdefghijkmnopqrstu"}
+    if params.get("unprivileged", "1") == "1":
+        config["unprivileged"] = 1
+    for k in [k for k in config if re.fullmatch(r"net\d+", k) and "hwaddr=" not in str(config[k])]:
+        cluster._pid += 1
+        config[k] += f",hwaddr=BC:24:11:00:00:{cluster._pid % 256:02X}"
+    config |= cluster.ct_made_with
+    cluster.add_container(vmid, config, node=node, status="running" if params.get("start") == "1" else "stopped", template=int(params.get("template", 0)))
+    return 200, {"data": cluster.new_task(node, "vzcreate", vmid)}
+
+
+def container_write(cluster: "Ops01Cluster", method: str, node: str, rest: str, params: dict) -> tuple[int, object]:
+    """What Proxmox answers to a write under nodes/{node}/lxc: a task, or its own refusal."""
+    def task(kind, vmid):
+        return 200, {"data": cluster.new_task(node, kind, vmid)}
+
+    def no(message, status=500):
+        return status, {"data": None, "message": message + "\n"}
+
+    def place(vmid):
+        return next((r for r in cluster.resources if r.get("vmid") == int(vmid) and r["type"] in ("qemu", "lxc")), None)
+    if method == "POST" and rest == "":
+        over = place(params["vmid"])
+        if over and over["type"] == "qemu":
+            return no(f"VM {over['vmid']} already exists on node '{over['node']}'")
+        if over and params.get("force") != "1":
+            return no(f"CT {over['vmid']} already exists on node '{over['node']}'")
+        if over and over["status"] == "running":
+            return no("can't overwrite running container")
+        if params.get("restore") == "1" and ":vztmpl/" in params["ostemplate"]:
+            return no("unable to restore CT - not a backup")
+        return task("vzrestore", params["vmid"]) if params.get("restore") == "1" else container_create(cluster, node, params)
+    vmid, _, what = rest.strip("/").partition("/")
+    ct = cluster.containers.get(int(vmid))
+    if ct is None or ct["row"]["node"] != node:
+        return no(f"Configuration file 'nodes/{node}/lxc/{vmid}.conf' does not exist")
+    row, running = ct["row"], ct["row"]["status"] == "running"
+    if method == "DELETE" and what == "":
+        if running:
+            return no(f"unable to destroy CT {vmid} - container is running")
+        return no(f"can't remove CT {vmid} - protection mode enabled") if ct["config"].get("protection") else task("vzdestroy", vmid)
+    if method == "DELETE" and re.fullmatch(r"snapshot/[\w-]+", what):
+        return task("vzdelsnapshot", vmid)
+    if method == "POST" and what.startswith("status/"):
+        action = what.removeprefix("status/")
+        if running == (action == "start"):
+            return no(f"CT {vmid} {'already' if running else 'not'} running")
+        return task(CT_TASKS[action], vmid)
+    if method == "POST" and what == "snapshot":
+        return task("vzsnapshot", vmid)
+    if method == "POST" and re.fullmatch(r"snapshot/[\w-]+/rollback", what):
+        return task("vzrollback", vmid)
+    if method == "POST" and what == "migrate":
+        if any(r["sid"] == f"ct:{vmid}" for r in cluster.ha_resources):
+            return task("hamigrate", vmid)
+        if running and not {"online", "restart"} & set(params):
+            return no("can't migrate running container without --online or --restart")
+        return task("vzmigrate", vmid)
+    if method == "POST" and what == "clone":
+        if not row["template"] and params.get("full") != "1":
+            return no(f"can't lock file '/run/lock/lxc/pve-config-{vmid}.lock' - got timeout")
+        if running and "snapname" not in params:
+            return no("Full clone of a running container is only possible from a snapshot")
+        return task("vzclone", vmid)
+    if (method, what) in (("PUT", "config"), ("PUT", "resize"), ("POST", "move_volume")):
+        return container_change(cluster, ct, what, params)
+    if method == "POST" and what == "template":  # a task that the answer does not name
+        if "lock" in ct["config"]:
+            return no(f"CT is locked ({ct['config']['lock']})")
+        if any(s["name"] != "current" for s in ct.get("snapshots", [])):
+            return no("unable to create template, because CT contains snapshots")
+        if row["template"]:
+            return no("you can't convert a template to a template")
+        if running:
+            return no("you can't convert a CT to template if the CT is running")
+        ct["config"] = {**ct["config"], "template": 1, "digest": cluster.new_digest()}
+        row["template"] = 1
+        cluster.new_task(node, "vztemplate", vmid)
+        return 200, {"data": None}
+    if method == "POST" and what == "vncproxy":
+        return 200, {"data": {"port": 5902, "ticket": VNC_TICKET, "upid": cluster.new_task(node, "vncproxy", vmid), "user": OPS_USER,
+                              "cert": "-----BEGIN CERTIFICATE-----\nMIIfake\n-----END CERTIFICATE-----"}}
+    return 501, {"data": None, "message": "not mocked"}
+
+
+# what waits for the restart of a running container, beside a mount point that is there already and one that goes
+CT_WAITS = {"nameserver", "searchdomain", "features", "tty", "console", "rootfs"}
+
+
+def container_change(cluster: "Ops01Cluster", ct: dict, what: str, params: dict) -> tuple[int, object]:
+    """PUT config, PUT resize and POST move_volume, with Proxmox's own refusals. The changes are kept."""
+    row, cfg = ct["row"], ct["config"]
+    vmid, running = row["vmid"], row["status"] == "running"
+    wait = ct.setdefault("pending", {})
+    new, gone = wait.setdefault("set", {}), wait.setdefault("delete", [])
+    deleted, reverted = ([k for k in params.get(p, "").split(",") if k] for p in ("delete", "revert")) if what == "config" else ([], [])
+    values = {k: v for k, v in params.items() if k not in ("delete", "revert", "digest")} if what == "config" else {}
+
+    def no(message, status=500):
+        return status, {"data": None, "message": message + "\n"}
+
+    def disks(config):
+        return {re.split("[:,]", str(v))[1] for k, v in config.items() if re.fullmatch(r"rootfs|(mp|unused)\d+", k) and ":" in str(v)}
+
+    def flags(value):
+        return {k: v for k, _, v in (x.partition("=") for x in str(value or "").split(",") if x) if k != "nesting"}
+    if params.get("digest") not in (None, cfg.get("digest")):
+        return no("detected modified configuration - file changed by other user? Try again.")
+    if "lock" in cfg:
+        return no(f"CT is locked ({cfg['lock']})")
+    if what == "resize":
+        size = next(p for p in cfg[params["disk"]].split(",") if p.startswith("size="))
+        if not params["size"].startswith("+"):
+            return no("unable to shrink disk size")
+        grown = f"size={int(size[5:-1]) + int(params['size'][1:-1])}G"
+        ct["config"] = {**cfg, params["disk"]: cfg[params["disk"]].replace(size, grown), "digest": cluster.new_digest()}
+        return 200, {"data": cluster.new_task(row["node"], "resize", vmid)}
+    if what == "move_volume":
+        if running:
+            return no("cannot move volumes of a running container")
+        if params.get("delete") == "1" and any(s["name"] != "current" for s in ct.get("snapshots", [])):
+            return no("you can't move a volume with snapshots and delete the source")
+        return 200, {"data": cluster.new_task(row["node"], "move_volume", vmid)}
+    # what root alone may set, and what Proxmox lets the token set (env, entrypoint, ostype, arch, lock: so no refusal here)
+    if any(k.startswith("lxc") for k in values):
+        return no("Parameter verification failed.", 400)
+    if "unprivileged" in values:
+        return no("unable to modify read-only option: 'unprivileged'")
+    if {k for k in values if k == "hookscript" or k.startswith("dev")} or any(str(v).startswith("/") for k, v in values.items() if k.startswith("mp")) or (
+            "features" in values and flags(values["features"]) != flags(cfg.get("features"))) or "features" in deleted:
+        return no("Permission check failed", 403)
+    for k in [*values, *deleted]:
+        if cfg.get("protection") in (1, "1") and re.fullmatch(r"rootfs|(mp|unused)\d+", k):
+            return no(f"can't update CT {vmid} drive '{k}' - protection mode enabled")
+    for k in reverted:
+        new.pop(k, None)
+        if k in gone:
+            gone.remove(k)
+    for k, v in values.items():
+        if re.fullmatch(r"net\d+", k) and "hwaddr=" not in v:
+            cluster._pid += 1
+            v += f",hwaddr=BC:24:11:00:00:{cluster._pid % 256:02X}"
+        if m := re.fullmatch(r"([\w.-]+):(\d+)((?:,.*)?)", v if k.startswith("mp") else ""):  # a new volume
+            n = next(n for n in range(99) if f"vm-{vmid}-disk-{n}" not in disks(cfg) | disks(new))
+            v = f"{m[1]}:vm-{vmid}-disk-{n}{m[3]},size={m[2]}G"
+        for old in [o for o in cfg if o.startswith("unused") and k.startswith("mp") and cfg[o] == v.split(",")[0]]:
+            del cfg[old]
+        if k in gone:
+            gone.remove(k)
+        v = int(v) if re.fullmatch(r"\d+", v) and k not in ("hostname", "description", "tags") else v
+        if running and (k in CT_WAITS or (k.startswith("mp") and k in cfg)):
+            new[k] = v
+            if cfg.get(k) == v:
+                del new[k]
+        else:
+            new.pop(k, None)
+            cfg[k] = v
+    for k in deleted:
+        new.pop(k, None)
+        if k not in cfg:
+            continue
+        if running and (k in CT_WAITS or k.startswith("mp")):
+            gone.append(k)
+        elif k.startswith("mp"):
+            cfg[next(f"unused{n}" for n in range(99) if f"unused{n}" not in cfg)] = cfg.pop(k).split(",")[0]
+        else:
+            del cfg[k]
+    cfg["digest"] = cluster.new_digest()
+    return 200, {"data": None}
 
 
 class Cluster:
@@ -150,6 +412,8 @@ class Cluster:
         self.config_post_sync = False  # VM-01: POST config answers null (finished within background_delay)
         self.pending: dict[int, list] = {}  # VM-01: GET qemu/{vmid}/pending rows per VM (default: the config, nothing pending)
         self._pid = 0x1000
+        self.containers = example_containers()  # LXC-01: vmid -> see container_read
+        self.ct_made_with: dict = {}  # LXC-01 phase 4: options that a container has after its create, although nobody sent them
         # PROV-01
         self.created: dict[int, dict] = {}  # vmid -> {node, params, template}
         self.taken: set[int] = set()  # VMIDs someone else took meanwhile (nextid says no)
@@ -171,6 +435,11 @@ class Cluster:
                             "starttime": start, "pid": self._pid, "polls": 0, "status": "running",
                             "log": [f"starting {kind} of {vmid}", "working…"]}
         return upid
+
+    def new_digest(self) -> str:
+        """LXC-01 phase 3: a config has another one after each change."""
+        self._pid += 1
+        return f"{self._pid:040x}"
 
     def added_services(self) -> list[dict]:
         """What ha/status/current reports for the services added by HA add calls (PROV-01; OPS-01's state uses it too)."""
@@ -241,8 +510,9 @@ class Cluster:
             self.ha_added.append(params)
             vmid = int(params["sid"].split(":")[-1])
             if self.ha_starts and params.get("state", "started") == "started":
-                node = self.ha_start_node or self.created.get(vmid, {}).get("node", "node2")
-                self.new_task(node, "qmstart", vmid, user="root@pam")
+                ct = params["sid"].startswith("ct:")
+                node = self.ha_start_node or (self.containers[vmid]["row"]["node"] if ct else self.created.get(vmid, {}).get("node", "node2"))
+                self.new_task(node, "vzstart" if ct else "qmstart", vmid, user="root@pam")
             return ok(None)
         m = re.fullmatch(r"/cluster/ha/rules/([\w-]+)", path)
         if method == "PUT" and m:
@@ -284,6 +554,9 @@ class Cluster:
             if t["status"] == "stopped":
                 out["exitstatus"] = t["exitstatus"]
             return ok(out)
+        m = re.fullmatch(r"/nodes/(node\d)/lxc/(\d+)/(config|pending|status/current|snapshot|snapshot/[\w-]+/config|migrate|rrddata|interfaces)", path)
+        if m and int(m[2]) in self.containers and self.containers[int(m[2])]["row"]["node"] == m[1]:
+            return container_read(self.containers[int(m[2])], m[3], params)
         m = re.fullmatch(r"/nodes/(node\d)/qemu/(\d+)/config", path)
         if m and int(m[2]) in self.config_patch:
             status, body = answer(path, params)
@@ -297,7 +570,7 @@ class Cluster:
                 return status, body
             return ok([{"key": k, "value": v} for k, v in sorted(body["data"].items()) if k != "digest"])
         if path == "/cluster/nextid":
-            used = {r["vmid"] for r in RESOURCES if isinstance(r.get("vmid"), int)} | set(self.created) | self.taken
+            used = {r["vmid"] for r in RESOURCES if isinstance(r.get("vmid"), int)} | set(self.created) | set(self.containers) | self.taken
             if params.get("vmid"):
                 v = int(params["vmid"])
                 return (400, {"data": None, "message": f"VM {v} already exists"}) if v in used else ok(v)
@@ -333,7 +606,7 @@ class Ops01Cluster(Cluster):
         super().__init__()
         ha = load("ha_status")
         self.ha_status = copy.deepcopy(ha)
-        self.ha_resources = [{"sid": e["sid"], "state": e.get("request_state", "started"), "type": "vm",
+        self.ha_resources = [{"sid": e["sid"], "state": e.get("request_state", "started"), "type": e["sid"].split(":")[0],
                               "max_restart": e.get("max_restart", 1), "max_relocate": e.get("max_relocate", 1),
                               "digest": "abc123"} for e in ha if e.get("type") == "service"]
         self.ha_rules = copy.deepcopy(load("ha_rules"))
@@ -343,15 +616,42 @@ class Ops01Cluster(Cluster):
         self.not_backed_up = load("not_backed_up")
         self.backup_tasks = load("backup_tasks")
         self.resources = copy.deepcopy(RESOURCES)
+        for r in self.resources:  # LXC-01 phase 2: a container's line and its state are this cluster's own
+            if r["type"] == "lxc":
+                self.containers[r["vmid"]]["row"] = r
+        self.backup_configs: dict[str, str] = {}  # volume ID -> what vzdump/extractconfig answers
         self.status = copy.deepcopy(load("cluster_status"))
         self.vncproxy_answer: dict | None = None
+        self.pools = load("pools")
+        self.appliances = load("appliances")  # LXC-01 phase 4: Proxmox's list of templates to download
         self.uploads: list[dict] = []
+
+    def add_container(self, vmid: int, config: dict, *, node: str = "node2", status: str = "running", template: int = 0, **more) -> dict:
+        """LXC-01: one more container in the cluster, with a config as Proxmox answers it; `more`: see container_read."""
+        row = {"id": f"lxc/{vmid}", "type": "lxc", "vmid": vmid, "node": node, "name": config.get("hostname", f"CT{vmid}"), "status": status,
+               "template": template, "maxcpu": config.get("cores", 1), "maxmem": config.get("memory", 512) * 2**20, "maxdisk": 2**31,
+               "cpu": 0, "mem": 0, "disk": 0, "uptime": 0}
+        self.containers[vmid] = {"row": row, "config": config, **more}
+        self.resources.append(row)
+        return row
+
+    def set_container(self, vmid: int, status: str | None = None, **config) -> dict:
+        """LXC-01 phase 2: the example container in another state, or with other options (None takes one away)."""
+        ct = self.containers[vmid]
+        if status:
+            ct["row"]["status"] = status
+            ct.pop("status", None)
+        ct["config"] = {k: v for k, v in {**ct["config"], **config}.items() if v is not None}
+        return ct
 
     def services(self):
         return [e for e in self.ha_status if e.get("type") == "service"]
 
     def write(self, method, path, params):
         ok = lambda data: (200, {"data": data})  # noqa: E731
+        m = re.fullmatch(r"/nodes/(node\d)/lxc(/.*)?", path)
+        if m and method != "GET":
+            return container_write(self, method, m[1], m[2] or "", params)
         m = re.fullmatch(r"/nodes/(node\d)/qemu/(\d+)/vncproxy", path)
         if method == "POST" and m:
             upid = self.new_task(m[1], "vncproxy", m[2])
@@ -367,9 +667,9 @@ class Ops01Cluster(Cluster):
         if method == "POST" and m:
             return ok(None)
         if path == "/cluster/ha/resources" and method == "POST":
-            self.ha_resources.append({"sid": params["sid"], "state": params.get("state", "started"), "type": "vm"})
+            self.ha_resources.append({"sid": params["sid"], "state": params.get("state", "started"), "type": params["sid"].split(":")[0]})
             return super().write(method, path, params)  # PROV-01's LRM start and ha_added
-        m = re.fullmatch(r"/cluster/ha/resources/(vm:\d+)(/migrate|/relocate)?", path)
+        m = re.fullmatch(r"/cluster/ha/resources/((?:vm|ct):\d+)(/migrate|/relocate)?", path)
         if m:
             if not any(r["sid"] == m[1] for r in self.ha_resources):
                 return 500, {"data": None, "message": f"no such resource '{m[1]}'"}
@@ -394,10 +694,21 @@ class Ops01Cluster(Cluster):
             for e in self.ha_status:
                 if e.get("type") == "fencing":
                     e["armed-state"] = "armed" if path.endswith("/arm-ha") else "disarmed"
+                    e.pop("resource_mode", None)
+                    if "resource-mode" in params:
+                        e["resource_mode"] = params["resource-mode"]
             return ok(None)
+        m = re.fullmatch(r"/nodes/(node\d)/aplinfo", path)
+        if m and method == "POST":  # LXC-01
+            storage = next((s for s in load("storage_cfg") if s["storage"] == params["storage"]), {})
+            if "vztmpl" not in storage.get("content", "").split(","):
+                return 500, {"data": None, "message": f"storage '{params['storage']}' does not support templates\n"}
+            if params["template"] not in [a["template"] for a in self.appliances]:
+                return 400, {"data": None, "message": "Parameter verification failed.\n", "errors": {"template": "no such template"}}
+            return ok(self.new_task(m[1], "download", params["template"]))  # the ID is the file name (pve-manager, PVE/API2/Nodes.pm)
         m = re.fullmatch(r"/nodes/(node\d)/storage/([\w.-]+)/download-url", path)
         if m and method == "POST":
-            return ok(self.new_task(m[1], "download", ""))
+            return ok(self.new_task(m[1], "download", params["filename"]))
         m = re.fullmatch(r"/nodes/(node\d)/storage/([\w.-]+)/content/(.+)", path)
         if m and method == "DELETE":
             from urllib.parse import unquote
@@ -417,6 +728,14 @@ class Ops01Cluster(Cluster):
             return ok(self.ha_rules)
         if path == "/cluster/ha/resources":
             return ok(self.ha_resources)
+        if path == "/pools":
+            return ok(self.pools)
+        if re.fullmatch(r"/nodes/(node\d)/aplinfo", path):
+            return ok(self.appliances)
+        m = re.fullmatch(r"/nodes/(node\d)/vzdump/extractconfig", path)
+        if m:
+            text = self.backup_configs.get(params["volume"])
+            return ok(text) if text is not None else (500, {"data": None, "message": "unable to extract the config\n"})
         if path == "/cluster/ha/status/manager_status":
             return ok(SYN["ha_manager"])
         if path == "/cluster/status":
@@ -465,6 +784,8 @@ class Ops01Cluster(Cluster):
                 rows += [{k: v for k, v in t.items() if k != "log"} for t in self.backup_tasks if t["node"] == node]
             if "typefilter" in params:
                 rows = [r for r in rows if r["type"] == params["typefilter"]]
+            if params.get("source") == "active":  # pve-manager, PVE/API2/Tasks.pm: a running one is RUNNING here; one that has just ended can still be there
+                rows = [{**r, "status": r.get("status", "RUNNING")} for r in mine]
             if params.get("source") == "archive":  # ended tasks only
                 rows = [r for r in rows if r.get("endtime")]
             if "until" in params:

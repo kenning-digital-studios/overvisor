@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { aptRepositories } from './aptRepositories.mjs'
 
 export function createOps01(ctx) {
-  const { root, F, resources, guestState, startTask, haStatusOf, OPS_USER, ME, sessionResources } = ctx
+  const { root, F, resources, guestState, startTask, haStatusOf, OPS_USER, ME, sessionResources, ctTasks = [], ctPlan = () => ({}), ctVmMove = () => ({ along: [] }), ctUnknown = () => undefined } = ctx
   const SYN = JSON.parse(readFileSync(join(root, 'fixtures/ops01-synthetic/mock.json'), 'utf8'))
   // UI-05: node1's example apt/repositories, served for every node, as api/tests/pvemock.py
   const APT = JSON.parse(readFileSync(join(root, 'fixtures/acme-lab/apt-repositories-node1.json'), 'utf8'))
@@ -132,7 +132,9 @@ export function createOps01(ctx) {
     if (path === '/cluster/ha/manager') return env(SYN.ha_manager)
     if ((m = /^\/nodes\/(node\d)\/storage\/([A-Za-z0-9_.-]+)\/content$/.exec(path))) {
       const kind = query.get('content') ?? 'iso'
-      const rows = contentOf(S, m[2]).filter((r) => r.content === kind).sort((a, b) => b.ctime - a.ctime)
+      // LXC-01: a row with `nodes` is in the directory of these nodes only (`local` is each node's own)
+      const now = () => contentOf(S, m[2]).filter((r) => r.content === kind && (!r.nodes || r.nodes.includes(m[1]))).map(({ nodes: _n, ...r }) => r).sort((a, b) => b.ctime - a.ctime)
+      const rows = S.contentCache ? S.contentCache.read(`${m[1]} ${m[2]} ${kind}`, now) : now()
       const loc = kind === 'backup' ? locations(m[1]).find((l) => l.storages.includes(m[2])) : null
       return env(loc ? rows.map((r) => { const b = oneBackup(r, loc, m[2]); return { ...b, volid: r.volid, storage: m[2], restore_via: b.storage } }) : rows)
     }
@@ -213,7 +215,7 @@ export function createOps01(ctx) {
         }
         om = pool.length ? { kind: 'moves', targets: pool.sort() } : { kind: 'no_target' }
       }
-      return { ...row, on_maintenance: om }
+      return { ...row, on_maintenance: om, ...(r.type === 'lxc' ? ctPlan(S, r.vmid, om) : {}) }
     }).sort((a, b) => (a.template - b.template) || String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()) || a.vmid - b.vmid)
     const remaining = services.filter((s) => s.node === node && (s.request_state === 'started' || s.request_state === 'enabled')).map((s) => s.sid)
     return { node, maintenance: inMaint, guests, remaining, empty: remaining.length === 0, candidates: online,
@@ -222,7 +224,7 @@ export function createOps01(ctx) {
   }
 
   function activity(S, query) {
-    const tasks = S.tasks.map((t) => ({ key: t.upid, source: 'cluster', time: t.starttime, user: t.user, action: t.type, task_type: t.type, node: t.node, vmid: /^\d+$/.test(t.id) ? Number(t.id) : null, status: t.endtime ? (t.status === 'OK' ? 'ok' : 'failed') : 'running', detail: t.endtime && t.status !== 'OK' ? t.status : null, upid: t.upid, finished: t.endtime ?? null, by: t.by ?? null }))
+    const tasks = [...S.tasks, ...ctTasks].map((t) => ({ key: t.upid, source: 'cluster', time: t.starttime, user: t.user, action: t.type, task_type: t.type, node: t.node, vmid: /^\d+$/.test(t.id) ? Number(t.id) : null, status: t.endtime ? (t.status === 'OK' ? 'ok' : 'failed') : 'running', detail: t.endtime && t.status !== 'OK' ? t.status : null, upid: t.upid, finished: t.endtime ?? null, by: t.by ?? null }))
     const synth = Object.entries(SYN.tasks).flatMap(([node, list]) => list.map((t) => ({ key: t.upid, source: 'cluster', time: t.starttime, user: t.user, action: t.type, task_type: t.type, node, vmid: /^\d+$/.test(t.id ?? '') ? Number(t.id) : null, status: t.status === 'OK' ? 'ok' : /^WARNINGS/.test(t.status ?? '') ? 'warning' : 'failed', detail: t.status === 'OK' ? null : t.status, upid: t.upid, finished: t.endtime ?? null, by: null })))
     const admin = ME[S.role]?.roles.includes('admin')
     let rows = [...(admin ? st(S).audit : []), ...tasks, ...synth]
@@ -262,22 +264,45 @@ export function createOps01(ctx) {
       .sort((a, b) => a.vuln - b.vuln || (sev[a.severity] ?? 5) - (sev[b.severity] ?? 5) || a.name.localeCompare(b.name) || String(a.labels.unit ?? '').localeCompare(String(b.labels.unit ?? '')))
   }
 
+  /** A console ticket: for a VM here, for a container in mock-lxc02.mjs. */
+  function ticketFor(S, node, vmid) {
+    const ticket = randomBytes(32).toString('base64url')
+    const port = 5900 + (vmid % 100)
+    st(S).tickets.set(ticket, { node, vmid, port, exp: Date.now() + 30_000, user: ME[S.role].user })
+    return { port, ticket, expires_in: 30 }
+  }
+
+  /** An HA rule as Proxmox keeps it, from a request's body; `now`: the rule that it changes. */
+  function ruleOf(body, now = {}) {
+    const flag = (k) => (k in body ? (body[k] ? { [k]: 1 } : {}) : now[k] ? { [k]: now[k] } : {})
+    const { strict: _s, disable: _d, ...rest } = now
+    return { ...rest, rule: now.rule ?? body.rule, type: body.type ?? now.type, resources: body.resources?.join(',') ?? now.resources,
+      ...(body.nodes ? { nodes: body.nodes.map((n) => (n.priority != null ? `${n.node}:${n.priority}` : n.node)).join(',') } : {}),
+      ...(body.affinity ? { affinity: body.affinity } : {}), ...(body.comment ? { comment: body.comment } : {}), ...flag('strict'), ...flag('disable') }
+  }
   // ---- writes (the session's checks have run: intent header, admin, writes configured) ----
   function write(S, req, path, query, body) {
     let m
-    const me = ME[S.role]
     if ((m = /^\/vms\/(node\d)\/(\d+)\/console$/.exec(path)) && req.method === 'POST') {
       const g = guestState(S, Number(m[2]))
       if (!g) return refuse(404, 'not_found', 'No such VM')
+      // LXC-01: as app/writes.py guest()
+      if (resources.some((r) => r.type === 'lxc' && r.vmid === Number(m[2]))) return refuse(400, 'bad_request', 'This is a container: use its own actions')
       if (g.node !== m[1]) return refuse(409, 'moved', `VM moved to ${g.node}`, { node: g.node })
       if (g.status !== 'running' && g.status !== 'paused') return refuse(409, 'not_running', `VM ${m[2]} is ${g.status}`)
-      const ticket = randomBytes(32).toString('base64url')
-      const port = 5900 + (Number(m[2]) % 100)
-      st(S).tickets.set(ticket, { node: m[1], vmid: Number(m[2]), port, exp: Date.now() + 30_000, user: me.user })
-      return ok({ port, ticket, expires_in: 30 })
+      return ok(ticketFor(S, m[1], Number(m[2])))
     }
     if ((m = /^\/nodes\/(node\d)\/maintenance$/.exec(path)) && req.method === 'PUT') {
       if (typeof body?.enable !== 'boolean') return refuse(400, 'bad_request', [{ field: 'enable', msg: 'Input should be a valid boolean' }])
+      // LXC-01: as nodes.py: not while a running HA container cannot move
+      const blocked = body.enable ? plan(S, m[1]).guests.filter((g) => g.on_maintenance.kind === 'blocked') : []
+      const unknown = blocked.map((g) => ctUnknown(S, g.vmid, 'snapshots')).find(Boolean)
+      if (unknown) return unknown
+      if (blocked.length) {
+        const texts = blocked.flatMap((g) => g.on_maintenance.blockers.map((b) => `${g.name} cannot move, because ${b}. Proxmox would shut it down and keep it down for the whole maintenance.`))
+        const only = blocked.every((g) => g.on_maintenance.blockers.every((b) => b.startsWith('Snapshot ')))
+        return refuse(409, 'migrate_blocked', `${texts.join(' ')} ${only ? 'Delete the snapshots, or set' : 'Set'} its HA state to ignored (it then stays on the node and runs).`, { blockers: blocked.flatMap((g) => g.on_maintenance.blockers.map((b) => `${g.name}: ${b}`)), sids: blocked.map((g) => g.sid) })
+      }
       if (body.enable) st(S).maintenance.add(m[1]); else st(S).maintenance.delete(m[1])
       audit(S, body.enable ? 'maintenance on' : 'maintenance off', { node: m[1] }, 'ok')
       return ok({ ok: true })
@@ -301,18 +326,21 @@ export function createOps01(ctx) {
     if (path === '/cluster/ha/resources' && req.method === 'POST') {
       const no = haStopRefused(body.sid)
       if (no) return no
-      const { confirm: _c, ...cfg } = body
+      const { confirm: _c, restart: _r, ...cfg } = body
       st(S).haCfg[body.sid] = cfg
       audit(S, 'HA add', { vmid: Number(body.sid.slice(3)) }, 'ok')
       return ok({ ok: true })
     }
     if ((m = /^\/cluster\/ha\/resources\/(vm%3A|vm:)(\d+)(\/migrate|\/relocate)?$/.exec(path))) {
       const sid = `vm:${m[2]}`
-      if (m[3]) return ok({ 'blocking-resources': [] })
+      if (m[3]) { // ha.py move_answer
+        const { refused, along, restart } = ctVmMove(S, sid, body.node, body)
+        return refused ?? ok({ requested_node: body.node, blocking: [], comigrated: along, ...(restart ? { restart } : {}) })
+      }
       if (req.method === 'PUT') {
         const no = haStopRefused(sid)
         if (no) return no
-        const { confirm: _c, ...cfg } = body
+        const { confirm: _c, restart: _r, ...cfg } = body
         st(S).haCfg[sid] = { ...st(S).haCfg[sid], ...cfg }
         return ok({ ok: true })
       }
@@ -320,12 +348,16 @@ export function createOps01(ctx) {
     }
     if (path === '/cluster/ha/rules' && req.method === 'POST') {
       if (st(S).rules.some((r) => r.rule === body.rule)) return refuse(502, 'pve_refused', `rule '${body.rule}' already defined`)
-      st(S).rules.push({ rule: body.rule, type: body.type, resources: body.resources.join(','), ...(body.nodes ? { nodes: body.nodes.map((n) => (n.priority != null ? `${n.node}:${n.priority}` : n.node)).join(',') } : {}), ...(body.affinity ? { affinity: body.affinity } : {}), ...(body.strict ? { strict: 1 } : {}), ...(body.comment ? { comment: body.comment } : {}) })
+      st(S).rules.push(ruleOf(body))
       return ok({ ok: true })
     }
     if ((m = /^\/cluster\/ha\/rules\/([A-Za-z][A-Za-z0-9_-]+)$/.exec(path))) {
       if (req.method === 'DELETE') { st(S).rules = st(S).rules.filter((r) => r.rule !== m[1]); return ok({ ok: true }) }
-      if (req.method === 'PUT') return ok({ ok: true })
+      if (req.method === 'PUT') {
+        const now = st(S).rules.find((r) => r.rule === m[1])
+        if (now) st(S).rules = st(S).rules.map((r) => (r === now ? ruleOf(body, now) : r))
+        return ok({ ok: true })
+      }
     }
     if (path === '/cluster/ha/arm' && req.method === 'POST') { st(S).armed = true; return ok({ ok: true }) }
     if (path === '/cluster/ha/disarm' && req.method === 'POST') {
@@ -422,7 +454,7 @@ export function createOps01(ctx) {
     server.on('upgrade', (req, socket) => {
       const url = new URL(req.url, 'http://127.0.0.1')
       // CLU-01: /api/v1/clusters/acme-lab/vms/… (the cluster-scoped path) or the old alias
-      const m = /^\/api\/v1\/(?:clusters\/acme-lab\/)?vms\/(node\d)\/(\d+)\/console\/ws$/.exec(url.pathname)
+      const m = /^\/api\/v1\/(?:clusters\/acme-lab\/)?(?:vms|cts)\/(node\d)\/(\d+)\/console\/ws$/.exec(url.pathname)
       const S = sessionOf(req)
       const fail = () => { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); socket.destroy() }
       if (!m || !req.headers.origin || !req.headers['sec-websocket-key']) return fail()
@@ -502,5 +534,5 @@ export function createOps01(ctx) {
     })
   }
 
-  return { read, write, attachConsole, dropConsole, st, SYN, aptCase }
+  return { read, write, attachConsole, dropConsole, st, ruleOf, SYN, aptCase, ticket: ticketFor }
 }

@@ -9,7 +9,7 @@
 - Never cached.
 - Every write goes through `call`, which needs an open AuditRecord: the "attempt" line is already on disk, so there
   is no way to change anything from here without an audit trail (tests/test_static.py checks the source).
-- One exception, read only: `migrate_precondition` sends `GET /nodes/{node}/qemu/{vmid}/migrate` (the migrate dialog's
+- One exception, read only: `migrate_precondition` sends `GET /nodes/{node}/{qemu|lxc}/{vmid}/migrate` (the migrate dialog's
   check). apidoc requires VM.Migrate on /vms/{vmid} for it, which the read token (PVEAuditor) does not have, so it
   uses this token; it is GET only, on that one path, and not audited (it changes nothing).
 - OPS-01 adds two more ways out, both needing an open AuditRecord like `call`: `upload` (an ISO or template streamed
@@ -38,6 +38,7 @@ from websockets.asyncio.client import connect as ws_connect
 from .audit import AuditRecord
 from .config import ConfigError, read_token
 from .inputs import text_problem
+from .lxcpolicy import check_call
 from .pve import SAFE_PARAM, SAFE_PATH, TASK_PATH, PveHttpError, PveUnauthorized, PveUnreachable, current_stats
 
 log = logging.getLogger("overvisor.pve")
@@ -46,16 +47,17 @@ METHODS = ("GET", "POST", "PUT", "DELETE")
 # app/inputs.py (PROV-01 review M1: also format characters and every space but U+0020).
 SAFE_VALUE = re.compile("^[^\x00-\x1f\x7f-\x9f\u2028\u2029]{0,8192}\\Z")  # one line: no control characters at all
 SAFE_TEXT = re.compile("^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029]{0,8192}\\Z")  # multi-line text: \t \n \r allowed
-MULTILINE_KEYS = frozenset({"description"})  # qemu config `description` and the snapshot `description`
+MULTILINE_KEYS = frozenset({"description", "ssh-public-keys"})  # `description` of a guest and a snapshot; one key per line (LXC-01: lxcpolicy reads each)
 # UI-02b: GET storage/{s}/content?content=backup, the one other read made with the ops token (below).
 BACKUP_CONTENT_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/content\Z")
-MIGRATE_CHECK_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/qemu/[0-9]{3,9}/migrate\Z")
+MIGRATE_CHECK_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:qemu|lxc)/[0-9]{3,9}/migrate\Z")
 UPLOAD_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/upload\Z")
-CONSOLE_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/qemu/[0-9]{3,9}/vncwebsocket\Z")
+CONSOLE_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:qemu|lxc)/[0-9]{3,9}/vncwebsocket\Z")
 UPLOAD_FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\Z")  # what may go into the multipart header
 VNC_TICKET = re.compile(r"^[!-~]{1,512}\Z")  # printable ASCII, no space (apidoc: maxLength 512)
-# cluster/ha/resources/vm:<vmid>[/migrate|/relocate]: the one HA path with a colon (OPS-01).
-HA_SID_PATH = re.compile(r"^/cluster/ha/resources/vm:[0-9]{3,9}(/migrate|/relocate)?\Z")
+# cluster/ha/resources/vm:<vmid>[/migrate|/relocate]: the one HA path with a colon (OPS-01). A container (ct:<vmid>, LXC-01) cannot
+# move live: relocate only.
+HA_SID_PATH = re.compile(r"^/cluster/ha/resources/(?:vm:[0-9]{3,9}(/migrate|/relocate)?|ct:[0-9]{3,9}(/relocate)?)\Z")
 # DELETE storage/{s}/content/{volume}: the volume ID percent-encoded into one path segment (OPS-01).
 VOLUME_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/content/"
                          r"[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]%3A(iso|vztmpl)%2F[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\Z")
@@ -63,6 +65,7 @@ VOLUME_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z
 
 class PveWriteUncertain(PveUnreachable):
     """The request was (or may have been) sent and no answer came back. It is not retried anywhere."""
+    note = ""  # what the caller adds to the answer, such as which guest it asked for (LXC-01 phase 4)
 
 
 class UploadIncomplete(PveWriteUncertain):
@@ -156,9 +159,9 @@ class PveOpsClient:
                 return await self._send(method, path, form, only)
             raise
 
-    async def migrate_precondition(self, node: str, vmid: int, target: str | None) -> Any:
-        """GET …/qemu/{vmid}/migrate: read only, not audited (see the module docstring)."""
-        path = f"/nodes/{node}/qemu/{vmid}/migrate"
+    async def migrate_precondition(self, node: str, vmid: int, target: str | None, kind: str = "qemu") -> Any:
+        """GET …/{qemu|lxc}/{vmid}/migrate: read only, not audited (see the module docstring)."""
+        path = f"/nodes/{node}/{kind}/{vmid}/migrate"
         if not MIGRATE_CHECK_PATH.fullmatch(path):
             raise ValueError("unsafe path")
         form = {}
@@ -228,6 +231,7 @@ class PveOpsClient:
                     or text_problem(v, multiline=multiline) is not None):
                 raise ValueError("unsafe parameter")
             form[k] = v
+        check_call(method, path, form)  # LXC-01, rule 4: the calls about containers are a fixed list
         return await self._send_authed(method, path, form, only)
 
     async def _send(self, method: str, path: str, form: dict[str, str], only: str | None = None,
@@ -270,9 +274,12 @@ class PveOpsClient:
                             endpoint, resp.status_code)
                 raise PveUnauthorized(resp.status_code)
             if resp.status_code != 200:
-                msg = _clip(body.get("message") if isinstance(body, dict) else "") or _clip(resp.reason_phrase)
+                # LXC-01, rule 10: this text becomes the audit line's error, the activity page's detail and a job step's detail.
+                # log_line before _clip: _clip takes out the line breaks and colour codes that show it where a word begins.
+                from .lxcview import log_line  # not at the top: lxcview imports hardware, which imports this module
+                msg = _clip(log_line(body.get("message") if isinstance(body, dict) else "")) or _clip(log_line(resp.reason_phrase))
                 errs = body.get("errors") if isinstance(body, dict) else None
-                errors = {_clip(k, 40): _clip(v, 200) for k, v in errs.items()} if isinstance(errs, dict) else {}
+                errors = {_clip(k, 40): _clip(log_line(v), 200) for k, v in errs.items()} if isinstance(errs, dict) else {}
                 raise PveWriteRefused(resp.status_code, msg or f"Proxmox answered {resp.status_code}", errors)
             return body.get("data") if isinstance(body, dict) else None
         raise PveUnreachable("no Proxmox endpoint could be connected for the write")
@@ -327,11 +334,11 @@ class PveOpsClient:
             raise UploadIncomplete("the upload was cut off") from None
 
     async def console(self, record: AuditRecord, node: str, vmid: int, port: int, vncticket: str,
-                      endpoint: str) -> "ConsoleSocket":
-        """Open the websocket to `…/qemu/{vmid}/vncwebsocket` on the node's own endpoint with the ops token. The
+                      endpoint: str, kind: str = "qemu") -> "ConsoleSocket":
+        """Open the websocket to `…/{qemu|lxc}/{vmid}/vncwebsocket` on the node's own endpoint with the ops token. The
         vncticket comes from this API's own vncproxy call and goes only into this URL, never to the browser."""
         self._check_record(record)
-        path = f"/nodes/{node}/qemu/{vmid}/vncwebsocket"
+        path = f"/nodes/{node}/{kind}/{vmid}/vncwebsocket"
         if not CONSOLE_PATH.fullmatch(path) or not 5900 <= port <= 5999 or not VNC_TICKET.fullmatch(vncticket):
             raise ValueError("unsafe console request")
         if endpoint not in self.endpoints:

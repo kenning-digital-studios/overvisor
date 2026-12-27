@@ -288,6 +288,34 @@ def test_digest_conflict_reported_by_proxmox(admin, upstream):
     assert len(sent(upstream)) == 1
 
 
+def page(client, upstream):
+    """What the VM's page reads: [cores in the config, cores in the pending list], and how many reads of the two reached Proxmox."""
+    n = len(upstream.calls)
+    cores = client.get("/api/v1/vms/node2/218").json()["data"]["config"]["cores"]
+    rows = client.get("/api/v1/vms/node2/218/pending").json()["data"]
+    return [cores, next(r["value"] for r in rows if r["key"] == "cores")], len([c for c in upstream.calls[n:] if c.url.path.endswith(("218/config", "218/pending"))])
+
+
+@pytest.mark.parametrize("by_proxmox", [False, True], ids=["our check", "Proxmox"])
+def test_the_page_is_read_again_after_a_conflict(admin, upstream, by_proxmox):
+    """LXC-01 (S4): the config and the pending list are kept for 10 seconds; after a conflict the next read is a fresh one all the same."""
+    before, _ = page(admin, upstream)
+    upstream.cluster.config_patch[218] = {"cores": 7, **({} if by_proxmox else {"digest": "e" * 40})}  # somebody else's change
+    assert page(admin, upstream) == (before, 0) and before != [7, 7]
+    if by_proxmox:
+        upstream.override = lambda path, p: (500, {"data": None, "message": "detected modified configuration - file changed by other user?\n"}) if "digest" in p else None
+    r = admin.put(HW218, headers=H, json={"changes": {"cores": 2}, "digest": D218})
+    assert (r.status_code, r.json()["error"]) == (409, "conflict") and len(sent(upstream)) == by_proxmox
+    assert page(admin, upstream) == ([7, 7], 2)
+
+
+def test_another_refusal_leaves_what_was_read(admin, upstream):
+    before, _ = page(admin, upstream)
+    r = admin.put(HW218, headers=H, json={"changes": {"net0": {"model": "virtio", "bridge": "vmbr9"}}, "digest": D218})
+    assert (r.status_code, r.json()["error"]) == (400, "bad_request")
+    assert page(admin, upstream) == (before, 0)
+
+
 GUARD = [
     ({"net0": {"model": "virtio", "bridge": "vmbr9"}}, 400, "no bridge vmbr9"),
     ({"cpu": {"type": "Pentium"}}, 400, "not a CPU model"),
@@ -440,6 +468,13 @@ def test_pending_never_shows_cipassword(make, upstream):
     assert "fakehash" not in r.text
     assert rows == [{"key": "cores", "value": "4", "pending": "6"}, {"key": "cipassword", "set": True, "pending_set": True},
                     {"key": "memory", "value": "12288"}, {"key": "serial0", "value": "socket", "delete": 1}]
+
+
+def test_the_pending_answer_of_a_vm_has_no_digest_field(make, upstream):
+    """LXC-01: only a container's has one. A row `digest`, should Proxmox list it, stays a row as before."""
+    upstream.cluster.pending[218] = [{"key": "cores", "value": "4"}, {"key": "digest", "value": D218}]
+    body = make(role="viewer").get("/api/v1/vms/node2/218/pending").json()
+    assert set(body) == {"data", "fetched_at", "stale"} and body["data"] == upstream.cluster.pending[218]
 
 
 # ---- hostpci: mapping only ----

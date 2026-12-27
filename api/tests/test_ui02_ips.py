@@ -96,12 +96,12 @@ def test_the_list_every_running_vm_one_reason_each_never_failing(make, upstream)
     r = make().get("/api/v1/ips")
     assert r.status_code == 200
     rows = r.json()["data"]
-    assert len(rows) == 23  # the 23 running VMs; templates and containers are not asked
+    assert len(rows) == 26  # the 23 running VMs and (LXC-01) the 3 running containers; templates are not asked
     by = {x["vmid"]: x for x in rows}
     assert 901 not in by and 902 not in by
     assert by[258]["reason"] == "not configured"
     assert by[231]["reason"] == "not running"
-    assert sum(1 for x in rows if x["reason"] is None) == 21
+    assert sum(1 for x in rows if x["reason"] is None) == 24
     assert by[210]["node"] == "node5" and all("fetched_at" in x for x in rows)
 
 

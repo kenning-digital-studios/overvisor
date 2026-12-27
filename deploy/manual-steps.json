@@ -185,6 +185,15 @@
       "check": "host_nginx_routes cluster"
     },
     {
+      "id": "lxc01-host-nginx-ct-console",
+      "work_order": "LXC-01",
+      "introduced_in": "2026-12-26",
+      "description": "host nginx: the console websocket regex also matches a container's console, /api/v1/cts/…/console/ws and /api/v1/clusters/<cid>/cts/…/console/ws",
+      "docs": "§16",
+      "host_file": "deploy/nginx-overvisor.conf",
+      "check": "host_nginx_routes ct"
+    },
+    {
       "id": "clu01-clusters-file",
       "work_order": "CLU-01",
       "introduced_in": "2026-12-15",

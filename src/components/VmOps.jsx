@@ -4,6 +4,8 @@ import { ShieldCheck, ShieldOff, ShieldPlus } from 'lucide-react'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from '../lib/router'
 import { IS_LIVE, ops } from '../data'
+import { guestWord } from '../lib/ct'
+import { alongOf, isCtBackup } from '../lib/ctActions'
 import { trackTask } from '../lib/taskStore'
 import { toast } from '../lib/toasts'
 import { invalidate } from '../lib/invalidate'
@@ -13,6 +15,9 @@ import { formatBytes } from '../lib/format'
 import { formatTimestamp } from '../lib/time'
 import { confirmMatches } from '../lib/confirm'
 import ConfirmDialog, { ConfirmForm } from './ConfirmDialog'
+import { CtRestoreForm } from './ct/CtForms'
+import CtMigrateDialog, { haMoveToast } from './ct/CtMigrateDialog'
+import { HaConfirmDialog, HaRestartNote, useHaRestart } from './ct/HaRestart'
 import Dialog from './Dialog'
 import { SlotFooter } from './FooterSlot'
 import { GatedButton, SubmitButton, focusProblem, useWriteGate } from './Gated'
@@ -54,14 +59,14 @@ function done(what) {
   invalidate({})
 }
 
-/** HA on the VM page: state, requested state, rules naming it; add, change, move, remove. */
-export function VmHa({ vm, fleet }) {
-  const sid = `vm:${vm.vmid}`
+/** HA on the VM page: state, requested state, rules naming it; add, change, move, remove. `ctWhy`: why a container's HA cannot be changed. */
+export function VmHa({ vm, fleet, ctWhy = null }) {
+  const sid = `${vm.kind}:${vm.vmid}`
   const svc = fleet.haStatus.find((h) => h.type === 'service' && h.sid === sid)
   const rules = rulesFor(fleet.haRules, sid)
   const [dialog, setDialog] = useState(null)
   const nodes = fleet.nodes.filter((n) => n.status === 'online' && n.node !== (svc?.node ?? vm.node)).map((n) => n.node)
-  const canChange = vm.kind === 'vm' ? null : 'Containers (LXC) are out of scope for changes'
+  const canChange = ctWhy
   const panel = usePanel()
   const gate = useWriteGate()
   // UI-03: one visible reason for the whole row of HA buttons (each points at it), not one under each
@@ -80,7 +85,7 @@ export function VmHa({ vm, fleet }) {
               <ShieldCheck aria-hidden="true" className="h-4 w-4" />Change
             </GatedButton>
             <GatedButton className={btnNeutral} testid="ha-migrate" reason={canChange ?? (nodes.length ? null : 'no other online node')} reasonAt={svc && shared ? 'ha-why' : null} onClick={() => setDialog('migrate')} label="Move through HA"
-              tip="Asks the HA manager to move it (online migration if it runs); HA rules still apply.">
+              tip={vm.kind === 'ct' ? 'Asks the HA manager to move it: a running container is shut down, moved and started again. HA rules still apply.' : 'Asks the HA manager to move it (online migration if it runs); HA rules still apply.'}>
               Move through HA
             </GatedButton>
             <GatedButton className={btnNeutral} testid="ha-remove" reason={canChange} reasonAt={svc && shared ? 'ha-why' : null} onClick={() => setDialog('remove')} label="Remove from HA">
@@ -101,9 +106,9 @@ export function VmHa({ vm, fleet }) {
           <div><dt className={`text-xs uppercase ${muted}`}>Node</dt><dd>{svc.node}</dd></div>
           <div><dt className={`text-xs uppercase ${muted}`}>Restarts / relocations</dt><dd>{svc.max_restart ?? 1} / {svc.max_relocate ?? 1}</dd></div>
           <div className="col-span-2"><dt className={`text-xs uppercase ${muted}`}>Automatic rebalancing</dt>
-            <dd data-testid="ha-auto-rebalance">{autoRebalanceOf(svc) ? 'May be moved by Proxmox CRS when it rebalances' : 'Kept out of automatic rebalancing (CRS does not move it, nor guests it has a positive affinity with)'}</dd></div>
+            <dd data-testid="ha-auto-rebalance">{autoRebalanceOf(svc) ? `May be moved by Proxmox CRS when it rebalances${vm.kind === 'ct' ? '; a running container restarts' : ''}` : 'Kept out of automatic rebalancing (CRS does not move it, nor guests it has a positive affinity with)'}</dd></div>
         </dl>
-      ) : <p className={`text-sm ${muted}`}>Not HA-managed: if {vm.node} fails, nothing restarts this VM elsewhere.</p>}
+      ) : <p className={`text-sm ${muted}`}>Not HA-managed: if {vm.node} fails, nothing restarts this {vm.kind === 'ct' ? 'container' : 'VM'} elsewhere.</p>}
       {rules.length > 0 && (
         <div>
           <h3 className={`text-xs font-medium uppercase ${muted}`}>Rules</h3>
@@ -114,11 +119,11 @@ export function VmHa({ vm, fleet }) {
       )}
       {dialog === 'add' && <HaResourceDialog sid={sid} vm={vm} onClose={() => setDialog(null)} />}
       {dialog === 'change' && <HaResourceDialog sid={sid} vm={vm} svc={svc} onClose={() => setDialog(null)} />}
-      {dialog === 'migrate' && <HaMoveDialog sid={sid} vm={vm} nodes={nodes} onClose={() => setDialog(null)} />}
+      {dialog === 'migrate' && <HaMoveDialog sid={sid} vm={vm} nodes={nodes} fleet={fleet} onClose={() => setDialog(null)} />}
       {dialog === 'remove' && (
-        <ConfirmDialog title={`Remove ${vm.name} from HA?`} confirmLabel="Remove from HA" testid="ha-remove-dialog"
+        <HaConfirmDialog title={`Remove ${vm.name} from HA?`} confirmLabel="Remove from HA" testid="ha-remove-dialog"
           summary={<p>HA stops watching {vm.name}: it keeps running or stays stopped as it is now, but nothing restarts it if {svc?.node ?? vm.node} fails. Rules naming it lose it too.</p>}
-          onConfirm={async () => { await ops.haRemove(sid, { purge: true }); done(`Removed ${vm.name} from HA`) }} onClose={() => setDialog(null)} />
+          onConfirm={async (ack) => { await ops.haRemove(sid, { purge: true, ...ack }); done(`Removed ${vm.name} from HA`) }} onClose={() => setDialog(null)} />
       )}
       {panel && <SlotFooter><button type="button" className={btnNeutral} onClick={panel.close} data-testid="panel-done">Close</button></SlotFooter>}
     </section>
@@ -165,8 +170,8 @@ function HaResourceForm({ sid: sid0, vm: vm0, svc = null, onClose, choices = nul
   const id = useId()
   const [picked, setPicked] = useState(vm0.vmid)
   const chosen = choices?.find((g) => g.vmid === picked)
-  const vm = chosen ? { vmid: chosen.vmid, name: chosen.name, node: chosen.node, status: chosen.status, kind: 'vm' } : vm0
-  const sid = chosen ? `vm:${chosen.vmid}` : sid0
+  const vm = chosen ? { vmid: chosen.vmid, name: chosen.name, node: chosen.node, status: chosen.status, kind: chosen.type === 'lxc' ? 'ct' : 'vm' } : vm0
+  const sid = chosen ? `${vm.kind}:${chosen.vmid}` : sid0
   const [state, setState] = useState(requestedOf(svc) ?? 'started')
   const [maxRestart, setMaxRestart] = useState(String(svc?.max_restart ?? 1))
   const [maxRelocate, setMaxRelocate] = useState(String(svc?.max_relocate ?? 1))
@@ -185,6 +190,8 @@ function HaResourceForm({ sid: sid0, vm: vm0, svc = null, onClose, choices = nul
   const stopping = (state === 'stopped' || state === 'disabled') && (!svc || 'state' in changes)
   const needName = stopping && (vm.status === 'running' || error?.code === 'confirm_mismatch')
   const nameOk = !needName || confirmMatches(typed, vm.name)
+  // LXC-01: a setting may let HA move a running container (this one, or one that stays with it): the API knows, and asks
+  const restart = useHaRestart(false, JSON.stringify([sid, state, maxRestart, maxRelocate, failback, autoRebalance, comment]))
   const submit = async (e) => {
     e.preventDefault()
     if (!nameOk) { focusProblem(document.querySelector(`#${CSS.escape(id)} input[aria-label^="Type "]`)); return }
@@ -198,11 +205,11 @@ function HaResourceForm({ sid: sid0, vm: vm0, svc = null, onClose, choices = nul
     try {
       if (svc) {
         if (!Object.keys(changes).length) { onClose(); return }
-        await ops.haUpdate(sid, { ...changes, ...(svc.digest ? { digest: svc.digest } : {}), ...(needName ? { confirm: typed } : {}) })
+        await restart.guard(() => ops.haUpdate(sid, { ...changes, ...(svc.digest ? { digest: svc.digest } : {}), ...(needName ? { confirm: typed } : {}), ...restart.body }))
       } else {
         // BAL-01: auto_rebalance only when it is off (Proxmox's default is on)
-        await ops.haAdd({ sid, state, max_restart: Number(maxRestart), max_relocate: Number(maxRelocate), failback, ...(comment ? { comment } : {}),
-          ...(autoRebalance !== autoNow ? { auto_rebalance: autoRebalance } : {}), ...(needName ? { confirm: typed } : {}) })
+        await restart.guard(() => ops.haAdd({ sid, state, max_restart: Number(maxRestart), max_relocate: Number(maxRelocate), failback, ...(comment ? { comment } : {}),
+          ...(autoRebalance !== autoNow ? { auto_rebalance: autoRebalance } : {}), ...(needName ? { confirm: typed } : {}), ...restart.body }))
       }
       done(svc ? `Changed HA settings of ${vm.name}` : `Added ${vm.name} to HA (${state})`)
       onClose()
@@ -220,9 +227,9 @@ function HaResourceForm({ sid: sid0, vm: vm0, svc = null, onClose, choices = nul
           </p>
         )}
         {choices && (
-          <label className="block space-y-1"><span className="font-medium">VM</span>
+          <label className="block space-y-1"><span className="font-medium">Guest</span>
             <select value={picked} onChange={(e) => setPicked(Number(e.target.value))} className={`w-full ${input}`} data-testid="ha-add-vm">
-              {choices.map((g) => <option key={g.vmid} value={g.vmid}>{g.name} ({g.vmid}, {g.node})</option>)}
+              {choices.map((g) => <option key={g.vmid} value={g.vmid}>{g.name} ({guestWord(g.type)} {g.vmid}, {g.node})</option>)}
             </select></label>
         )}
         <fieldset className="space-y-2">
@@ -241,9 +248,10 @@ function HaResourceForm({ sid: sid0, vm: vm0, svc = null, onClose, choices = nul
             <input type="number" min={0} max={10} value={maxRelocate} onChange={(e) => setMaxRelocate(e.target.value)} className={`w-full ${input}`} /></label>
         </div>
         <label className="flex gap-2"><input type="checkbox" checked={failback} onChange={(e) => setFailback(e.target.checked)} />
-          <span>Fail back: return to the preferred node (by node-affinity priority) when it comes back</span></label>
+          <span>Fail back: return to the preferred node (by node-affinity priority) when it comes back{vm.kind === 'ct' ? ': a running container restarts' : ''}</span></label>
         <label className="flex gap-2"><input type="checkbox" checked={autoRebalance} onChange={(e) => setAutoRebalance(e.target.checked)} data-testid="ha-auto-rebalance-input" />
-          <span>May be moved by automatic rebalancing <span className={`block text-xs ${muted}`}>Off: Proxmox CRS never moves it to even out load (nor guests with a positive affinity to it); HA still recovers it when its node fails.</span></span></label>
+          <span>May be moved by automatic rebalancing{vm.kind === 'ct' ? ': a running container restarts' : ''} <span className={`block text-xs ${muted}`}>Off: Proxmox CRS never moves it to even out load (nor guests with a positive affinity to it); HA still recovers it when its node fails.</span></span></label>
+        {restart.shown && <HaRestartNote may names={restart.named} />}
         <label className="block space-y-1"><span>Comment</span>
           <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={4096} className={`w-full ${input}`} /></label>
         {needName && (
@@ -253,7 +261,7 @@ function HaResourceForm({ sid: sid0, vm: vm0, svc = null, onClose, choices = nul
               data-testid="ha-confirm" className={`block w-full font-mono ${input}`} />
           </label>
         )}
-        {error && <p role="alert" className="text-rose-700 dark:text-rose-300">{String(error.message ?? error)}
+        {restart.holds(error) && <p role="alert" className="text-rose-700 dark:text-rose-300">{String(error.message ?? error)}
           {error.code === 'changed' && onReload && <>{' '}<button type="button" className="font-medium underline" onClick={onReload} data-testid="ha-reload">Load the current values</button></>}</p>}
       </form>
     </Dialog>
@@ -272,19 +280,29 @@ export function haChanges(svc, f) {
   return out
 }
 
-/** Move an HA guest through the HA manager (migrate: live if running; relocate: stop, move, start). */
-export function HaMoveDialog({ sid, vm, nodes, onClose }) {
+/**
+ * Move an HA guest through the HA manager (migrate: live if running; relocate: stop, move, start). A container has one way
+ * only: the same dialog, check and call as Migrate on its page (LXC-01), which the API hands to the HA manager.
+ */
+export function HaMoveDialog(props) {
+  return props.vm.kind === 'ct' ? <CtMigrateDialog vm={{ ...props.vm, haManaged: true }} fleet={props.fleet} onClose={props.onClose} /> : <VmHaMoveDialog {...props} />
+}
+
+function VmHaMoveDialog({ sid, vm, nodes, fleet, onClose }) {
   const [node, setNode] = useState(nodes[0] ?? '')
   const [how, setHow] = useState('migrate')
-  const [blockers, setBlockers] = useState(null)
+  // LXC-01: who goes along, from the API's check of this target; a container among them restarts. While it is not known, or cannot be
+  // read, nothing is said and nothing acknowledged: the API then asks (409 restart_required).
+  const check = useAsync(() => (node ? ops.migrateCheck(vm.node, vm.vmid, node).then((pre) => ({ node, along: pre?.along })) : Promise.resolve(null)), [vm.node, vm.vmid, node])
+  const along = alongOf(check.data?.node === node ? check.data.along : [])
+  const restart = useHaRestart(along.restarting.length > 0, node)
   return (
-    <ConfirmDialog title={`Move ${vm.name} through HA`} danger={false} confirmLabel={how === 'migrate' ? 'Migrate' : 'Relocate'} testid="ha-move-dialog"
+    <ConfirmDialog title={`Move ${vm.name} through HA`} danger={false} confirmLabel={how === 'migrate' ? 'Migrate' : 'Relocate'} testid="ha-move-dialog" showError={restart.holds}
       summary={<p>The HA manager moves it and keeps it in its requested state. Rules can stop a move: then nothing happens and the blocking resources are listed.</p>}
       onConfirm={async () => {
-        const r = await ops.haMove(sid, how, { node })
-        const b = r?.['blocking-resources'] ?? r?.blocking_resources ?? []
-        if (b.length) { setBlockers(b); throw new Error(`HA did not move it: ${b.map((x) => `${x.sid} (${x.cause})`).join(', ')}`) }
-        done(`HA is moving ${vm.name} to ${node}`)
+        const r = await restart.guard(() => ops.haMove(sid, how, { node, ...restart.body }))
+        haMoveToast(vm.name, node, r, fleet?.guests)
+        invalidate({})
       }} onClose={onClose}>
       <label className="block space-y-1"><span>To node</span>
         <select value={node} onChange={(e) => setNode(e.target.value)} className={`w-full ${input}`} data-testid="ha-move-node">
@@ -294,7 +312,8 @@ export function HaMoveDialog({ sid, vm, nodes, onClose }) {
         <label className="flex gap-2"><input type="radio" checked={how === 'migrate'} onChange={() => setHow('migrate')} />Migrate (online if running)</label>
         <label className="flex gap-2"><input type="radio" checked={how === 'relocate'} onChange={() => setHow('relocate')} />Relocate (stop, move, start)</label>
       </fieldset>
-      {blockers && <p className={muted}>{blockers.length} blocking resource(s).</p>}
+      {restart.shown && <HaRestartNote names={restart.named}>{along.count > 0 ? <span data-testid="moves-along">HA rules move these with it: {along.text}.</span> : null}</HaRestartNote>}
+      {!restart.shown && along.count > 0 && <p data-testid="moves-along">HA rules move these with it: {along.text}.</p>}
     </ConfirmDialog>
   )
 }
@@ -306,28 +325,34 @@ const kindOfBackup = (b) => (b.pbs ? 'PBS' : String(b.format ?? '').replace(/^pb
  * tab and the Restore… panel; each row's ⋯ menu has Restore…. In the side panel the restore form (typed name for
  * an overwrite) takes the panel's place; on its own it is a dialog.
  */
-export function VmBackups({ vm, fleet, onRestore = null, picking = false }) {
+export function VmBackups({ vm, fleet, onRestore = null, picking = false, ctWhy = null }) {
   const list = useAsync(() => ops.backups(vm.node, vm.vmid), [vm.node, vm.vmid])
+  const data = list.own ? list.data : null  // never the previous guest's: Restore… would offer them for this one
   const [restore, setRestore] = useState(null)
   const gate = useWriteGate()
   const panel = usePanel()
   usePanelUp(!!(restore && panel), () => setRestore(null))  // "‹ Restore": back to the list; Cancel closes the panel
-  const rows = list.data?.backups ?? []
-  const why = vm.kind === 'vm' ? (gate.allowed ? null : gate.reason) : 'Containers (LXC) are out of scope for changes'
+  const rows = data?.backups ?? []
+  const ct = vm.kind === 'ct'
+  // LXC-01: a list that could not be read says so; it does not say that there are no backups
+  const unread = !!data?.note || data?.errors?.length > 0
+  const personWhy = gate.allowed ? null : gate.reason
+  // when Proxmox's guest list cannot be read, the API lists the backups of both kinds with this number
+  const otherKind = (b) => (b.subtype && b.subtype !== (ct ? 'lxc' : 'qemu') ? (b.subtype === 'lxc' ? 'CT' : 'VM') : null)
   const pick = (b) => (onRestore ? onRestore(b) : setRestore(b))
   if (restore && panel) return <RestoreForm backup={restore} vm={vm} fleet={fleet} onClose={() => setRestore(null)} />
   return (
     <section aria-label="Backups" className="space-y-2" data-testid="vm-backups">
-      {list.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{String(list.error.message ?? list.error)}</p>}
-      {list.loading && !list.data && <p className={`text-sm ${muted}`} role="status">Loading…</p>}
-      {list.data && rows.length === 0 && <p className={`text-sm ${muted}`} data-testid="backups-empty">No backups of this VM on the backup storages {vm.node} sees.</p>}
-      {list.data?.note && <p role="note" className="text-sm text-amber-800 dark:text-amber-300" data-testid="backups-note">{list.data.note}</p>}
-      {list.data?.errors?.length > 0 && <p className={`text-sm ${muted}`}>Could not read: {list.data.errors.map((e) => e.storage).join(', ')}.</p>}
+      {list.own && list.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{String(list.error.message ?? list.error)}</p>}
+      {!data && !(list.own && list.error) && <p className={`text-sm ${muted}`} role="status">Loading…</p>}
+      {data && rows.length === 0 && !(ct && unread) && <p className={`text-sm ${muted}`} data-testid="backups-empty">No backups of this {ct ? 'container' : 'VM'} on the backup storages {vm.node} sees.</p>}
+      {data?.note && <p role="note" className="text-sm text-amber-800 dark:text-amber-300" data-testid="backups-note">{data.note}</p>}
+      {data?.errors?.length > 0 && <p className={`text-sm ${muted}`}>Could not read: {data.errors.map((e) => e.storage).join(', ')}.</p>}
       {/* BKP-01: a backup made before the VM moved can be on a node this list does not read */}
-      {list.data?.elsewhere?.length > 0 && <p className={`text-xs ${muted}`} data-testid="backups-elsewhere">Not read here: {list.data.elsewhere.map((e) => `${e.storage} on ${e.nodes.join(', ')}`).join('; ')}. The cluster's Backups page shows them, if it can read them.</p>}
-      {picking && rows.length > 0 && <p className={`text-sm ${muted}`}>Choose the backup to restore: to a new VM, or over {vm.name} (stopped, its name typed).</p>}
+      {data?.elsewhere?.length > 0 && <p className={`text-xs ${muted}`} data-testid="backups-elsewhere">Not read here: {data.elsewhere.map((e) => `${e.storage} on ${e.nodes.join(', ')}`).join('; ')}. The cluster's Backups page shows them, if it can read them.</p>}
+      {picking && rows.length > 0 && <p className={`text-sm ${muted}`}>Choose the backup to restore: to a new {ct ? 'container' : 'VM'}, or over {vm.name} (stopped, its name typed).</p>}
       {rows.length > 0 && (
-        <div className="overflow-x-auto rounded-xl bg-white ring-1 ring-slate-200 dark:bg-surface dark:ring-white/[0.08]" data-scroll-region="x">
+        <div className="relative overflow-x-auto rounded-xl bg-white ring-1 ring-slate-200 dark:bg-surface dark:ring-white/[0.08]" data-scroll-region="x">
           <table className="w-full text-left text-sm">
             <thead className={`bg-slate-50 text-xs uppercase tracking-wide dark:bg-white/[0.03] ${muted}`}><tr><th className="px-3 py-1.5 font-medium">Time</th><th className="px-2 font-medium">Storage</th><th className="px-2 font-medium">Size</th>{!picking && <th className="px-2 font-medium">Notes</th>}{!picking && <th className="px-2 font-medium">State</th>}<th className="w-10 px-2"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
@@ -335,13 +360,13 @@ export function VmBackups({ vm, fleet, onRestore = null, picking = false }) {
                 <tr key={b.volid} data-testid="backup-row" data-volid={b.volid}>
                   <td className="whitespace-nowrap px-3 py-1.5 font-mono tabular-nums">{formatTimestamp(b.ctime)}{picking && b.notes ? <span className={`block max-w-[14rem] truncate text-xs ${muted}`}>{b.notes}</span> : null}</td>
                   {/* UI-02b: one row per snapshot of a backup location; the storages it is reachable via */}
-                  <td className="px-2" data-testid="backup-via">{b.storages?.length > 1 ? <>via {b.storages.join(', ')}</> : b.storage} <span className={muted}>{kindOfBackup(b)}</span></td>
+                  <td className="px-2" data-testid="backup-via">{b.storages?.length > 1 ? <>via {b.storages.join(', ')}</> : b.storage} <span className={muted}>{kindOfBackup(b)}{otherKind(b) ? ` · of a ${otherKind(b)}` : ''}</span></td>
                   <td className="whitespace-nowrap px-2">{b.pbs && (b.size ?? 0) <= 1 ? 'Not finished' : b.size ? <span className="font-mono tabular-nums">{formatBytes(b.size)}</span> : '—'}</td>
                   {!picking && <td className="max-w-[18rem] truncate px-2">{b.notes ?? ''}</td>}
                   {!picking && <td className="px-2" data-testid="backup-state">{[b.protected ? 'protected' : null, b.verification ? `verify ${b.verification}` : null, b.encrypted ? 'encrypted' : 'not encrypted'].filter(Boolean).join(', ')}</td>}
                   <td className="px-2 py-1 text-right">
                     <Menu label={`Backup of ${formatTimestamp(b.ctime)}: actions`} iconOnly align="right" width="w-44" testid="backup-menu"
-                      entries={[{ id: 'restore', label: 'Restore…', testid: 'backup-restore', reason: why, effect: 'To a new VM, or over this one (typed name).', onSelect: () => pick(b) }]} />
+                      entries={[{ id: 'restore', label: 'Restore…', testid: 'backup-restore', reason: (otherKind(b) ? null : ctWhy) ?? personWhy, effect: otherKind(b) ? `To a new ${isCtBackup(b) ? 'container' : 'VM'}.` : `To a new ${ct ? 'container' : 'VM'}, or over this one (typed name).`, onSelect: () => pick(b) }]} />
                   </td>
                 </tr>
               ))}
@@ -375,8 +400,13 @@ export function RestoreDialog({ backup, vm, fleet, onClose }) {
   )
 }
 
-/** The restore form (OPS-01): in a dialog, or in the VM page's side panel. */
-export function RestoreForm({ backup, vm, fleet, onClose, cancelLabel = 'Cancel' }) {
+/** The restore form (OPS-01): in a dialog, or in the VM page's side panel. The backup's kind decides the form and the route (LXC-01). */
+export function RestoreForm(props) {
+  if (isCtBackup(props.backup)) return <CtRestoreForm {...props} />
+  return <VmRestoreForm {...props} vm={props.vm?.kind === 'ct' ? null : props.vm} backup={props.vm?.kind === 'ct' ? { ...props.backup, node: props.backup.node ?? props.vm.node } : props.backup} />
+}
+
+function VmRestoreForm({ backup, vm, fleet, onClose, cancelLabel = 'Cancel' }) {
   const { me } = useMe()
   const node = vm?.node ?? backup.node
   const storages = useMemo(() => fleet.storageConfig.filter((s) => String(s.content ?? '').split(',').includes('images') && !s.disable

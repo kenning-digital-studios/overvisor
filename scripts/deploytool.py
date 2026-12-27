@@ -14,7 +14,7 @@
     deploytool.py resolve-path <manual-steps.json> <path> [--env <.env>]   the path on this host, or "-" and why
     deploytool.py path-check <manual-steps.json> <path> <"%F|%u:%g|%a" from stat>   ok, or the reason (exit 1)
     deploytool.py fix-command <manual-steps.json> <path> [--actual P]               the sudo commands that set it right
-    deploytool.py nginx-routes --server host|container --cluster C [--forms legacy,cluster] [--kinds console,upload]
+    deploytool.py nginx-routes --server host|container --cluster C [--forms legacy,cluster,ct] [--kinds console,upload]
                                                        reads `nginx -T`; is each sample path routed as it must be?
     deploytool.py healthz --version V --ref R          reads /healthz's JSON; exit 1 on a mismatch
     deploytool.py image-info                           reads `docker image inspect` JSON: id, revision, version, run, created
@@ -344,11 +344,16 @@ def seconds(v: str) -> int:
 
 
 def samples(cluster: str, forms, kinds):
+    """(kind, form, path) of what nginx must route. The form `ct` is a container's console (LXC-01), with both starts of a path. It is not
+    among the default forms: a release from before it has no such location in its own image."""
     base = {"legacy": "/api/v1", "cluster": f"/api/v1/clusters/{cluster}"}
     rest = {"console": "/vms/node1/224/console/ws", "upload": "/nodes/node1/storage/local/upload"}
     for k in kinds:
         for f in forms:
-            yield k, f, base[f] + rest[k]
+            if f != "ct":
+                yield k, f, base[f] + rest[k]
+            elif k == "console":
+                yield from ((k, f, b + "/cts/node1/312/console/ws") for b in base.values())
 
 
 def location_problems(kind: str, which: str, loc, inherited: dict | None = None) -> list[str]:

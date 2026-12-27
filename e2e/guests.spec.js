@@ -63,10 +63,10 @@ test.describe('theme', () => {
 test.describe('summary and nodes', () => {
   test('summary tiles count from the example data, each with a tooltip', async ({ page }) => {
     await page.goto('/guests')
-    await expect(page.getByTestId('tile-running')).toContainText('23')
-    await expect(page.getByTestId('tile-stopped')).toContainText('0')
-    await expect(page.getByTestId('tile-templates')).toContainText('2')
-    await expect(page.getByTestId('tile-ha')).toContainText('21')
+    await expect(page.getByTestId('tile-running')).toContainText('26')
+    await expect(page.getByTestId('tile-stopped')).toContainText('1')
+    await expect(page.getByTestId('tile-templates')).toContainText('3')
+    await expect(page.getByTestId('tile-ha')).toContainText('22')
     await expect(page.getByTestId('tile-quorum')).toContainText('Quorate')
     await expect(page.getByTestId('tile-quorum')).toContainText('5 of 5 nodes online')
     for (const t of ['running', 'stopped', 'templates', 'ha', 'cpu', 'mem', 'quorum']) {
@@ -95,32 +95,32 @@ test.describe('summary and nodes', () => {
     await expect(page.getByTestId('node-card-node1')).toHaveAttribute('data-active', 'true')
     await expect(page.getByTestId('node-card-node4')).not.toHaveAttribute('data-active', /.*/)
     await expect(page.locator('#guest-node')).toHaveValue('node1')
-    await expectIds(listRows(page), [224, 251, 261, 265, 272, 290, 291])
+    await expectIds(listRows(page), [224, 251, 261, 265, 272, 290, 291, 312, 313, 315])
     await page.reload()
-    await expect(listRows(page)).toHaveCount(7)
+    await expect(listRows(page)).toHaveCount(10)
     await btn.click()
     await expect(page).not.toHaveURL(/node=/)
     await expect(btn).toHaveAttribute('aria-pressed', 'false')
-    await expect(listRows(page)).toHaveCount(23)
+    await expect(listRows(page)).toHaveCount(27)
   })
 })
 
 test.describe('list', () => {
-  test('one merged list: 23 guests, then Templates (2) collapsed; all 25 when opened', async ({ page }) => {
+  test('one merged list: 27 guests, then Templates (3) collapsed; all 30 when opened', async ({ page }) => {
     await page.goto('/guests')
     await expect(page.getByRole('heading', { name: 'Full detail in this prototype' })).toHaveCount(0)
     await expect(page.getByRole('table')).toHaveCount(1)
-    await expect(listRows(page)).toHaveCount(23)
+    await expect(listRows(page)).toHaveCount(27)
     const toggle = page.getByTestId('templates-toggle')
-    await expect(toggle).toHaveText('Templates (2)')
+    await expect(toggle).toHaveText('Templates (3)')
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(allRows(page)).toHaveCount(23)
+    await expect(allRows(page)).toHaveCount(27)
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(allRows(page)).toHaveCount(25)
+    await expect(allRows(page)).toHaveCount(30)
     const ids = await vmids(allRows(page))
-    expect(ids.slice(-2)).toEqual([901, 902]) // templates last
-    await expect(page.getByTestId('guest-count')).toHaveText('Showing 25 of 25')
+    expect(ids.slice(-3)).toEqual([314, 901, 902]) // templates last
+    await expect(page.getByTestId('guest-count')).toHaveText('Showing 30 of 30')
   })
 
   test('full-detail badge on 218, 214 and 290 only, with its tooltip', async ({ page }) => {
@@ -152,9 +152,9 @@ test.describe('list', () => {
     await page.goto('/guests')
     const mem = (vmid) => row(page, vmid).getByTestId('mem-bar')
     const cpu = (vmid) => row(page, vmid).getByTestId('cpu-bar')
-    await expect(listRows(page)).toHaveCount(23)
+    await expect(listRows(page)).toHaveCount(27)
     const states = await page.locator('tbody[data-group=all] [data-testid=mem-bar], tbody[data-group=all] [data-testid=cpu-bar]').evaluateAll((els) => els.map((e) => e.dataset.state))
-    expect(states).toHaveLength(46)
+    expect(states).toHaveLength(52)
     expect([...new Set(states)]).toEqual(['normal'])
     // shop1 at 91.2 % used is still Normal: calm fill, number not coloured, and the tooltip says why.
     await expect(row(page, 218).getByTestId('mem-num')).toHaveText('91.2%')
@@ -230,16 +230,16 @@ test.describe('list', () => {
 
     await page.goto('/guests')
     await chip('Running').click()
-    await expect(listRows(page)).toHaveCount(23)
+    await expect(listRows(page)).toHaveCount(26)
     await expect(page.getByTestId('templates-toggle')).toHaveCount(0)
     await chip('Stopped').click()
     await expect(chip('Running')).toHaveAttribute('aria-pressed', 'false')
     await expect(page).toHaveURL(/f=stopped$/)
-    await expect(listRows(page)).toHaveCount(0)
-    await expect(page.getByTestId('templates-toggle')).toHaveText('Templates (2)')
+    await expectIds(listRows(page), [313])
+    await expect(page.getByTestId('templates-toggle')).toHaveText('Templates (3)')
 
     await page.goto('/guests?f=ha')
-    await expect(listRows(page)).toHaveCount(21)
+    await expect(listRows(page)).toHaveCount(22)
     await expect(row(page, 290)).toHaveCount(0)
   })
 
@@ -248,7 +248,7 @@ test.describe('list', () => {
     await expect(page.getByTestId('guests-empty')).toContainText('No guests match these filters.')
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await expect(page).toHaveURL(/\/guests\?sort=name$/)
-    await expect(listRows(page)).toHaveCount(23)
+    await expect(listRows(page)).toHaveCount(27)
   })
 
   test('every column sorts, with aria-sort, and the sort is in the URL', async ({ page }) => {
@@ -268,7 +268,7 @@ test.describe('list', () => {
     await page.reload()
     await expect(th('mem')).toHaveAttribute('aria-sort', 'descending')
     await th('name').getByRole('button').click()
-    await expectIds(listRows(page), [281, 261, 227], 3) // build1, cache1, cms1
+    await expectIds(listRows(page), [311, 281, 261], 3) // assets1, build1, cache1
   })
 
   test('grouping by node shows subtotals and persists', async ({ page }) => {
@@ -277,12 +277,12 @@ test.describe('list', () => {
     await expect(layout.getByRole('radio', { name: 'Flat' })).toHaveAttribute('aria-checked', 'true')
     await layout.getByRole('radio', { name: 'By node' }).click()
     await expect(page.getByTestId('guest-table')).toHaveAttribute('data-layout', 'node')
-    for (const [n, count] of [['node1', 7], ['node2', 4], ['node3', 4], ['node4', 3], ['node5', 5]]) {
+    for (const [n, count, running = ''] of [['node1', 10, ', 9 running'], ['node2', 4], ['node3', 4], ['node4', 4], ['node5', 5]]) {
       const g = page.getByTestId(`group-${n}`)
-      await expect(g.getByTestId('subtotal-guests')).toHaveText(`${count} guests`)
+      await expect(g.getByTestId('subtotal-guests')).toHaveText(`${count} guests${running}`)
       await expect(page.locator(`tbody[data-group="${n}"] tr[data-vmid]`)).toHaveCount(count)
     }
-    await expect(page.getByTestId('group-node1').getByTestId('subtotal-cpu')).toContainText('of 25 vCPU')
+    await expect(page.getByTestId('group-node1').getByTestId('subtotal-cpu')).toContainText('of 32 vCPU')
     await expect(page.getByTestId('group-node1').getByTestId('subtotal-mem')).toContainText('Guest memory')
     await expect(page.getByTestId('group-node5').getByTestId('subtotal-node-mem')).toContainText('Watch')
     await expect(page.getByTestId('group-mem-node5')).toHaveAttribute('data-state', 'watch')
@@ -328,18 +328,18 @@ test.describe('list', () => {
     await expect(page).toHaveURL(/f=attention/)
     const calm = page.getByTestId('guests-calm')
     await expect(calm).toContainText('Nothing needs attention')
-    await expect(calm).toContainText('All 23 running guests are Normal for CPU and memory in the 10:00 UTC example data')
+    await expect(calm).toContainText('All 26 running guests are Normal for CPU and memory in the 10:00 UTC example data')
     await expect(page.getByTestId('guests-empty')).toHaveCount(0)
     await calm.getByRole('button', { name: 'Show all guests' }).click()
     await expect(page).not.toHaveURL(/f=/)
-    await expect(listRows(page)).toHaveCount(23)
+    await expect(listRows(page)).toHaveCount(27)
     // With another filter that already shows nothing, it is the ordinary empty state, not the calm one.
     await page.goto('/guests?f=attention&q=no-such-guest')
     await expect(page.getByTestId('guests-empty')).toBeVisible()
     await expect(page.getByTestId('guests-calm')).toHaveCount(0)
     // An old link with the removed 75 % chip is ignored.
     await page.goto('/guests?f=mem75')
-    await expect(listRows(page)).toHaveCount(23)
+    await expect(listRows(page)).toHaveCount(27)
   })
 })
 

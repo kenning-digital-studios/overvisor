@@ -3,6 +3,8 @@
 import { CACHE_MODES, fmtGiB } from '../../lib/hw'
 import { CheckField, SelectField, TextField } from './fields'
 
+export const STORAGES_UNREAD = 'The storages could not be read.'
+
 export default function NewDiskForm({ value, onChange, choices = {} }) {
   const storages = (choices.imageStorages ?? []).filter((s) => s.enabled !== 0)
   const st = storages.find((s) => s.storage === value.storage)
@@ -11,7 +13,7 @@ export default function NewDiskForm({ value, onChange, choices = {} }) {
       <SelectField label="Bus" value={value} k="bus" onChange={onChange} options={[['scsi', 'SCSI'], ['virtio', 'VirtIO block'], ['sata', 'SATA'], ['ide', 'IDE']]} width="w-40" testid="hw-new-bus" />
       <SelectField label="Storage" value={value} k="storage" onChange={onChange} testid="hw-new-storage"
         options={[['', 'Choose…'], ...storages.map((s) => [s.storage, `${s.storage} (${s.type}${Number.isFinite(s.avail) ? `, ${fmtGiB(s.avail)} free` : ''}${s.active ? '' : ', inactive'})`])]}
-        hint={st && Number.isFinite(st.avail) ? `${fmtGiB(st.avail)} free of ${fmtGiB(st.total)} on ${st.storage}` : null} />
+        hint={choices.imageStorages === null ? STORAGES_UNREAD : st && Number.isFinite(st.avail) ? `${fmtGiB(st.avail)} free of ${fmtGiB(st.total)} on ${st.storage}` : null} />
       <TextField label="Size (GiB)" value={value} k="size_gb" onChange={onChange} width="w-28" inputMode="numeric" testid="hw-new-size" />
       <SelectField label="Format" value={value} k="format" onChange={onChange} options={[['', "Storage's default"], 'raw', 'qcow2', 'vmdk']} width="w-40" />
       <SelectField label="Cache" value={value} k="cache" onChange={onChange} options={[['', 'Default (no cache)'], ...CACHE_MODES]} width="w-48" />

@@ -78,9 +78,8 @@ describe('Add hardware: disabled with the reason', () => {
     expect(r.net).toMatch(/network slots are in use/)
     expect(r.serial).toBe('All four serial ports are in use')
   })
-  it('a template, a container, no config, a viewer: every item says why', () => {
+  it('a template, no config, a viewer: every item says why', () => {
     expect(Object.values(addHardwareReasons(erp1, { node: 'node5', template: true })).every((v) => /Template/.test(v))).toBe(true)
-    expect(Object.values(addHardwareReasons(null, { node: 'node5', kind: 'ct' })).every((v) => /Containers/.test(v))).toBe(true)
     expect(Object.values(addHardwareReasons(null, { node: 'node5' })).every((v) => /could not be read/.test(v))).toBe(true)
     expect(Object.values(addHardwareReasons(null, { node: 'node5', loading: true })).every((v) => v === 'Loading the VM configuration…')).toBe(true)
   })

@@ -13,6 +13,7 @@ import NotFound from './pages/NotFound'
 // UI-02: the VM page (its header menus, side panel and forms) loads as its own chunk, keeping the main one under 500 kB.
 const Vm = lazy(() => import('./pages/Vm'))
 const NewVm = lazy(() => import('./pages/NewVm'))
+const NewContainer = lazy(() => import('./pages/NewContainer'))  // LXC-01
 const Deploy = lazy(() => import('./pages/Deploy'))
 // OPS-01: the console (noVNC), nodes, HA and activity pages load the same way.
 const ConsolePage = lazy(() => import('./pages/ConsolePage'))
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="ha" element={later(<Ha />)} />
           <Route path="activity" element={later(<Activity />)} />
           <Route path="new/vm" element={later(<NewVm mode="vm" />)} />
+          <Route path="new/container" element={later(<NewContainer />)} />
           <Route path="new/template" element={later(<NewVm mode="template" />)} />
           <Route path="deploy" element={later(<Deploy />)} />
           <Route path="jobs/:id" element={<Job />} />

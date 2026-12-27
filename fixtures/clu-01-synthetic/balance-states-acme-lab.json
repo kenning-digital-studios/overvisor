@@ -15,7 +15,7 @@
    {
     "cores": 64,
     "cpu": 0.0435,
-    "guests": 7,
+    "guests": 9,
     "mem": 0.6875,
     "mem_total": 137438953472,
     "mem_used": 94489280512,
@@ -42,7 +42,7 @@
    {
     "cores": 24,
     "cpu": 0.0366,
-    "guests": 3,
+    "guests": 4,
     "mem": 0.3438,
     "mem_total": 103079215104,
     "mem_used": 35433480192,
@@ -78,7 +78,7 @@
    {
     "cores": 64,
     "cpu": 0.0435,
-    "guests": 7,
+    "guests": 9,
     "mem": 0.6875,
     "mem_total": 137438953472,
     "mem_used": 94489280512,
@@ -105,7 +105,7 @@
    {
     "cores": 24,
     "cpu": 0.0366,
-    "guests": 3,
+    "guests": 4,
     "mem": 0.3438,
     "mem_total": 103079215104,
     "mem_used": 35433480192,
@@ -128,9 +128,9 @@
  "uneven": {
   "blockers": [
    {
-    "candidates": 20,
+    "candidates": 21,
     "code": "no_move",
-    "fix": "Lower the margin (now 10 %) in Balancing settings; Allow auto-rebalance on erp1; Add license1 to HA or move it by hand",
+    "fix": "Lower the margin (now 10 %) in Balancing settings (HA may pick a container, which restarts); Allow auto-rebalance on erp1; Add license1 to HA or move it by hand",
     "limits": [
      {
       "auto_off": [],
@@ -152,6 +152,20 @@
         "passthrough": false,
         "sid": "vm:291",
         "vmid": 291
+       },
+       {
+        "mem": 2147483648.0,
+        "name": "ci1",
+        "passthrough": false,
+        "sid": "ct:312",
+        "vmid": 312
+       },
+       {
+        "mem": 2147483648.0,
+        "name": "media1",
+        "passthrough": false,
+        "sid": "ct:315",
+        "vmid": 315
        }
       ]
      },
@@ -172,7 +186,7 @@
      }
     ],
     "limits_text": [
-     "node1: not HA: render1 64 GiB, license1 6 GiB",
+     "node1: not HA: render1 64 GiB, license1 6 GiB, ci1 2 GiB, media1 2 GiB",
      "node5: auto-rebalance off: erp1 16 GiB"
     ],
     "why": "18.6 % has stayed above 15 % for 9 min and Proxmox started no move: no single move lowers it to 16.7 % or less (by the 10 % margin)"
@@ -192,7 +206,7 @@
    {
     "cores": 64,
     "cpu": 0.0435,
-    "guests": 7,
+    "guests": 9,
     "mem": 0.6875,
     "mem_total": 137438953472,
     "mem_used": 94489280512,
@@ -219,7 +233,7 @@
    {
     "cores": 24,
     "cpu": 0.0366,
-    "guests": 3,
+    "guests": 4,
     "mem": 0.3438,
     "mem_total": 103079215104,
     "mem_used": 35433480192,
@@ -261,7 +275,7 @@
    {
     "cores": 64,
     "cpu": 0.0435,
-    "guests": 7,
+    "guests": 9,
     "mem": 0.6875,
     "mem_total": 137438953472,
     "mem_used": 94489280512,
@@ -288,7 +302,7 @@
    {
     "cores": 24,
     "cpu": 0.0366,
-    "guests": 3,
+    "guests": 4,
     "mem": 0.3438,
     "mem_total": 103079215104,
     "mem_used": 35433480192,
@@ -324,7 +338,7 @@
    {
     "cores": 64,
     "cpu": 0.0435,
-    "guests": 7,
+    "guests": 9,
     "mem": 0.6875,
     "mem_total": 137438953472,
     "mem_used": 94489280512,
@@ -351,7 +365,7 @@
    {
     "cores": 24,
     "cpu": 0.0366,
-    "guests": 3,
+    "guests": 4,
     "mem": 0.3438,
     "mem_total": 103079215104,
     "mem_used": 35433480192,

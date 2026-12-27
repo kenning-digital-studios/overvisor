@@ -6,7 +6,7 @@
 import { Check, ChevronDown, Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { IS_LIVE, getVmIps } from '../data'
-import { addressesOf, ageLabel, reasonText } from '../lib/ips'
+import { addressesOf, ageLabel, ctReasonText, reasonText } from '../lib/ips'
 import { usePolling } from '../lib/usePolling'
 import Tooltip from './Tooltip'
 import { ease, focusRing, muted } from './ui'
@@ -32,7 +32,7 @@ function CopyButton({ text }) {
   )
 }
 
-/** Every interface the agent reported: name, MAC, IPv4 and IPv6 with prefix. */
+/** Every interface that was reported: name, MAC, IPv4 and IPv6 with prefix. */
 function AllAddresses({ interfaces }) {
   const [open, setOpen] = useState(false)
   return (
@@ -60,12 +60,18 @@ function AllAddresses({ interfaces }) {
 }
 
 /**
- * @param {{ vm: { vmid: number, node: string, status: string }, template: boolean, cloudinit: string|null }} props
- *   cloudinit: the configured address ("10.20.0.64/24") or null
+ * @param {{ vm: { vmid: number, node: string, status: string, kind?: 'vm'|'ct' }, template: boolean, cloudinit: string|null, held?: boolean }} props
+ *   cloudinit: the configured address ("10.20.0.64/24") or null; held: a task holds the container and its live values did not answer:
+ *   when that ends, the address is read again at once, not at its next beat
  */
-export default function VmIpFact({ vm, template, cloudinit }) {
+export default function VmIpFact({ vm, template, cloudinit, held = false }) {
   const running = vm.status === 'running' && !template
-  const q = usePolling(() => (IS_LIVE && running ? getVmIps(vm.node, vm.vmid) : Promise.resolve(null)), [vm.node, vm.vmid, running], IS_LIVE && running ? 60_000 : null)
+  // LXC-01: Proxmox reads a container's addresses itself (no guest agent), and the example data have them.
+  const ct = vm.kind === 'ct'
+  const has = IS_LIVE || ct
+  const sayWhy = ct ? ctReasonText : reasonText
+  const asking = ct ? 'reading the addresses…' : 'asking the guest agent…'
+  const q = usePolling(() => (has && running ? getVmIps(vm.node, vm.vmid) : Promise.resolve(null)), [vm.node, vm.vmid, running, held], IS_LIVE && running ? 60_000 : null)
   const got = q.data ?? null
   const { primary, rest } = addressesOf(got?.interfaces ?? [])
   const prefix = got?.interfaces?.flatMap((i) => i.ipv4).find((a) => a.address === primary)?.prefix
@@ -79,7 +85,7 @@ export default function VmIpFact({ vm, template, cloudinit }) {
 
   let body
   if (!running) {
-    body = <><span>—</span><span className={`block text-xs ${muted}`}>{template ? 'template' : 'VM not running'}</span></>
+    body = <><span>—</span><span className={`block text-xs ${muted}`}>{template ? 'template' : ct ? 'container not running' : 'VM not running'}</span></>
   } else if (primary) {
     body = (
       <>
@@ -89,7 +95,7 @@ export default function VmIpFact({ vm, template, cloudinit }) {
           <CopyButton text={primary} />
           {rest.length > 0 && <span className={`text-xs ${muted}`}>+{rest.length}</span>}
         </span>
-        <span className={`block text-xs ${muted}`} data-testid="ip-source">guest agent, {ageLabel(got.at)}</span>
+        <span className={`block text-xs ${muted}`} data-testid="ip-source">{[ct ? 'read by Proxmox' : 'guest agent', ageLabel(got.at)].filter(Boolean).join(', ')}</span>
         <AllAddresses interfaces={got.interfaces} />
       </>
     )
@@ -106,7 +112,7 @@ export default function VmIpFact({ vm, template, cloudinit }) {
       <>
         <span className={muted}>Unknown</span>
         <span className={`block text-xs ${muted}`} data-testid="ip-source">
-          {!IS_LIVE ? 'not in the prototype data' : q.loading && !got ? 'asking the guest agent…' : reasonText(got?.reason)}
+          {!has ? 'not in the prototype data' : q.loading && !got ? asking : ct && q.error ? String(q.error.message ?? q.error) : sayWhy(got?.reason)}
         </span>
       </>
     )

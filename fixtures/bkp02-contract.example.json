@@ -92,5 +92,19 @@
     ]},
     {"vmid": 240, "copies": []}
   ],
+  "deleted": [
+    {"type": "vm", "vmid": 250, "copies": [
+      {"location": "pbs-a/vault", "count": 3, "first": 1794423600, "last": 1794596700, "verified": "ok", "encrypted": true,
+       "state": null, "behind": null, "why": null},
+      {"location": "pbs-a/copy-s3", "count": 3, "first": 1794423600, "last": 1794596700, "verified": null, "encrypted": true,
+       "state": "synced", "behind": 0, "why": null}
+    ]},
+    {"type": "vm", "vmid": 260, "copies": [
+      {"location": "pbs-a/vault", "count": 0, "first": null, "last": null, "verified": null, "encrypted": null,
+       "state": null, "behind": null, "why": null},
+      {"location": "pbs-a/copy-s3", "count": 2, "first": 1794423600, "last": 1794510360, "verified": null, "encrypted": true,
+       "state": "not_in_source", "behind": null, "why": null}
+    ]}
+  ],
   "errors": []
 }

@@ -359,5 +359,19 @@
   "state": "started",
   "status": "vm:281 (node3, started)",
   "type": "service"
+ },
+ {
+  "auto-rebalance": 1,
+  "crm_state": "started",
+  "failback": 1,
+  "id": "service:ct:311",
+  "max_relocate": 2,
+  "max_restart": 2,
+  "node": "node4",
+  "request_state": "started",
+  "sid": "ct:311",
+  "state": "started",
+  "status": "ct:311 (node4, started)",
+  "type": "service"
  }
 ]

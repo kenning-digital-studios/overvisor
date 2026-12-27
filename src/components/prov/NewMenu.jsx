@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The header's "New" button: New VM · Deploy from template · New template (PROV-01). A menu button with arrow keys.
+// The header's "New" button: New VM · Deploy from template · New container (LXC-01) · New template (PROV-01). A menu button with arrow keys.
 // Without an ops token every entry stays in the list, disabled, with the reason under it (as in components/Menu.jsx).
-import { ChevronDown, Copy, LayoutTemplate, Plus } from 'lucide-react'
+import { Box, ChevronDown, Copy, LayoutTemplate, Plus } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from '../../lib/router'
 import { IS_LIVE } from '../../data'
@@ -12,6 +12,7 @@ import { ease, focusRing, muted } from '../ui'
 const ITEMS = [
   { to: '/new/vm', label: 'New VM', sub: 'From an installer ISO', icon: Plus, testid: 'new-vm' },
   { to: '/deploy', label: 'Deploy from template', sub: 'Clone 1–10 VMs, with cloud-init', icon: Copy, testid: 'new-deploy' },
+  { to: '/new/container', label: 'New container', sub: 'From a container template', icon: Box, testid: 'new-container' },
   { to: '/new/template', label: 'New template', sub: 'A VM to install and generalise, then convert', icon: LayoutTemplate, testid: 'new-template' },
 ]
 
@@ -40,7 +41,7 @@ export default function NewMenu() {
   }
   return (
     <div className="relative" onKeyDown={onKey}>
-      <Tooltip content={gate.allowed || reason ? 'Create a VM or template, or deploy from a template' : `New: you can look at the forms; creating needs admin. ${gate.reason ?? ''}`}>
+      <Tooltip content={gate.allowed || reason ? 'Create a VM, a container or a template, or deploy from a template' : `New: you can look at the forms; creating needs admin. ${gate.reason ?? ''}`}>
         <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="new-menu"
           className={`inline-flex items-center gap-1.5 rounded-lg bg-cobalt px-2.5 py-1.5 text-sm font-medium text-white hover:bg-cobalt-deep ${ease} ${focusRing}`}>
           <Plus aria-hidden="true" className="h-4 w-4" />New<ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />

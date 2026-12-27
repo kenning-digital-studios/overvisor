@@ -16,6 +16,9 @@
 3. Audit: one "attempt" line when the console opens, and one "result" line when it closes, with the duration and
    who closed it. The session is closed after 30 minutes without keyboard or mouse input.
 
+LXC-01: a container's console is the same thing on `…/cts/{node}/{vmid}/console[/ws]` and Proxmox's `lxc/…` calls, for a container that
+app/lxc.py's guard lets through. A ticket is for one kind of guest: a VM's does not open a container's console, nor the reverse.
+
 The HTTP middleware in app/main.py does not run for websockets, so every check is made here, before the socket is
 accepted (a refusal is a plain 403).
 """
@@ -40,6 +43,7 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from .audit import AuditError
 from .auth import AuthError, Identity
+from .lxc import Containers
 from .pve import PveError
 from .pve_ops import VNC_TICKET
 from .writes import WriteRefused
@@ -73,6 +77,7 @@ class Pending:
     password: str
     endpoint: str
     expires: float
+    kind: str = "qemu"
 
 
 @dataclass
@@ -91,7 +96,7 @@ class ConsoleTickets:
         self._pending[token] = Pending(expires=now + self.ttl, **kw)
         return token
 
-    def take(self, token: str, oid: str, node: str, vmid: int, port: int) -> Pending | None:
+    def take(self, token: str, oid: str, node: str, vmid: int, port: int, kind: str = "qemu") -> Pending | None:
         """The ticket's Proxmox details if it is valid for exactly this caller, VM and port. Used up either way: a
         ticket presented once (right or wrong) cannot be presented again."""
         if not TICKET_RE.fullmatch(token):
@@ -99,7 +104,7 @@ class ConsoleTickets:
         p = self._pending.pop(token, None)
         if p is None or p.expires <= self.clock():
             return None
-        if (p.oid, p.node, p.vmid, p.port) != (oid, node, vmid, port):
+        if (p.oid, p.node, p.vmid, p.port, p.kind) != (oid, node, vmid, port, kind):
             return None
         return p
 
@@ -256,6 +261,26 @@ def register(app: FastAPI, o) -> None:
     wall = kit.ctx.wall
     clock = kit.ctx.clock
 
+    cts = Containers(o)
+
+    async def proxied(rec, who: Identity, node: str, id_: int, kind: str, call: Callable) -> dict:
+        """Proxmox's vncproxy of a VM or a container, kept here behind a ticket of ours."""
+        endpoint = await o.node_endpoint(node, required=True)
+        data = await call(rec, "POST", f"/nodes/{node}/{kind}/{id_}/vncproxy", {"websocket": True}, only=endpoint)
+        data = data if isinstance(data, dict) else {}
+        port, vncticket = data.get("port"), data.get("ticket")
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            port = -1
+        if not 5900 <= port <= 5999 or not isinstance(vncticket, str) or not VNC_TICKET.fullmatch(vncticket):
+            raise WriteRefused(502, "pve_error", "Proxmox did not return a console port and ticket")
+        password = data.get("password") if isinstance(data.get("password"), str) else vncticket
+        token = tickets.issue(oid=who.oid, user=who.user, node=node, vmid=id_, port=port, vncticket=vncticket,
+                              password=password, endpoint=endpoint, kind=kind)
+        # Only the port and the opaque ticket leave the API; the audit line gets neither ticket.
+        return {"port": port, "ticket": token, "expires_in": int(tickets.ttl)}
+
     @app.post("/api/v1/vms/{node}/{vmid}/console")
     async def console_open(request: Request, node: str, vmid: str, who: Identity = Depends(kit.write_gate)):
         node, id_ = kit.path_vm(node, vmid)
@@ -264,41 +289,47 @@ def register(app: FastAPI, o) -> None:
             g = await kit.guest(node, id_)
             if g.get("status") != "running":
                 raise WriteRefused(409, "not_running", f"VM {id_} is not running: there is no screen to show")
-            endpoint = await o.node_endpoint(node, required=True)
-            data = await o.ops.call(rec, "POST", f"/nodes/{node}/qemu/{id_}/vncproxy", {"websocket": True}, only=endpoint)
-            data = data if isinstance(data, dict) else {}
-            port, vncticket = data.get("port"), data.get("ticket")
-            try:
-                port = int(port)
-            except (TypeError, ValueError):
-                port = -1
-            if not 5900 <= port <= 5999 or not isinstance(vncticket, str) or not VNC_TICKET.fullmatch(vncticket):
-                raise WriteRefused(502, "pve_error", "Proxmox did not return a console port and ticket")
-            password = data.get("password") if isinstance(data.get("password"), str) else vncticket
-            token = tickets.issue(oid=who.oid, user=who.user, node=node, vmid=id_, port=port, vncticket=vncticket,
-                                  password=password, endpoint=endpoint)
-            # Only the port and the opaque ticket leave the API; the audit line gets neither ticket.
-            return 200, {"port": port, "ticket": token, "expires_in": int(tickets.ttl)}
+            return 200, await proxied(rec, who, node, id_, "qemu", o.ops.call)
         return await kit.audited(request, who, {"node": node, "vmid": id_}, {}, run)
 
-    def access(ws: WebSocket, who: Identity | None, status: int, note: str | None, started: float) -> None:
+    @app.post("/api/v1/cts/{node}/{vmid}/console")
+    async def ct_console_open(request: Request, node: str, vmid: str, who: Identity = Depends(kit.write_gate)):
+        node, id_ = kit.path_vm(node, vmid)
+
+        async def run(rec):
+            c = await cts.guard(node, id_)
+            if not (c.listed if c.state is None else c.state):  # a task such as a backup may hold it: the cluster's list knows
+                raise WriteRefused(409, "wrong_state", f"Container {id_} is not running: there is no console to show")
+            return 200, {**await proxied(rec, who, node, id_, "lxc", cts.call), "cmode": c.config.get("cmode") or "tty"}
+        return await kit.audited(request, who, {"node": node, "vmid": id_}, {}, run)
+
+    ROUTES = {"qemu": "/api/v1/vms/{node}/{vmid}/console/ws", "lxc": "/api/v1/cts/{node}/{vmid}/console/ws"}
+
+    def access(ws: WebSocket, who: Identity | None, status: int, note: str | None, started: float, kind: str) -> None:
         access_log.info(json.dumps({
             "time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "user": who.user if who else "-", "oid": who.oid if who else None, "auth": note,
             "client": ws.client.host if ws.client else None, "method": "WEBSOCKET",
             # CLU-01 review M1: the cluster, and the path as called (/api/v1/clusters/<cid>/vms/…), like HTTP lines
             "cluster": ws.scope.get("overvisor.cluster") or kit.ctx.cluster_id,
-            "route": "/api/v1/vms/{node}/{vmid}/console/ws", "path": str(ws.scope.get("overvisor.path") or ws.url.path)[:200],
+            "route": ROUTES[kind], "path": str(ws.scope.get("overvisor.path") or ws.url.path)[:200],
             "status": status,
             "ms": round((time.perf_counter() - started) * 1000, 1)}, separators=(",", ":")))
 
     @app.websocket("/api/v1/vms/{node}/{vmid}/console/ws")
     async def console_ws(ws: WebSocket, node: str, vmid: str):
+        await bridge(ws, node, vmid, "qemu")
+
+    @app.websocket("/api/v1/cts/{node}/{vmid}/console/ws")
+    async def ct_console_ws(ws: WebSocket, node: str, vmid: str):
+        await bridge(ws, node, vmid, "lxc")
+
+    async def bridge(ws: WebSocket, node: str, vmid: str, kind: str) -> None:
         started = time.perf_counter()
         who: Identity | None = None
 
         async def deny(status: int, note: str):
-            access(ws, who, status, note, started)
+            access(ws, who, status, note, started, kind)
             await ws.close(code=1008)  # before accept: the client gets HTTP 403
 
         peer = ws.client.host if ws.client else None
@@ -321,11 +352,11 @@ def register(app: FastAPI, o) -> None:
         port_s, ticket = ws.query_params.get("port", ""), ws.query_params.get("ticket", "")
         if not PORT_RE.fullmatch(port_s) or len(ws.query_params) != 2:
             return await deny(400, "bad query")
-        pending = tickets.take(ticket, who.oid, node_, id_, int(port_s))
+        pending = tickets.take(ticket, who.oid, node_, id_, int(port_s), kind)
         if pending is None:
             return await deny(403, "ticket")
         try:
-            record = kit.ctx.auditor.begin(user=who.user, oid=who.oid, route="/api/v1/vms/{node}/{vmid}/console/ws",
+            record = kit.ctx.auditor.begin(user=who.user, oid=who.oid, route=ROUTES[kind],
                                            method="WEBSOCKET", target={"node": node_, "vmid": id_},
                                            params={"port": pending.port, "action": "console opened"})
         except AuditError:
@@ -335,18 +366,20 @@ def register(app: FastAPI, o) -> None:
         upstream = None
         try:
             try:
-                upstream = await o.ops.console(record, node_, id_, pending.port, pending.vncticket, pending.endpoint)
+                upstream = await o.ops.console(record, node_, id_, pending.port, pending.vncticket, pending.endpoint, kind=kind)
                 up = Buffered(upstream.read)
                 await asyncio.wait_for(handshake_upstream(up, upstream.write, pending.password), HANDSHAKE_TIMEOUT)
             except (PveError, ConsoleError, asyncio.TimeoutError, OSError) as e:
                 msg = str(e) if isinstance(e, ConsoleError) else type(e).__name__
+                if kind == "lxc":
+                    msg = msg.replace("the VM's", "the container's")
                 record.finish(502, error=f"console: {msg}")
-                access(ws, who, 502, msg, started)
+                access(ws, who, 502, msg, started, kind)
                 await ws.close(code=1008)
                 return
             offered = ws.scope.get("subprotocols") or []
             await ws.accept(subprotocol="binary" if "binary" in offered else None)
-            access(ws, who, 101, None, started)
+            access(ws, who, 101, None, started, kind)
 
             async def browser_recv() -> bytes:
                 msg = await ws.receive()

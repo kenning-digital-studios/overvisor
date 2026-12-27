@@ -38,6 +38,7 @@ import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
@@ -46,6 +47,7 @@ from pydantic import Field, field_validator, model_validator
 
 from .auth import Identity
 from .jobs import Chain, JobRunner, Step, StepFailed, phase_of
+from .pveha import places_container
 from .pve import UPID_RE, PveHttpError, PveUnauthorized, PveUnreachable
 from .pve_ops import PveWriteRefused, PveWriteUncertain
 from .redact import redact
@@ -85,6 +87,8 @@ MIB = 1024 ** 2
 # guest page shows the next steps), and Convert to template puts "template" in its place.
 BUILD_TAG = "template-build"
 VIRTIO_WIN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]:iso/virtio-win[A-Za-z0-9._+-]{0,240}\.iso\Z", re.I)
+CONTAINER_RULE = ("This rule also places a container. Deploy without this rule, then add the VM to it on the HA page, which asks before the "
+                  "container restarts")
 ADVICE_FULL_CLONE = "To get an editable VM from it, use Deploy from template with a full clone"
 
 
@@ -787,6 +791,7 @@ class ProvContext:
     plan_limiter: RateLimit
     nets_ttl: float = 60.0
     iso_ttl: float = 30.0
+    shared: Any = None  # LXC-01: what app/lxccreate.py uses too: the plan's reads and checks, and the steps of a job
 
 
 def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
@@ -1397,6 +1402,8 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
             rules = await ctx.client.get("/cluster/ha/rules") or []
             if not any(isinstance(x, dict) and x.get("rule") == body.ha.rule for x in rules):
                 raise WriteRefused(400, "bad_request", f"No HA rule {body.ha.rule}")
+            if places_container(rules, body.ha.rule):
+                raise WriteRefused(409, "container_rule", CONTAINER_RULE)
         if body.full:
             need: dict[tuple[str, str], int] = defaultdict(int)
             for vm in vms:
@@ -1511,10 +1518,14 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
     async def step_call(job, chain: Chain, step: Step, method: str, path: str, params: dict, route: str,
                         *, wait: bool = True) -> Any:
         """One Proxmox call of a step: its own audit lines, the ops token, then (for a task) waiting for it to end."""
+        node = path.split("/")[2] if path.startswith("/nodes/") else chain.node
+        return await step_run(job, chain, step, method, node, params, route, lambda rec: ctx.ops.call(rec, method, path, params), wait=wait)
+
+    async def step_run(job, chain: Chain, step: Step, method: str, node: str, params: dict, route: str, send, *, wait: bool = True) -> Any:
+        """The same for a step with checks of its own (LXC-01): `send` makes them and the call, inside the audit record."""
         if step.status == "pending":
             step.status, step.started = "running", ctx.wall()
             runner.save()
-        node = path.split("/")[2] if path.startswith("/nodes/") else chain.node
         try:
             rec = ctx.auditor.begin(user=job.user, oid=job.oid, route=f"{route}#{step.key}", method=method,
                                     target={"node": node, "vmid": chain.vmid, "job": job.id}, params=params)
@@ -1522,7 +1533,11 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
             fail(step, "The audit log could not be written, so nothing was sent to Proxmox")
             raise StepFailed() from None
         try:
-            data = await ctx.ops.call(rec, method, path, params)
+            data = await send(rec)
+        except WriteRefused as e:
+            rec.finish(e.status, error=f"{e.error}: {e.detail}")
+            fail(step, e.detail)
+            raise StepFailed() from None
         except PveWriteRefused as e:
             rec.finish(502, error=f"Proxmox {e.status}: {e.message}")
             fail(step, f"Proxmox refused: {e.message}")
@@ -1617,13 +1632,13 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         if body.ha and body.start_after:
             await ha_start(chain, steps["start"])
 
-    async def ha_start(chain: Chain, step: Step) -> None:
+    async def ha_start(chain: Chain, step: Step, kind: str = "vm", task: str = "qmstart") -> None:
         """PROV-01 review L1. Requested state `started` is only a request: the HA manager's LRM starts the VM with a
         `qmstart` task (as root@pam) on whichever node HA chose. The step finds that task in `cluster/tasks` and waits
         for it to end; it is OK only if the task ends OK. HA reporting the service in `error` fails it. Nothing seen
         within `ha_start_timeout`: the step ends with a warning ("requested, not confirmed"), never OK. No write is
-        sent here, so there is no audit line: the HA add before it has its own."""
-        sid = f"vm:{chain.vmid}"
+        sent here, so there is no audit line: the HA add before it has its own. A container: `ct` and `vzstart`."""
+        sid = f"{kind}:{chain.vmid}"
         step.status, step.started = "running", ctx.wall()
         step.detail = "Requested state started: waiting for the HA manager to start it"
         runner.save()
@@ -1632,7 +1647,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         while hit is None:
             try:
                 rows = await ctx.client.get("/cluster/tasks") or []
-                found = [t for t in rows if isinstance(t, dict) and t.get("type") == "qmstart"
+                found = [t for t in rows if isinstance(t, dict) and t.get("type") == task
                          and str(t.get("id")) == str(chain.vmid) and isinstance(t.get("upid"), str)
                          and UPID_RE.fullmatch(t["upid"]) and int(t.get("starttime") or 0) >= since]
                 if found:
@@ -1676,11 +1691,19 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         if r is None:
             fail(step, f"The HA rule {rule} no longer exists (the VM is HA-managed, but in no rule)")
             raise StepFailed()
+        if places_container(rules, rule):  # it can have changed since the plan
+            fail(step, f"{CONTAINER_RULE} (the VM is HA-managed, but in no rule)")
+            raise StepFailed()
         res = [x for x in str(r.get("resources") or "").split(",") if x]
         params = {"type": r.get("type"), "resources": ",".join(res + [f"vm:{vmid}"])}
         if r.get("digest"):
             params["digest"] = r["digest"]
         return params
+
+    pc.shared = SimpleNamespace(
+        plan_gate=plan_gate, cluster_view=cluster_view, storages_with=storages_with, is_shared=is_shared, known_node=known_node, free_vmid=free_vmid,
+        names_in_use=names_in_use, check_pool=check_pool, fill_bridges=fill_bridges, to_choose=to_choose, step_run=step_run, fail=fail, done=done,
+        skip_rest=skip_rest, ha_start=ha_start, online=lambda nodes: [n for n in nodes if n["online"]])
 
     # ---- jobs ----
 

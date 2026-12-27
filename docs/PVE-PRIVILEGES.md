@@ -233,6 +233,92 @@ parameter only, and only in the form of a Proxmox schedule (`SCHEDULE_RE` in `ap
 
 `not-backed-up` leaves out guests on which the token has no VM.Audit; the read token's PVEAuditor on `/` has it for all.
 
+## LXC-01, phase 1: the container page (read only)
+
+No new role, privilege or ACL, and no write. Every call uses the read token, except the list of backups, which uses the ops token.
+
+| Overvisor route | Proxmox call | Privilege (apidoc) | ACL path |
+|---|---|---|---|
+| `GET /vms/{node}/{vmid}` of a container | `GET nodes/{node}/lxc/{vmid}/config`, with and without `current=1`; `…/status/current`; `…/snapshot` | VM.Audit | `/vms/{vmid}` |
+| `GET /vms/{node}/{vmid}/pending` of a container | `GET nodes/{node}/lxc/{vmid}/pending` | VM.Audit | `/vms/{vmid}` |
+| `GET /vms/{node}/{vmid}/ips` of a container, and `GET /ips` | `GET nodes/{node}/lxc/{vmid}/interfaces`: for each running container at most one round over the endpoints a minute (the next endpoint is asked only when one fails). When none can be reached, the answer is not kept and the next read asks again | VM.Audit | `/vms/{vmid}` |
+| `GET /vms/{node}/{vmid}/rrd`, `GET /live` | `GET nodes/{node}/lxc/{vmid}/rrddata`, `…/status/current` (as before) | VM.Audit | `/vms/{vmid}` |
+| `GET /vms/{node}/{vmid}/backups` of a container | `GET nodes/{node}/storage/{s}/content?content=backup&vmid=`, one per backup location, with the **ops** token as for VMs (UI-02b above) | VM.Backup; Datastore.AllocateSpace | `/vms/{vmid}`; `/storage/{s}` |
+
+Before a container's `status/current` or `interfaces` is read, `GET cluster/tasks` with the read token, every 5 s at most: a container that a task holds is not asked (`app/ctstate.py`).
+Sys.Audit on `/nodes/{node}`, as for `GET /tasks`: without it Overvisor would not see the tasks of others.
+
+A container needs no guest agent and no VM.GuestAgent privilege: Proxmox itself reads the addresses.
+
+## LXC-01, phase 2: actions for containers
+
+No new role, privilege or ACL. Reads before a write (`config` twice, `status/current`, `snapshot`, `snapshot/{name}/config`, `/storage`,
+`cluster/resources`, `cluster/status`, `cluster/ha/resources`, `cluster/ha/rules`, `cluster/ha/status/current`) use the read token. In the table `lxc/…` is `nodes/{node}/lxc/…`.
+
+| Overvisor route | Proxmox call (ops token) | Privilege (apidoc) | ACL path |
+|---|---|---|---|
+| `POST /cts/{node}/{vmid}/power` | `POST lxc/{vmid}/status/{start,shutdown,reboot,stop}` | VM.PowerMgmt | `/vms/{vmid}` |
+| `POST /cts/{node}/{vmid}/snapshots`, `DELETE …/{name}` | `POST lxc/{vmid}/snapshot`, `DELETE …/{name}` | VM.Snapshot | `/vms/{vmid}` |
+| `POST …/snapshots/{name}/rollback` | `POST lxc/{vmid}/snapshot/{name}/rollback` | VM.Snapshot or VM.Snapshot.Rollback | `/vms/{vmid}` |
+| `POST /cts/{node}/{vmid}/backup` | `POST nodes/{node}/vzdump` | VM.Backup; Datastore.AllocateSpace | `/vms/{vmid}`; `/storage/{s}` |
+| `GET`, `POST /cts/{node}/{vmid}/migrate` | `GET`, `POST lxc/{vmid}/migrate` | VM.Migrate | `/vms/{vmid}` |
+| the same for an HA-managed container; `…/cluster/ha/resources/ct:{vmid}/…` | `cluster/ha/resources/ct:{vmid}/relocate`; `cluster/ha/resources…` | Sys.Console | `/` |
+| `…/cluster/ha/resources/vm:{vmid}/migrate`, `…/relocate`, only when an HA rule keeps guests together and names a container | also `GET nodes/{node}/qemu/{vmid}/migrate`: which guests HA moves along | VM.Migrate | `/vms/{vmid}` |
+| every other HA write (`…/cluster/ha/resources…`, `…/rules…`, `…/arm`) | also `GET cluster/ha/resources`, `cluster/ha/rules`, `cluster/ha/status/current`, `cluster/ha/status/manager_status`, `cluster/status`, `cluster/resources` and the container's config, state and snapshots, with the **read token**: which containers HA would move | Sys.Audit; VM.Audit | `/`; `/vms/{vmid}` |
+| `start`, `shutdown` and `stop` in `POST /vms/…/power` and `POST /cts/…/power`, `DELETE /vms/{node}/{vmid}` and `DELETE /cts/{node}/{vmid}`, and `POST …/snapshots/{name}/rollback` of either when the guest is started afterwards | also `GET cluster/ha/resources`, and the other reads of the row above only when the guest is in HA, with the **read token** | as above | as above |
+| `POST /cts/{node}/{vmid}/clone` | `POST lxc/{vmid}/clone` | VM.Clone; VM.Allocate; Datastore.AllocateSpace; SDN.Use | `/vms/{vmid}`; `/vms/{newid}`; each storage used; each bridge |
+| `DELETE /cts/{node}/{vmid}` | `DELETE lxc/{vmid}` | VM.Allocate | `/vms/{vmid}` |
+| `POST /cts/{node}/restore`, the check | `GET nodes/{node}/storage/{s}/content`; `GET nodes/{node}/vzdump/extractconfig` | VM.Backup and Datastore.AllocateSpace | `/vms/{vmid of the backup}`; `/storage/{s}` |
+| the restore | `POST nodes/{node}/lxc` with `restore=1`, `unprivileged=1` | VM.Allocate; Datastore.AllocateSpace; SDN.Use | `/vms/{vmid}`; `/storage/{s}`; each bridge |
+| `POST`, `WS /cts/{node}/{vmid}/console` | `POST lxc/{vmid}/vncproxy`, `GET …/vncwebsocket` | VM.Console | `/vms/{vmid}` |
+
+## LXC-01, phase 3: changes to a container
+
+No new role, privilege or ACL. Reads before a write (`config` twice and `status/current` for every route, the state not while a task holds the container; `snapshot` for a move that deletes the source; `pending`, `/storage`,
+`nodes/{node}/network?type=any_bridge`) and the `pending` read after it use the read token.
+
+| Overvisor route | Proxmox call (ops token) | Privilege (apidoc and pve-container) | ACL path |
+|---|---|---|---|
+| `PUT /cts/{node}/{vmid}/options`, `POST …/pending/revert` | `PUT lxc/{vmid}/config` | VM.Config.Options; to revert, the privilege of the option | `/vms/{vmid}` |
+| `PUT …/resources`: cores, CPU limit and units; memory and swap | the same | VM.Config.CPU; VM.Config.Memory | `/vms/{vmid}` |
+| networks, name, DNS | the same | VM.Config.Network; SDN.Use | `/vms/{vmid}`; each bridge |
+| `nesting` | the same, `features` with every other flag as it was. Proxmox refuses any other difference | VM.Allocate, and the container is unprivileged | `/vms/{vmid}` |
+| time zone, consoles | the same | VM.Config.Options | `/vms/{vmid}` |
+| options of a volume, a new one, attach, detach, `DELETE …/volumes/{unusedN}` | the same | VM.Config.Disk; Datastore.AllocateSpace for a new one | `/vms/{vmid}`; `/storage/{s}` |
+| `PUT …/volumes/{key}/resize` | `PUT lxc/{vmid}/resize` | VM.Config.Disk | `/vms/{vmid}` |
+| `POST …/volumes/{key}/move` | `POST lxc/{vmid}/move_volume` | VM.Config.Disk; Datastore.AllocateSpace | `/vms/{vmid}`; `/storage/{s}` |
+
+**What a stolen token could do with these.** The same privileges let it set `env`, `entrypoint`, `ostype`, `arch` and `lock` directly in Proxmox (tried on a test cluster), and `cmode`.
+Overvisor's list of calls has none of them. What only root may set (a hook script, a device, a bind mount, a raw `lxc.*` entry, another feature), Proxmox refuses. Beside that, apidoc asks for Sys.Modify on `/` to create a privileged container, and `OvervisorCluster` holds it
+(for maintenance mode). So the token could create one directly in Proxmox. Overvisor cannot: its last check before a call refuses to make a
+container without `unprivileged=1`. A restore or a clone made with the token directly in Proxmox also brings back what only root may set
+(`docs/SECURITY.md`, "What remains").
+
+## LXC-01, phase 4: create a container
+
+No new role, privilege or ACL. All reads use the read token:
+
+- **the plan and the create:** `cluster/resources`, `/pools`, `/storage`, `cluster/nextid`, `cluster/ha/status/current`, `nodes/{node}/network?type=any_bridge`, `nodes/{node}/storage/{s}/content?content=vztmpl`;
+- **the job after the create:** `nodes/{node}/tasks/{upid}/status`, and the made container's `config` twice. Its steps "Add to HA" and "Start" read what these actions read in phase 2: `cluster/resources`, `config`, `status/current`,
+  `cluster/ha/resources`, and to add it `cluster/ha/rules`, `cluster/ha/status/manager_status` and `cluster/status`. A start through HA is found in `cluster/tasks`, with `cluster/ha/status/current` until it is there;
+- **the download:** `nodes/{node}/tasks?source=active&typefilter=download` (Sys.Audit on `/nodes/{node}`, held by the read token's role: without it a token sees only its own tasks), `/storage`, `nodes/{node}/aplinfo`, `nodes/{node}/storage/{s}/content?content=vztmpl`;
+- **the conversion:** `cluster/resources`, `config` twice, `status/current` (while a task holds the container `cluster/tasks` instead), `lxc/{vmid}/snapshot`, `cluster/ha/resources`.
+
+| Overvisor route | Proxmox call | Token | Privilege (apidoc) | ACL path |
+|---|---|---|---|---|
+| `POST /cts/plan` | reads only | read | as above | |
+| `POST /cts` | `POST nodes/{node}/lxc` | ops | VM.Allocate; Datastore.AllocateSpace; SDN.Use | `/vms/{vmid}`; the root disk's `/storage/{s}`; the bridge |
+| its steps "Add to HA" and "Start" | `POST cluster/ha/resources`; `POST lxc/{vmid}/status/start` | ops | Sys.Console; VM.PowerMgmt | `/`; `/vms/{vmid}` |
+| `GET /nodes/{node}/appliances` | `GET nodes/{node}/aplinfo` | read | none: any signed-in user | |
+| `POST /nodes/{node}/storage/{storage}/appliances` | `POST nodes/{node}/aplinfo` | ops | Datastore.AllocateTemplate (held since OPS-01) | `/storage/{storage}` |
+| `POST /cts/{node}/{vmid}/template` | `POST lxc/{vmid}/template` | ops | VM.Allocate | `/vms/{vmid}` |
+
+**Why Proxmox is no second gate for `unprivileged`.** Proxmox asks for Sys.Modify on `/` before it makes a privileged container. Overvisor's token holds that, because maintenance mode,
+SMART and the balancing settings need it. Tried on a test cluster: with this token `unprivileged=0` is accepted and a privileged container is made.
+So only Overvisor's own code stands in between: the request has no field for it, the call always holds `unprivileged=1`, the last check before every call (`lxcpolicy.check_call`) refuses a
+create without it, and what was made is read back before it is started or added to HA. The same holds for `entrypoint`, `env`, `ostype`, `arch`, `cmode`, `lock`, `debug` and `template`, which Proxmox accepts from the
+token too. Only a hook script, a device, a bind mount and the features other than `nesting` are refused by Proxmox as well.
+
 ## What `OvervisorCluster` on `/` also allows
 
 Granted on `/` with propagate off, the three privileges apply to checks on the path `/` itself and nothing below it. From

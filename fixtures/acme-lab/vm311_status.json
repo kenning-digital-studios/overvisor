@@ -1,0 +1,32 @@
+{
+ "cpu": 0.004,
+ "cpus": 2,
+ "disk": 1503236096,
+ "diskread": 2139413116,
+ "diskwrite": 3752211258,
+ "ha": {
+  "managed": 1,
+  "state": "started"
+ },
+ "maxdisk": 8589934592,
+ "maxmem": 1073741824,
+ "maxswap": 536870912,
+ "mem": 193269760,
+ "name": "assets1",
+ "netin": 8379605208,
+ "netout": 21108964225,
+ "pid": 8940,
+ "pressurecpufull": "0.00",
+ "pressurecpusome": "0.00",
+ "pressureiofull": "0.00",
+ "pressureiosome": "0.00",
+ "pressurememoryfull": "0.00",
+ "pressurememorysome": "0.00",
+ "status": "running",
+ "swap": 10735616,
+ "tags": "prod;web;debian",
+ "type": "lxc",
+ "uid": "dd6wnegqujdrmtw3affo",
+ "uptime": 345911,
+ "vmid": 311
+}

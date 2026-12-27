@@ -1417,6 +1417,306 @@
  },
  {
   "content": "backup",
+  "ctime": 1791144080,
+  "format": "pbs-ct",
+  "notes": "assets1 nightly",
+  "protected": 0,
+  "size": 1000000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 311,
+  "volid": "backup-a:backup/ct/311/2026-10-04T20:01:20Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057680,
+  "format": "pbs-ct",
+  "notes": "assets1 nightly",
+  "protected": 0,
+  "size": 1001000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 311,
+  "volid": "backup-a:backup/ct/311/2026-10-03T20:01:20Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971280,
+  "format": "pbs-ct",
+  "notes": "assets1 nightly",
+  "protected": 0,
+  "size": 1002000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 311,
+  "volid": "backup-a:backup/ct/311/2026-10-02T20:01:20Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539280,
+  "format": "pbs-ct",
+  "notes": "assets1 nightly",
+  "protected": 0,
+  "size": 1003000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 311,
+  "volid": "backup-a:backup/ct/311/2026-09-27T20:01:20Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144081,
+  "format": "pbs-ct",
+  "notes": "ci1 nightly",
+  "protected": 0,
+  "size": 3000000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 312,
+  "volid": "backup-a:backup/ct/312/2026-10-04T20:01:21Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057681,
+  "format": "pbs-ct",
+  "notes": "ci1 nightly",
+  "protected": 0,
+  "size": 3001000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 312,
+  "volid": "backup-a:backup/ct/312/2026-10-03T20:01:21Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971281,
+  "format": "pbs-ct",
+  "notes": "ci1 nightly",
+  "protected": 0,
+  "size": 3002000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 312,
+  "volid": "backup-a:backup/ct/312/2026-10-02T20:01:21Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539281,
+  "format": "pbs-ct",
+  "notes": "ci1 nightly",
+  "protected": 0,
+  "size": 3003000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 312,
+  "volid": "backup-a:backup/ct/312/2026-09-27T20:01:21Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144082,
+  "format": "pbs-ct",
+  "notes": "wiki1 nightly",
+  "protected": 0,
+  "size": 1000000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 313,
+  "volid": "backup-a:backup/ct/313/2026-10-04T20:01:22Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057682,
+  "format": "pbs-ct",
+  "notes": "wiki1 nightly",
+  "protected": 0,
+  "size": 1001000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 313,
+  "volid": "backup-a:backup/ct/313/2026-10-03T20:01:22Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971282,
+  "format": "pbs-ct",
+  "notes": "wiki1 nightly",
+  "protected": 0,
+  "size": 1002000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 313,
+  "volid": "backup-a:backup/ct/313/2026-10-02T20:01:22Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539282,
+  "format": "pbs-ct",
+  "notes": "wiki1 nightly",
+  "protected": 0,
+  "size": 1003000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 313,
+  "volid": "backup-a:backup/ct/313/2026-09-27T20:01:22Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144083,
+  "format": "pbs-ct",
+  "notes": "debian-13-ct nightly",
+  "protected": 0,
+  "size": 1000000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 314,
+  "volid": "backup-a:backup/ct/314/2026-10-04T20:01:23Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057683,
+  "format": "pbs-ct",
+  "notes": "debian-13-ct nightly",
+  "protected": 0,
+  "size": 1001000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 314,
+  "volid": "backup-a:backup/ct/314/2026-10-03T20:01:23Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971283,
+  "format": "pbs-ct",
+  "notes": "debian-13-ct nightly",
+  "protected": 0,
+  "size": 1002000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 314,
+  "volid": "backup-a:backup/ct/314/2026-10-02T20:01:23Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539283,
+  "format": "pbs-ct",
+  "notes": "debian-13-ct nightly",
+  "protected": 0,
+  "size": 1003000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 314,
+  "volid": "backup-a:backup/ct/314/2026-09-27T20:01:23Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791144084,
+  "format": "pbs-ct",
+  "notes": "media1 nightly",
+  "protected": 0,
+  "size": 3000000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 315,
+  "volid": "backup-a:backup/ct/315/2026-10-04T20:01:24Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1791057684,
+  "format": "pbs-ct",
+  "notes": "media1 nightly",
+  "protected": 0,
+  "size": 3001000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 315,
+  "volid": "backup-a:backup/ct/315/2026-10-03T20:01:24Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790971284,
+  "format": "pbs-ct",
+  "notes": "media1 nightly",
+  "protected": 0,
+  "size": 3002000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 315,
+  "volid": "backup-a:backup/ct/315/2026-10-02T20:01:24Z"
+ },
+ {
+  "content": "backup",
+  "ctime": 1790539284,
+  "format": "pbs-ct",
+  "notes": "media1 nightly",
+  "protected": 0,
+  "size": 3003000000,
+  "subtype": "lxc",
+  "verification": {
+   "state": "ok",
+   "upid": "UPID:pbs:0:0:0:verify::root@pam:"
+  },
+  "vmid": 315,
+  "volid": "backup-a:backup/ct/315/2026-09-27T20:01:24Z"
+ },
+ {
+  "content": "backup",
   "ctime": 1785960095,
   "format": "pbs-vm",
   "notes": "intranet1 nightly",

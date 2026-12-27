@@ -12,6 +12,7 @@ Parts derived from pve-ha-manager 5.2.8
     api/app/pveha.py                     re-implemented in Python, 2026-12-18
     api/app/balancestate.py              in part; re-implemented in Python, 2026-12-17 and 2026-12-18
     api/app/nodes.py                     in part; re-implemented in Python, 2026-12-18
+    api/app/hamoves.py                   in part; re-implemented in Python, 2026-12-26
     tierguard/sim/tierguard-tester.pl    extended to run tierguard in the simulator's loop, 2026-12-16
 
 Parts derived from proxmox-backup 4.2.16 and pbs-api-types 1.0.23

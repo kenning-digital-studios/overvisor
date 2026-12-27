@@ -37,6 +37,7 @@ from pydantic import Field
 
 from . import balance, pveha
 from .auth import Identity
+from .lxc import UNREADABLE, Containers
 from .pve import PveError, PveUnauthorized
 from .writes import Strict, WriteRefused
 
@@ -241,12 +242,15 @@ def _affinity(sid: str, parsed: dict, compiled, names: dict[str, str]) -> list[d
 
 
 def plan_maintenance(node: str, ha_status: list[dict], rules: list[dict], resources: list[dict],
-                     status: list[dict], manager: dict | None = None) -> dict:
+                     status: list[dict], manager: dict | None = None, ct_blockers: dict[int, list[str]] | None = None) -> dict:
     """UI-04: every guest on `node` with its HA facts and what maintenance mode on `node` does to it, from facts only:
     an HA guest moves to one of the nodes Proxmox's rules allow (online, not in maintenance; pveha.placement), and
     Proxmox picks which one when it happens: no target is predicted. While the HA manager moves a guest, its real
     target (manager_status service_status) is shown. While HA is disarmed Proxmox ignores maintenance requests, so the
-    HA guests stay (review F1)."""
+    HA guests stay (review F1).
+
+    LXC-01: a running container that would move restarts (`restart`). With `ct_blockers` ({vmid: [reason]}), one that Proxmox would shut
+    down and then not be able to move is `blocked` with those reasons."""
     disarmed = ha_disarmed(ha_status)
     cluster = cluster_nodes(status)
     online = ha_online(status, ha_status) - {node}
@@ -301,6 +305,11 @@ def plan_maintenance(node: str, ha_status: list[dict], rules: list[dict], resour
         else:
             targets = pveha.placement(compiled, sid, online, ss)
             om = {"kind": "moves", "targets": targets} if targets else {"kind": "no_target"}
+            if targets and r.get("type") == "lxc":
+                if why := (ct_blockers or {}).get(r["vmid"]):
+                    om = {"kind": "blocked", "blockers": why}
+                elif running:
+                    row["restart"] = True
         row["on_maintenance"] = om
         rows.append(row)
     rows.sort(key=lambda x: (x["template"], str(x["name"] or "").lower(), x["vmid"]))
@@ -308,6 +317,16 @@ def plan_maintenance(node: str, ha_status: list[dict], rules: list[dict], resour
     return {"node": node, "maintenance": in_maintenance(ha_status, node), "guests": rows, "remaining": remaining,
             "empty": not remaining, "candidates": candidates, "armed_state": armed_state(ha_status),
             "disarmed": disarmed, "only_node": only_member(status, node, resources, ha_status)}
+
+
+def blocked_text(name: str, causes: list[str]) -> str:
+    """Why maintenance mode is not turned on because of this container, and what to do."""
+    down = "shut it down and keep it down for the whole maintenance."
+    ignored = "et its HA state to ignored (it then stays on the node and runs)."
+    if causes == [UNREADABLE]:
+        return f"{name}: {UNREADABLE}. If it cannot, Proxmox would {down} S{ignored}"
+    fix = f"Delete the snapshots, or s{ignored}" if all(c.startswith("Snapshot ") for c in causes) else f"S{ignored}"
+    return f"{name} cannot move, because {'; '.join(causes)}. Proxmox would {down} {fix}"
 
 
 def quorum_after(status: list[dict], node: str) -> tuple[bool, int, int]:
@@ -333,6 +352,7 @@ def only_member(status: list[dict], node: str, resources: list[dict], ha_status:
 def register(app: FastAPI, o) -> None:
     kit = o.kit
     client = o.client
+    cts = Containers(o)
 
     def check(node: str) -> str:
         return o.node(node)
@@ -412,6 +432,23 @@ def register(app: FastAPI, o) -> None:
             o.cached("status", 5, lambda: client.get("/cluster/status")))
         return ha.value or [], rules.value or [], res.value or [], status.value or []
 
+    async def with_containers(node, ha, rules, res, status, manager=None, *, show: bool = False) -> dict:
+        """The plan, with the reads for the containers that would move (none when there is no such container). One whose snapshots do not answer
+        refuses the write (409 `state_unknown`) and is only a row of the plan that is shown."""
+        async def stays(vmid: int, name: str, targets: list[str]) -> list[str]:
+            try:
+                return await cts.stays(node, vmid, name, targets)
+            except WriteRefused:
+                if show:
+                    return [UNREADABLE]
+                raise
+
+        plan = plan_maintenance(node, ha, rules, res, status, manager)
+        to = {g["vmid"]: (g["name"] or f"CT{g['vmid']}", g["on_maintenance"]["targets"]) for g in plan["guests"]
+              if g["type"] == "lxc" and g["on_maintenance"]["kind"] == "moves"}
+        found = dict(zip(to, await asyncio.gather(*(stays(v, *what) for v, what in to.items()))))
+        return plan_maintenance(node, ha, rules, res, status, manager, found) if any(found.values()) else plan
+
     @app.get("/api/v1/nodes/{node}/maintenance")
     async def maintenance_plan(node: str):
         await o.ensure_nodes()
@@ -426,7 +463,8 @@ def register(app: FastAPI, o) -> None:
                 manager = (await o.cached("ha_manager", 5, lambda: client.get("/cluster/ha/status/manager_status"))).value
             except PveError:
                 manager = None
-        return {"data": plan_maintenance(node, ha, rules, res, status, manager), "fetched_at": kit.ctx.wall(),
+        plan = await with_containers(node, ha, rules, res, status, manager, show=True)
+        return {"data": plan, "fetched_at": kit.ctx.wall(),
                 "stale": False}
 
     @app.put("/api/v1/nodes/{node}/maintenance")
@@ -435,15 +473,22 @@ def register(app: FastAPI, o) -> None:
         node = check(node)
 
         async def run(rec):
-            o.invalidate("ha_status", "resources", "status")
+            o.invalidate("ha_status", "ha_rules", "resources", "status")
             ha, rules, res, status = await inputs()
             if not any(e.get("type") == "node" and e.get("name") == node and e.get("online") for e in status):
                 raise WriteRefused(409, "offline", f"{node} is offline")
             if body.enable:
-                plan = plan_maintenance(node, ha, rules, res, status)
+                plan = await with_containers(node, ha, rules, res, status)
                 if not plan["candidates"]:
                     raise WriteRefused(409, "no_target", "No other online node outside maintenance mode could take its "
                                                          "HA guests")
+                # Proxmox moves the guests by itself once maintenance is on, and Overvisor cannot leave one out. A container that cannot
+                # move is shut down once and stays down until maintenance is off, while HA tries the move every 10 s (seen on a real
+                # cluster).
+                if blocked := [g for g in plan["guests"] if g["on_maintenance"]["kind"] == "blocked"]:
+                    raise WriteRefused(409, "migrate_blocked", " ".join(blocked_text(g["name"], g["on_maintenance"]["blockers"]) for g in blocked),
+                                       blockers=[f"{g['name']}: {b}" for g in blocked for b in g["on_maintenance"]["blockers"]],
+                                       sids=[g["sid"] for g in blocked])
             await o.ops.call(rec, "PUT", f"/nodes/{node}/maintenance",
                              {"maintenance-mode": "enable" if body.enable else "disable"})
             return 200, {"ok": True}

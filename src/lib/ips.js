@@ -88,6 +88,13 @@ export const REASON_TEXT = {
   'agent error': 'guest agent error',
 }
 export const reasonText = (r) => REASON_TEXT[r] ?? (r ? String(r) : 'no address reported')
+/** LXC-01: the same for a container. Proxmox reads its addresses itself: there is no guest agent. */
+const CT_REASON_TEXT = {
+  timeout: 'Proxmox did not answer in time',
+  'not permitted': 'not permitted to read the addresses',
+  'read error': 'Proxmox could not read the addresses',
+}
+export const ctReasonText = (r) => CT_REASON_TEXT[r] ?? reasonText(r)
 
 // ---- the list, shared by the Guests page and the command palette: one request per minute, however many use it ----
 

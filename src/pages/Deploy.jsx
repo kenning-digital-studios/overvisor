@@ -15,6 +15,7 @@ import { Loading, PageError, btnPrimary, focusRing, input, muted } from '../comp
 import { IS_LIVE, ops } from '../data'
 import { initialDeploy, toDeployBody } from '../lib/deployForm'
 import { formatBytes } from '../lib/format'
+import { invalidate } from '../lib/invalidate'
 import { CLONE_TRADEOFF, linkedCloneBlockers } from '../lib/prov'
 import { getSite } from '../lib/site'
 import { trackJob } from '../lib/taskStore'
@@ -48,8 +49,11 @@ function DeployForm({ fleet }) {
   const [params, setParams] = useSearchParams()
   const templates = useTemplates()
   const pools = usePools()
-  const [keysRound, setKeysRound] = useState(0)
-  const saved = useAsync(() => ops.sshKeys(), [keysRound])
+  const saved = useAsync(() => ops.sshKeys(), [])
+  // Keys saved here that the list does not have yet: a list that cannot be read again must not drop one that is ticked.
+  const [justSaved, setJustSaved] = useState([])
+  useEffect(() => setJustSaved([]), [saved.data])
+  const savedKeys = useMemo(() => (justSaved.length ? [...(saved.data ?? []), ...justSaved] : saved.data), [saved.data, justSaved])
   // ?template=, else the site's usual one (site.json deploy.default_template) when the cluster has it
   const chosenId = Number(params.get('template')) || getSite().deploy.default_template
   const t = (templates.data ?? []).find((x) => x.vmid === chosenId) ?? null
@@ -64,7 +68,7 @@ function DeployForm({ fleet }) {
   const nodes = useMemo(() => onlineNodes(fleet), [fleet])
   const types = useMemo(() => Object.fromEntries((fleet.storageConfig ?? []).map((s) => [s.storage, s.type])), [fleet])
   const blockers = t ? linkedCloneBlockers(t.volumes ?? [], types) : []
-  const ctx = useMemo(() => ({ names: new Set(fleet.guests.map((g) => String(g.name ?? '').toLowerCase())), savedKeys: saved.data ?? [] }), [fleet, saved.data])
+  const ctx = useMemo(() => ({ names: new Set(fleet.guests.map((g) => String(g.name ?? '').toLowerCase())), savedKeys: savedKeys ?? [] }), [fleet, savedKeys])
   const out = form && t ? toDeployBody(form, t, ctx) : { body: null, errors: [], names: [] }
   const plan = usePlan((b) => ops.planDeploy(t.node, t.vmid, b), gate.allowed && t ? out.body : null)
   const storages = useMemo(() => diskStorages(fleet, form?.target ?? 'auto'), [fleet, form?.target])
@@ -192,8 +196,9 @@ function DeployForm({ fleet }) {
                         <Field id="dep-user" label="User" error={fieldError('dep-user')} hint={t.ciuser ? `The template's: ${t.ciuser}` : 'Empty: the image\'s default user.'}>
                           {(a) => <input {...a} value={form.user} onChange={(e) => set({ user: e.target.value })} autoComplete="off" spellCheck={false} className={`w-full max-w-xs font-mono ${input}`} data-testid="dep-user" />}
                         </Field>
-                        <SshKeys saved={saved.data} chosen={form.saved} onChoose={(s) => set({ saved: s })} pasted={form.pasted} onPaste={(pasted) => set({ pasted })}
-                          error={fieldError('dep-keys')} reload={() => setKeysRound((n) => n + 1)} />
+                        <SshKeys saved={savedKeys} readError={saved.error ?? saved.refreshError} chosen={form.saved} onChoose={(s) => set({ saved: s })} pasted={form.pasted} onPaste={(pasted) => set({ pasted })}
+                          error={fieldError('dep-keys')} onSaved={(k) => { setJustSaved((l) => [...l, k]); invalidate({}) }}
+                          onForgot={(id) => { setJustSaved((l) => l.filter((k) => k.id !== id)); invalidate({}) }} />
                         <fieldset className="space-y-2">
                           <legend className="text-sm font-medium">Address (first NIC)</legend>
                           <div className="flex flex-wrap gap-4 text-sm">

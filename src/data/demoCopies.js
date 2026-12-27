@@ -11,7 +11,7 @@ const MISSING = 261 // cache1
 const EXCLUDED = 902 // windows-server
 
 /** What the API says when no backup server is connected. */
-export const NOT_CONNECTED = { configured: false, why: "No backup server is connected for this cluster's storages", servers: [], locations: [], guests: [], errors: [] }
+export const NOT_CONNECTED = { configured: false, why: "No backup server is connected for this cluster's storages", servers: [], locations: [], guests: [], deleted: null, errors: [] }
 
 /** @param {any} b the data of /cluster/backups @param {number} at when it was read @returns {import('../lib/backupCopies').BackupCopies} */
 export function demoCopies(b, at) {
@@ -36,6 +36,13 @@ export function demoCopies(b, at) {
           : { count: g.count, first: main.first, last: ctime, verified: null, encrypted, state: 'synced', behind: 0, why: null }
     return [main, { location: 'pbs-a/copy-s3', ...copy }]
   }
+  /** A deleted guest: the copy keeps fewer of its restore points. @param {any} g */
+  const kept = (g) => {
+    const [main, copy] = copies(g)
+    const count = Math.max(1, g.count - 1)
+    return [main, { ...copy, count, first: main.last - (count - 1) * DAY }]
+  }
+  const storages = ['backup-a', 'backup-a-enc', 'backup-b-enc']
   return {
     configured: true, why: null, errors: [],
     servers: [{
@@ -56,9 +63,10 @@ export function demoCopies(b, at) {
       }],
     }],
     locations: [
-      { key: 'pbs-a/store1', server: 'pbs-a', store: 'store1', ns: '', role: 'primary', label: 'store1', storages: ['backup-a', 'backup-a-enc', 'backup-b-enc'], via: null, from: null },
+      { key: 'pbs-a/store1', server: 'pbs-a', store: 'store1', ns: '', role: 'primary', label: 'store1', storages, via: null, from: null },
       { key: 'pbs-a/copy-s3', server: 'pbs-a', store: 'copy-s3', ns: '', role: 'copy', label: 'Offsite', storages: [], via: 'store1-to-s3', from: 'pbs-a/store1' },
     ],
     guests: b.guests.map((g) => ({ vmid: g.vmid, copies: copies(g) })),
+    deleted: b.deleted.filter((g) => storages.includes(g.storage)).map((g) => ({ type: 'vm', vmid: g.vmid, copies: kept(g) })),
   }
 }

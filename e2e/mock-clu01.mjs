@@ -131,14 +131,14 @@ export function createClu01({ root, fetchedAt }) {
       if (sp.rest === '/cluster/tiers/held') {
         const started = S.heldStarted ?? new Set()
         const base = J('held-acme-lab').data
-        const all = S.heldCt ? [...base, { ...base[0], sid: 'ct:150', vmid: 150, name: 'ct-demo' }] : base
+        const all = S.heldCt ? [...base, { ...base[0], sid: 'ct:313', vmid: 313, name: 'wiki1', node: 'node1' }] : base
         const rows = all.filter((h) => !started.has(h.vmid))
           .map((h) => (S.heldFit === 'no' ? { ...h, fit: { ...h.fit, fits: false, why: `${bal(h)} free on ${h.fit.node}, needs more: starting it would overcommit` } } : h))
         return ok(rows)
       }
     }
     // TIER-01: the normal start (the mock answers it below as acme-lab) takes a held guest off the list
-    const pm = /^\/vms\/node\d\/(\d+)\/power$/.exec(sp.rest)
+    const pm = /^\/(?:vms|cts)\/node\d\/(\d+)\/power$/.exec(sp.rest)
     if (method === 'POST' && pm) (S.heldStarted ??= new Set()).add(Number(pm[1]))
     return { cid: sp.cid, rest: sp.rest }
   }

@@ -9,6 +9,7 @@
 // prototype) there is no cluster to change: getMe() says so and every write throws.
 
 import { apiBase } from '../lib/cluster'
+import { ctEditRefusal, ctRefusal } from '../lib/ctActions'
 
 /** @typedef {import('./types').Me} Me */
 /** @typedef {import('./types').TaskStarted} TaskStarted */
@@ -40,7 +41,7 @@ const vmid_ = (v) => { if (!Number.isInteger(v) || v < 100 || v > 999999999) thr
 /** @param {string} u */
 const upid_ = (u) => { if (!UPID_RE.test(u)) throw new TypeError('invalid task id'); return encodeURIComponent(u) }
 const STORAGE_RE = /^[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]$/
-const SID_RE = /^vm:[0-9]{3,9}$/
+const SID_RE = /^(?:vm|ct):[0-9]{3,9}$/
 const RULE_RE = /^[A-Za-z][A-Za-z0-9_-]{1,127}$/
 /** @param {string} s */
 const storage_ = (s) => { if (!STORAGE_RE.test(s) || s.length > 64) throw new TypeError(`invalid storage ${JSON.stringify(s)}`); return s }
@@ -61,7 +62,10 @@ const snap_ = (s) => { if (!SNAP_RE.test(s)) throw new TypeError(`invalid snapsh
 const DISK_RE = /^(?:(?:scsi|virtio|sata|ide|unused)(?:0|[1-9][0-9]{0,2})|efidisk0|tpmstate0)$/
 /** @param {string} d */
 const disk_ = (d) => { if (!DISK_RE.test(d)) throw new TypeError(`invalid disk ${JSON.stringify(d)}`); return d }
-/** @param {string} s */
+// LXC-01: a container's volume in a path (rootfs, mp0, unused2).
+const VOLUME_RE = /^(?:rootfs|(?:mp|unused)(?:0|[1-9][0-9]{0,2}))$/
+/** @param {string} k */
+const volume_ = (k) => { if (!VOLUME_RE.test(k)) throw new TypeError(`invalid volume ${JSON.stringify(k)}`); return k }
 /** @param {string} s */
 const job_ = (s) => { if (!JOB_RE.test(s)) throw new TypeError('invalid job id'); return s }
 /** @param {string} s */
@@ -107,15 +111,85 @@ export function createOpsClient(opts = {}) {
     if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) throw new OpsError(messageOf(401, null), { status: 401, code: 'signed_out' })
     let data = null
     try { data = await res.json() } catch { /* empty or not JSON */ }
-    if (!res.ok) throw new OpsError(messageOf(res.status, data), { status: res.status, code: data?.error ?? null, body: data })
+    // LXC-01: a refused change of a container says what to do about it, too
+    // (regular expressions, not strings: scripts/api-calls.mjs reads a string that looks like a path as a call)
+    const ct = /^\/cts\//.test(path)
+    // the HA routes say it all themselves, for a VM too: a container may be named in a rule or move along
+    const ha = /^\/cluster\/ha\//.test(path)
+    // so do the questions that power, delete and a rollback ask because of HA (who restarts, or cannot move)
+    const asks = ['restart_required', 'migrate_blocked'].includes(data?.error) && /^\/(?:vms|cts)\/[^/]+\/\d+(?:\/power|\/snapshots\/[^/]+\/rollback)?$/.test(path)
+    // and the routes that edit a container (phase 3)
+    // (phase 4: the create and its plan, and the conversion to a template, say what to do themselves, too)
+    const edits = /^\/cts\/[^/]+\/\d+\/(?:options|resources|volumes\/|pending\/|template$)|^\/cts(?:\/plan)?$/.test(path)
+    const said = messageOf(res.status, data)
+    if (!res.ok) throw new OpsError(edits ? ctEditRefusal(said, data) : ct || ha || asks ? ctRefusal(said, data, { advice: ct && !asks }) : said, { status: res.status, code: data?.error ?? null, body: data })
     return data
+  }
+  /** The console websocket's URL (same origin, wss on https). @param {string} path @param {{ port: number, ticket: string }} t */
+  const wsUrl = (path, t) => {
+    const loc = globalThis.location
+    return `${loc?.protocol === 'https:' ? 'wss:' : 'ws:'}//${loc?.host}${baseOf()}${path}${qs({ port: t.port, ticket: t.ticket })}`
+  }
+
+  // LXC-01: a container's own routes (section 5 of the order). The names are the VM functions' above, so that a form both
+  // kinds share calls guestOps(kind).power(…) (lib/guestOps.js).
+  const ct = {
+    /** @param {string} node @param {number} vmid @param {{ action: string, timeout?: number, confirm?: string, restart?: true }} body `restart`: HA moves a container because of it, and its restart was accepted @returns {Promise<TaskStarted>} */
+    power: (node, vmid, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/power`, body),
+    /** @param {string} node @param {number} vmid @param {{ name: string, description?: string }} body @returns {Promise<TaskStarted>} */
+    snapshot: (node, vmid, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/snapshots`, body),
+    /** @param {string} node @param {number} vmid @param {string} name @param {{ confirm: string, restart?: true }} body `restart`: it runs, and the restart was accepted @returns {Promise<TaskStarted & { restarts?: boolean }>} */
+    rollback: (node, vmid, name, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/snapshots/${snap_(name)}/rollback`, body),
+    /** @param {string} node @param {number} vmid @param {string} name @returns {Promise<TaskStarted>} */
+    deleteSnapshot: (node, vmid, name) => call('DELETE', `/cts/${node_(node)}/${vmid_(vmid)}/snapshots/${snap_(name)}`),
+    /** @param {string} node @param {number} vmid @param {{ storage: string, mode: string, notes?: string, protected?: boolean, confirm?: string }} body @returns {Promise<TaskStarted>} */
+    backup: (node, vmid, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/backup`, body),
+    /** @param {string} node @param {number} vmid @param {string} target */
+    migrateCheck: async (node, vmid, target) => (await call('GET', `/cts/${node_(node)}/${vmid_(vmid)}/migrate?target=${node_(target)}`)).data,
+    /** @param {string} node @param {number} vmid @param {{ target: string, restart: boolean, timeout?: number }} body @returns {Promise<Partial<TaskStarted>>} */
+    migrate: (node, vmid, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/migrate`, body),
+    /** @param {string} node @param {number} vmid @param {{ newid: number, hostname: string, full: boolean, snapname?: string, storage?: string, description?: string }} body @returns {Promise<TaskStarted>} */
+    clone: (node, vmid, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/clone`, body),
+    /** @param {string} node @param {number} vmid @param {{ purge: boolean, destroy_unreferenced_disks: boolean, confirm: string, restart?: true }} body @returns {Promise<TaskStarted>} */
+    remove: (node, vmid, body) => call('DELETE', `/cts/${node_(node)}/${vmid_(vmid)}`, body),
+    /** @param {string} node @param {{ volid: string, vmid: number, storage: string, confirm?: string }} body @returns {Promise<TaskStarted>} */
+    restore: (node, body) => call('POST', `/cts/${node_(node)}/restore`, body),
+    // Phase 3, edit (section 6). `digest` is that of the config on screen.
+    /** @param {string} node @param {number} vmid @param {{ hostname?: string, tags?: string[], description?: string, onboot?: boolean, startup?: { order?: number, up?: number, down?: number }|null, protection?: boolean, digest?: string }} body @returns {Promise<{ ok: true }>} */
+    setOptions: (node, vmid, body) => call('PUT', `/cts/${node_(node)}/${vmid_(vmid)}/options`, body),
+    /** @param {string} node @param {number} vmid @param {{ changes?: Record<string, any>, delete?: string[], add_volumes?: any[], digest: string, confirm?: string }} body @returns {Promise<{ ok: true, added: Record<string, string>, pending: any[]|null }>} */
+    setResources: (node, vmid, body) => call('PUT', `/cts/${node_(node)}/${vmid_(vmid)}/resources`, body),
+    /** @param {string} node @param {number} vmid @param {string} key @param {{ grow_gb: number, digest?: string }} body @returns {Promise<TaskStarted>} */
+    resizeVolume: (node, vmid, key, body) => call('PUT', `/cts/${node_(node)}/${vmid_(vmid)}/volumes/${volume_(key)}/resize`, body),
+    /** @param {string} node @param {number} vmid @param {string} key @param {{ storage: string, delete_source: boolean, digest?: string }} body @returns {Promise<TaskStarted>} */
+    moveVolume: (node, vmid, key, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/volumes/${volume_(key)}/move`, body),
+    /** @param {string} node @param {number} vmid @param {string} key mpN @param {{ confirm: string, digest?: string }} body @returns {Promise<{ ok: true, pending: any[]|null }>} */
+    detachVolume: (node, vmid, key, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/volumes/${volume_(key)}/detach`, body),
+    /** @param {string} node @param {number} vmid @param {string} key unusedN @param {{ key: string, mp: string, digest?: string } & Record<string, any>} body `key`: the mount point it becomes @returns {Promise<{ ok: true, pending: any[]|null }>} */
+    attachVolume: (node, vmid, key, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/volumes/${volume_(key)}/attach`, body),
+    /** @param {string} node @param {number} vmid @param {string} key unusedN @param {{ confirm: string, digest?: string }} body `digest`: by now `key` can be another volume @returns {Promise<{ ok: true }>} */
+    deleteVolume: (node, vmid, key, body) => call('DELETE', `/cts/${node_(node)}/${vmid_(vmid)}/volumes/${volume_(key)}`, body),
+    /** @param {string} node @param {number} vmid @param {string[]} keys @param {string} [digest] @returns {Promise<{ ok: true, pending: any[]|null }>} */
+    revertPending: (node, vmid, keys, digest) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/pending/revert`, { keys, digest }),
+    // Phase 4, create (section 7). The plan never gets the password: it is in the create's body only.
+    /** @param {import('../lib/newCt').CtBody} body */
+    planCreate: async (body) => (await call('POST', '/cts/plan', body)).data,
+    /** @param {import('../lib/newCt').CtBody & { password?: string }} body @returns {Promise<TaskStarted & { vmid: number, job: string, placement: any, warnings: string[] }>} */
+    create: (body) => call('POST', '/cts', body),
+    /** One-way. Proxmox returns no task id: follow the task list (lib/taskStore.js trackListed). @param {string} node @param {number} vmid @param {{ confirm: string, digest: string }} body @returns {Promise<{ ok: true }>} */
+    convertToTemplate: (node, vmid, body) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/template`, body),
+    /** @param {string} node @param {number} vmid @returns {Promise<{ port: number, ticket: string, expires_in: number, cmode?: string }>} */
+    consoleTicket: (node, vmid) => call('POST', `/cts/${node_(node)}/${vmid_(vmid)}/console`),
+    /** @param {string} node @param {number} vmid @param {{ port: number, ticket: string }} t */
+    consoleUrl: (node, vmid, t) => wsUrl(`/cts/${node_(node)}/${vmid_(vmid)}/console/ws`, t),
   }
 
   return {
+    ct,
     /** @returns {Promise<Me>} */
     getMe: () => call('GET', '/me'),
 
-    /** @param {string} node @param {number} vmid @param {{ action: string, timeout?: number, force_stop?: boolean, confirm?: string }} body @returns {Promise<TaskStarted>} */
+    /** @param {string} node @param {number} vmid @param {{ action: string, timeout?: number, force_stop?: boolean, confirm?: string, restart?: true }} body `restart`: as for a container @returns {Promise<TaskStarted>} */
     power: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/power`, body),
     /** @param {string} node @param {number} vmid @param {{ name: string, description?: string, vmstate?: boolean }} body @returns {Promise<TaskStarted>} */
     snapshot: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/snapshots`, body),
@@ -127,11 +201,11 @@ export function createOpsClient(opts = {}) {
     backup: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/backup`, body),
     /** @param {string} node @param {number} vmid @param {string} target */
     migrateCheck: async (node, vmid, target) => (await call('GET', `/vms/${node_(node)}/${vmid_(vmid)}/migrate?target=${node_(target)}`)).data,
-    /** @param {string} node @param {number} vmid @param {{ target: string, online?: boolean, with_local_disks?: boolean, targetstorage?: string|Record<string,string> }} body @returns {Promise<TaskStarted>} */
+    /** @param {string} node @param {number} vmid @param {{ target: string, online?: boolean, with_local_disks?: boolean, targetstorage?: string|Record<string,string>, restart?: true }} body `restart`: a container that HA moves along restarts, and that was accepted @returns {Promise<TaskStarted>} */
     migrate: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/migrate`, body),
     /** @param {string} node @param {number} vmid @param {Record<string, any>} body */
     setOptions: (node, vmid, body) => call('PUT', `/vms/${node_(node)}/${vmid_(vmid)}/options`, body),
-    /** @param {string} node @param {number} vmid @param {{ purge: boolean, destroy_unreferenced_disks: boolean, confirm: string }} body @returns {Promise<TaskStarted>} */
+    /** @param {string} node @param {number} vmid @param {{ purge: boolean, destroy_unreferenced_disks: boolean, confirm: string, restart?: true }} body @returns {Promise<TaskStarted>} */
     deleteVm: (node, vmid, body) => call('DELETE', `/vms/${node_(node)}/${vmid_(vmid)}`, body),
 
     // VM-01: hardware, disks, cloud-init, pending changes.
@@ -201,17 +275,18 @@ export function createOpsClient(opts = {}) {
     haAdd: (body) => call('POST', '/cluster/ha/resources', body),
     /** @param {string} sid @param {Record<string, any>} body */
     haUpdate: (sid, body) => call('PUT', `/cluster/ha/resources/${sid_(sid)}`, body),
-    /** @param {string} sid @param {{ purge: boolean }} body */
+    /** @param {string} sid @param {{ purge: boolean, restart?: true }} body */
     haRemove: (sid, body) => call('DELETE', `/cluster/ha/resources/${sid_(sid)}`, body),
-    /** @param {string} sid @param {'migrate'|'relocate'} how @param {{ node: string }} body */
+    /** @param {string} sid @param {'migrate'|'relocate'} how @param {{ node: string, restart?: true }} body @returns {Promise<{ requested_node: string|null, blocking: any[], comigrated: string[], restart?: boolean }>} */
     haMove: (sid, how, body) => call('POST', `/cluster/ha/resources/${sid_(sid)}/${how === 'relocate' ? 'relocate' : 'migrate'}`, body),
     /** @param {Record<string, any>} body */
     ruleAdd: (body) => call('POST', '/cluster/ha/rules', body),
     /** @param {string} rule @param {Record<string, any>} body */
     ruleUpdate: (rule, body) => call('PUT', `/cluster/ha/rules/${rule_(rule)}`, body),
-    /** @param {string} rule */
-    ruleRemove: (rule) => call('DELETE', `/cluster/ha/rules/${rule_(rule)}`),
-    haArm: () => call('POST', '/cluster/ha/arm', {}),
+    /** @param {string} rule @param {{ restart?: true }} [body] `restart`: the API asked for the restart of a container, and it was accepted */
+    ruleRemove: (rule, body = {}) => call('DELETE', `/cluster/ha/rules/${rule_(rule)}`, Object.keys(body).length ? body : undefined),
+    /** @param {{ restart?: true }} [body] */
+    haArm: (body = {}) => call('POST', '/cluster/ha/arm', body),
     /** @param {{ resource_mode: 'freeze'|'ignore', confirm: string }} body */
     haDisarm: (body) => call('POST', '/cluster/ha/disarm', body),
     /** @param {string} node @param {string} storage @param {{ url: string, filename: string, content: string, checksum?: string, checksum_algorithm?: string }} body @returns {Promise<TaskStarted>} */
@@ -249,6 +324,12 @@ export function createOpsClient(opts = {}) {
       }
       xhr.send(what.file)
     }),
+
+    // LXC-01 phase 4: the container templates that Proxmox offers for download, as this node lists them.
+    /** @param {string} node @returns {Promise<Array<{ template: string, headline: string|null, os: string|null, version: string|null, section: string|null, architecture: string|null, infopage: string|null }>>} */
+    appliances: async (node) => (await call('GET', `/nodes/${node_(node)}/appliances`)).data ?? [],
+    /** @param {string} node @param {string} storage @param {string} template @returns {Promise<TaskStarted>} */
+    downloadAppliance: (node, storage, template) => call('POST', `/nodes/${node_(node)}/storage/${storage_(storage)}/appliances`, { template }),
 
     // PROV-01: create, template, deploy. Bridges and ISOs are read through VM-01's routes (src/data getBridges, getIsos).
     /** @returns {Promise<number>} */
@@ -309,8 +390,14 @@ export function createPrototypeOps() {
     consoleTicket: refuse, consoleUrl: () => '', setMaintenance: refuse, nodePower: refuse, haAdd: refuse, haUpdate: refuse,
     haRemove: refuse, haMove: refuse, ruleAdd: refuse, ruleUpdate: refuse, ruleRemove: refuse, haArm: refuse, haDisarm: refuse,
     downloadUrl: refuse, deleteContent: refuse, restore: refuse, upload: refuse,
+    appliances: refuse, downloadAppliance: refuse,
     nextId: refuse, templates: refuse, pools: refuse, planCreate: refuse, createVm: refuse,
     convertToTemplate: refuse, planConvertToVm: refuse, convertToVm: refuse, planDeploy: refuse, deploy: refuse, listJobs: async () => [], getJob: refuse,
     sshKeys: refuse, addSshKey: refuse, deleteSshKey: refuse,
+    ct: {
+      power: refuse, snapshot: refuse, rollback: refuse, deleteSnapshot: refuse, backup: refuse, migrateCheck: refuse, migrate: refuse,
+      setOptions: refuse, setResources: refuse, resizeVolume: refuse, moveVolume: refuse, detachVolume: refuse, attachVolume: refuse, deleteVolume: refuse, revertPending: refuse,
+      clone: refuse, remove: refuse, restore: refuse, planCreate: refuse, create: refuse, convertToTemplate: refuse, consoleTicket: refuse, consoleUrl: () => '',
+    },
   }
 }

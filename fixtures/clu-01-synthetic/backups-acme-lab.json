@@ -587,6 +587,126 @@
      "backup-d4976eeb-6649"
     ],
     "last": {
+     "ctime": 1791144080,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 1000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/ct/311/2026-10-04T20:01:20Z"
+    },
+    "late": false,
+    "late_job": null,
+    "late_why": null,
+    "name": "assets1",
+    "node": "node4",
+    "template": false,
+    "type": "lxc",
+    "vmid": 311
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "due": null,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144081,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 3000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/ct/312/2026-10-04T20:01:21Z"
+    },
+    "late": false,
+    "late_job": null,
+    "late_why": null,
+    "name": "ci1",
+    "node": "node1",
+    "template": false,
+    "type": "lxc",
+    "vmid": 312
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "due": null,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144082,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 1000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/ct/313/2026-10-04T20:01:22Z"
+    },
+    "late": false,
+    "late_job": null,
+    "late_why": null,
+    "name": "wiki1",
+    "node": "node1",
+    "template": false,
+    "type": "lxc",
+    "vmid": 313
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "due": null,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144083,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 1000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/ct/314/2026-10-04T20:01:23Z"
+    },
+    "late": false,
+    "late_job": null,
+    "late_why": null,
+    "name": "debian-13-ct",
+    "node": "node1",
+    "template": true,
+    "type": "lxc",
+    "vmid": 314
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "due": null,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
+     "ctime": 1791144084,
+     "encrypted": false,
+     "location": "store1 on 10.20.30.34",
+     "size": 3000000000,
+     "verified": "ok",
+     "volid": "backup-a:backup/ct/315/2026-10-04T20:01:24Z"
+    },
+    "late": false,
+    "late_job": null,
+    "late_why": null,
+    "name": "media1",
+    "node": "node1",
+    "template": false,
+    "type": "lxc",
+    "vmid": 315
+   },
+   {
+    "count": 4,
+    "covered": true,
+    "due": null,
+    "jobs": [
+     "backup-d4976eeb-6649"
+    ],
+    "last": {
      "ctime": 1791144148,
      "encrypted": false,
      "location": "store1 on 10.20.30.34",
@@ -660,6 +780,11 @@
      272,
      273,
      281,
+     311,
+     312,
+     313,
+     314,
+     315,
      901,
      902
     ],

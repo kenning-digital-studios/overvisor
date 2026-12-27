@@ -26,7 +26,6 @@ from .pve import PveUnreachable
 from .redact import redact
 from .writes import STORAGE_ID_RE, WriteHelpers, WriteRefused
 
-SID_RE = re.compile(r"^vm:([0-9]{3,9})\Z")  # HA resource ids: VMs only (containers are out of scope for changes)
 RULE_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,127}\Z")  # pve-configid
 
 

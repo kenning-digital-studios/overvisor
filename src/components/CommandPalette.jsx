@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Activity, Copy, Disc, HardDrive, LayoutTemplate, ListChecks, Monitor, Plus, Search, Server, ShieldCheck, Zap } from 'lucide-react'
+import { Activity, Box, Copy, Disc, HardDrive, LayoutTemplate, ListChecks, Monitor, Plus, Search, Server, ShieldCheck, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from '../lib/router'
 import { IS_LIVE } from '../data'
 import { cp } from '../lib/cluster'
+import { CT_ACTIONS, guestWord } from '../lib/ct'
 import { splitTags } from '../lib/format'
 import { useWriteGate } from './Gated'
 import { muted } from './ui'
@@ -34,8 +35,8 @@ export function buildIndex({ guests, nodes, storageConfig, tasks = [], ips = nul
   }
   return [
     ...guests.map((g) => ({
-      kind: g.template ? 'template' : 'guest', key: `${ck}g${g.vmid}`, title: g.name ?? `VM ${g.vmid}`,
-      sub: `${g.template ? 'Template' : 'VM'} ${g.vmid} · ${g.node}${g.template ? '' : ` · ${g.status}`}${ips?.get?.(g.vmid)?.primary ? ` · ${ips.get(g.vmid).primary}` : ''}${tag}`,
+      kind: g.template ? 'template' : 'guest', key: `${ck}g${g.vmid}`, title: g.name ?? `${guestWord(g.type)} ${g.vmid}`,
+      sub: `${!g.template ? guestWord(g.type) : g.type === 'lxc' ? 'CT template' : 'Template'} ${g.vmid} · ${g.node}${g.template ? '' : ` · ${g.status}`}${ips?.get?.(g.vmid)?.primary ? ` · ${ips.get(g.vmid).primary}` : ''}${tag}`,
       terms: [g.name, String(g.vmid), ...splitTags(g.tags), ...(g.template ? ['template'] : []), ...addrs(g)], to: at(`/guests/${g.vmid}`), tags: splitTags(g.tags),
       vmid: g.vmid, qemu: g.type !== 'lxc', template: !!g.template, ...cl,
     })),
@@ -94,6 +95,9 @@ export const VERBS = [
 ]
 
 // UI-02: "edit cpu erp1", "add disk 103": open the VM page with that side panel (?panel=…). Longest words first.
+// LXC-01: what a container has of these, too; and what only it has
+const CT_HAS = ['cpu', 'memory', 'storage', 'network', 'options', 'ha', 'add-net']
+const ctOnly = (i) => !i.qemu && !i.template
 export const PANEL_VERBS = [
   { words: ['edit processor', 'edit cpu', 'edit cores'], panel: 'cpu', label: 'Edit processor of' },
   { words: ['edit memory', 'edit ram'], panel: 'memory', label: 'Edit memory of' },
@@ -117,16 +121,23 @@ export const PANEL_VERBS = [
   { words: ['add efi'], panel: 'add-efi', label: 'Add an EFI disk to' },
   { words: ['add tpm'], panel: 'add-tpm', label: 'Add a TPM to' },
   { words: ['add cloud-init', 'add cloudinit'], panel: 'add-cloudinit', label: 'Add a Cloud-Init drive to' },
+  { words: ['edit dns'], panel: 'dns', label: 'Edit DNS of', of: ctOnly },
+  { words: ['edit time zone', 'edit timezone'], panel: 'timezone', label: 'Edit time zone of', of: ctOnly },
+  { words: ['edit console'], panel: 'console-settings', label: 'Edit console settings of', of: ctOnly },
+  { words: ['edit nesting'], panel: 'nesting', label: 'Edit nesting of', of: ctOnly },
+  { words: ['add mount point', 'add volume'], panel: 'add-disk', label: 'Add a mount point to', of: ctOnly },
+  // LXC-01: a container clones from its own page; a VM template is deployed ("clone ubuntu", newResults)
+  { words: ['clone'], panel: 'clone', label: 'Clone', of: (i) => !i.qemu },
 ]
 
-/** "edit cpu erp1" → panel entries for the VMs that match "erp1". */
+/** "edit cpu erp1" → panel entries for the guests that match "erp1" and have that panel. */
 export function panelResults(index, q) {
   const text = q.trim().toLowerCase().replace(/\s+/g, ' ')
   for (const v of PANEL_VERBS) {
     for (const w of v.words) {
       if (text !== w && !text.startsWith(`${w} `)) continue
       const rest = text.slice(w.length).trim()
-      const guests = index.filter((i) => i.kind === 'guest' && i.qemu && !i.template)
+      const guests = index.filter(v.of ? (i) => ['guest', 'template'].includes(i.kind) && v.of(i) : (i) => i.kind === 'guest' && !i.template && (i.qemu || CT_HAS.includes(v.panel)))
       const hits = rest ? searchIndex(guests, rest).slice(0, 5) : guests.slice(0, 5)
       return hits.map((g) => ({
         kind: 'action', key: `p${v.panel}${g.vmid}`, title: `${v.label} ${g.title}`, sub: `${g.sub} · opens the guest with that panel`,
@@ -138,8 +149,8 @@ export function panelResults(index, q) {
 }
 
 /**
- * "start render1" → action entries for the guests that match "render1" (exact name or VMID first). Containers and templates
- * are left out: the write routes are for VMs.
+ * "start render1" → action entries for the guests that match "render1" (exact name or VMID first). Templates are left out,
+ * and so are containers for what a container does not have (suspend, resume, reset).
  */
 export function actionResults(index, q) {
   const text = q.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -147,7 +158,7 @@ export function actionResults(index, q) {
     for (const w of v.words) {
       if (text !== w && !text.startsWith(`${w} `)) continue
       const rest = text.slice(w.length).trim()
-      const guests = index.filter((i) => i.kind === 'guest' && i.qemu && !i.template)
+      const guests = index.filter((i) => i.kind === 'guest' && !i.template && (i.qemu || CT_ACTIONS.some((a) => a.id === v.action)))
       const hits = rest ? searchIndex(guests, rest).slice(0, 5) : guests.slice(0, 5)
       return hits.map((g) => ({
         kind: 'action', key: `a${v.action}${g.vmid}`, title: `${v.label} ${g.title}`, sub: `${g.sub} · opens the guest with its confirm`,
@@ -162,6 +173,7 @@ export function actionResults(index, q) {
 export const NEW_ITEMS = [
   { kind: 'new', key: 'new-vm', title: 'New VM', sub: 'Create a VM from an ISO', terms: ['new vm', 'create vm', 'new', 'create'], to: '/new/vm', tags: [], icon: 'vm' },
   { kind: 'new', key: 'new-deploy', title: 'Deploy from template', sub: 'Clone one or more VMs from a template, with cloud-init', terms: ['deploy', 'clone', 'new', 'from template'], to: '/deploy', tags: [], icon: 'deploy' },
+  { kind: 'new', key: 'new-container', title: 'New container', sub: 'Create a container from a container template', terms: ['new container', 'create container', 'container', 'new', 'create', 'lxc'], to: '/new/container', tags: [], icon: 'container' },
   { kind: 'new', key: 'new-template', title: 'New template', sub: 'Create a VM and convert it to a template', terms: ['new template', 'create template', 'template', 'new'], to: '/new/template', tags: [], icon: 'template' },
 ]
 
@@ -170,7 +182,7 @@ export function newResults(index, q) {
   if (!text) return []
   const m = /^(?:deploy|clone)\s+(.+)$/.exec(text)
   if (m) {
-    const tpl = searchIndex(index.filter((i) => i.template), m[1]).slice(0, 5)
+    const tpl = searchIndex(index.filter((i) => i.template && i.qemu), m[1]).slice(0, 5)
     if (tpl.length) {
       return tpl.map((t) => ({ kind: 'new', key: `deploy${t.vmid}`, title: `Deploy from ${t.title}`, sub: `Template ${t.vmid} · opens the deploy form`, terms: [], to: `/deploy?template=${t.vmid}`, tags: [], icon: 'deploy' }))
     }
@@ -178,7 +190,7 @@ export function newResults(index, q) {
   return NEW_ITEMS.filter((n) => n.terms.some((t) => t.startsWith(text) || text.startsWith(t)))
 }
 
-const NEW_ICON = { vm: Plus, deploy: Copy, template: LayoutTemplate }
+const NEW_ICON = { vm: Plus, deploy: Copy, container: Box, template: LayoutTemplate }
 const ICON = { guest: Monitor, template: Copy, node: Server, storage: HardDrive, action: Zap, page: Activity, task: ListChecks, content: Disc, ha: ShieldCheck }
 
 export default function CommandPalette({ open, onClose, index }) {

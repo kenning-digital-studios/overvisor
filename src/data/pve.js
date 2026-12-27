@@ -7,7 +7,7 @@ import { apiBase } from '../lib/cluster'
 import { reportLiveStatus } from './liveStatus'
 
 /** @typedef {import('./types').FleetReader} FleetReader */
-/** @typedef {'network'|'signed_out'|'forbidden'|'unauthorized'|'unreachable'|'bad_request'|'not_found'|'upstream'|'invalid'} ApiErrorKind */
+/** @typedef {'network'|'signed_out'|'forbidden'|'unauthorized'|'unreachable'|'bad_request'|'not_found'|'upstream'|'invalid'|'no_answer'} ApiErrorKind */
 
 const MESSAGES = /** @type {Record<ApiErrorKind, string>} */ ({
   network: 'Cannot reach overvisor-api',
@@ -19,18 +19,19 @@ const MESSAGES = /** @type {Record<ApiErrorKind, string>} */ ({
   not_found: 'Not found',
   upstream: 'Proxmox answered with an error',
   invalid: 'Unexpected answer from overvisor-api',
+  no_answer: 'Proxmox does not answer for this container at the moment', // LXC-01: the API's own sentence, which names it, comes first
 })
 
 /** What each error kind means for the live label (null: a per-request problem, the connection is fine). */
 const STATE_OF = /** @type {Record<ApiErrorKind, import('./liveStatus').LiveState|null>} */ ({
   network: 'error', signed_out: 'signed_out', forbidden: 'unauthorized', unauthorized: 'unauthorized',
-  unreachable: 'unreachable', bad_request: null, not_found: null, upstream: 'error', invalid: 'error',
+  unreachable: 'unreachable', bad_request: null, not_found: null, upstream: 'error', invalid: 'error', no_answer: null,
 })
 
 export class ApiError extends Error {
-  /** @param {ApiErrorKind} kind @param {{ status?: number, upstreamStatus?: number, path?: string }} [info] */
+  /** @param {ApiErrorKind} kind @param {{ status?: number, upstreamStatus?: number, path?: string, detail?: string }} [info] `detail`: the API's sentence, in place of the kind's */
   constructor(kind, info = {}) {
-    super(MESSAGES[kind] + (info.upstreamStatus ? ` (${info.upstreamStatus})` : ''))
+    super((info.detail ?? MESSAGES[kind]) + (info.upstreamStatus ? ` (${info.upstreamStatus})` : ''))
     this.name = 'ApiError'
     this.kind = kind
     this.status = info.status ?? null
@@ -46,6 +47,7 @@ function kindOf(status, body) {
   if (status === 503) return 'unreachable'
   if (status === 400) return 'bad_request'
   if (status === 404) return 'not_found'
+  if (body?.error === 'container_no_answer') return 'no_answer'
   if (body?.error === 'pve_unauthorized') return 'unauthorized'
   return 'upstream'
 }
@@ -104,7 +106,10 @@ export function createPveAdapter(opts = {}) {
     } catch {
       if (res.ok) throw report(new ApiError('invalid', { status: res.status, path }), quiet)
     }
-    if (!res.ok) throw report(new ApiError(kindOf(res.status, body), { status: res.status, upstreamStatus: body?.upstream_status, path }), quiet)
+    if (!res.ok) {
+      const kind = kindOf(res.status, body)
+      throw report(new ApiError(kind, { status: res.status, upstreamStatus: body?.upstream_status, path, ...(kind === 'no_answer' && typeof body.detail === 'string' ? { detail: body.detail } : {}) }), quiet)
+    }
     if (body === null || typeof body !== 'object') throw report(new ApiError('invalid', { status: res.status, path }), quiet)
     if (!quiet) reportLiveStatus({ state: body.stale ? 'stale' : 'live', message: null })
     return body
@@ -161,7 +166,11 @@ export function createPveAdapter(opts = {}) {
       return data(`/nodes/${node_(node)}/storage?content=${content}`)
     },
     getIsos: async (node, storage) => data(`/nodes/${node_(node)}/storage/${storage_(storage)}/isos`),
-    getPending: async (node, vmid) => data(`/vms/${node_(node)}/${vmid_(vmid)}/pending`),
+    // LXC-01: `digest`, a container's only: of the config that these rows belong to
+    getPending: async (node, vmid) => {
+      const body = await get(`/vms/${node_(node)}/${vmid_(vmid)}/pending`)
+      return { rows: body.data, digest: body.digest ?? null }
+    },
     // UI-02: the guest agent's IP addresses (read token; cached 60 s by the API).
     getVmIps: async (node, vmid) => {
       const body = await get(`/vms/${node_(node)}/${vmid_(vmid)}/ips`)

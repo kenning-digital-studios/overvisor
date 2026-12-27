@@ -188,7 +188,7 @@ export default function Layout({ cid = null }) {
           )}
           <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             {IS_LIVE && scoped && <LiveLabel />}
-            {scoped && <AlertIndicator />}
+            {scoped && <AlertIndicator guests={fleet.data?.guests} />}
             {scoped && <NewMenu />}
             {/* BKP-01: the shortcut is in the tooltip: with seven tabs the bar has no room for it in one row at 1920 px */}
             <Tooltip content="Search (Ctrl K)">
@@ -198,7 +198,7 @@ export default function Layout({ cid = null }) {
               <span>Search</span>
             </button>
             </Tooltip>
-            {scoped && <TaskTray />}
+            {scoped && <TaskTray guests={fleet.data?.guests} />}
             <WhoAmI />
             <SignOut />
             <ThemeSwitch />

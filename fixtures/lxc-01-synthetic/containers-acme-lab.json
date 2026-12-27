@@ -1,0 +1,1014 @@
+{
+ "311": {
+  "node": "node4",
+  "page": {
+   "data": {
+    "config": {
+     "arch": "amd64",
+     "cores": 2,
+     "description": "Static files of the web shop.\n",
+     "digest": "81b712c8250a439fdff78610d9720641fbaf6dc9",
+     "hostname": "assets1",
+     "memory": 1024,
+     "meta": "ctime=1787730889,rtime=1791000040741,uid=dd6wnegqujdrmtw3affo",
+     "nameserver": "10.20.0.60 10.20.0.61",
+     "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:6E:AE:13,ip=10.20.0.81/24,type=veth",
+     "onboot": 1,
+     "ostype": "debian",
+     "rootfs": "san-vm:vm-311-disk-0,size=8G",
+     "searchdomain": "acme.example",
+     "startup": "order=3",
+     "swap": 512,
+     "tags": "prod;web;debian",
+     "tty": 2,
+     "unprivileged": 1
+    },
+    "status": {
+     "cpu": 0.00408291749023798,
+     "cpus": 2,
+     "disk": 1503236096,
+     "diskread": 2139413116,
+     "diskwrite": 3817011258,
+     "ha": {
+      "managed": 1,
+      "state": "started"
+     },
+     "maxdisk": 8589934592,
+     "maxmem": 1073741824,
+     "maxswap": 536870912,
+     "mem": 204009472,
+     "name": "assets1",
+     "netin": 8552405208,
+     "netout": 21548164225,
+     "pid": 4378,
+     "pressurecpufull": "0.00",
+     "pressurecpusome": "0.00",
+     "pressureiofull": "0.00",
+     "pressureiosome": "0.00",
+     "pressurememoryfull": "0.00",
+     "pressurememorysome": "0.00",
+     "status": "running",
+     "swap": 10735616,
+     "tags": "prod;web;debian",
+     "type": "lxc",
+     "uid": "dd6wnegqujdrmtw3affo",
+     "uptime": 353111,
+     "vmid": 311
+    },
+    "snapshots": [
+     {
+      "description": "You are here!",
+      "digest": "81b712c8250a439fdff78610d9720641fbaf6dc9",
+      "name": "current",
+      "running": 1
+     }
+    ],
+    "ct": {
+     "managed": true,
+     "blocks": [],
+     "unprivileged": true,
+     "nesting": false,
+     "features": [],
+     "volumes": [
+      {
+       "key": "rootfs",
+       "kind": "volume",
+       "storage": "san-vm",
+       "volume": "vm-311-disk-0",
+       "mp": "/",
+       "size": 8589934592,
+       "backup": true,
+       "ro": false,
+       "idmap": false,
+       "options": []
+      }
+     ],
+     "unused": [],
+     "nets": [
+      {
+       "key": "net0",
+       "name": "eth0",
+       "bridge": "vmbr0",
+       "hwaddr": "BC:24:11:6E:AE:13",
+       "ip": "10.20.0.81/24",
+       "gw": "10.20.0.1",
+       "ip6": null,
+       "gw6": null,
+       "tag": null,
+       "firewall": false,
+       "mtu": null,
+       "rate": null,
+       "link_down": false
+      }
+     ],
+     "env_names": [],
+     "lxc_keys": []
+    }
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  },
+  "pending": {
+   "data": [
+    {
+     "key": "arch",
+     "value": "amd64"
+    },
+    {
+     "key": "cores",
+     "value": 2
+    },
+    {
+     "key": "description",
+     "value": "Static files of the web shop.\n"
+    },
+    {
+     "key": "hostname",
+     "value": "assets1"
+    },
+    {
+     "key": "memory",
+     "value": 1024
+    },
+    {
+     "key": "nameserver",
+     "value": "10.20.0.60 10.20.0.61"
+    },
+    {
+     "key": "net0",
+     "value": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:6E:AE:13,ip=10.20.0.81/24,type=veth"
+    },
+    {
+     "key": "onboot",
+     "value": 1
+    },
+    {
+     "key": "ostype",
+     "value": "debian"
+    },
+    {
+     "key": "rootfs",
+     "value": "san-vm:vm-311-disk-0,size=8G"
+    },
+    {
+     "key": "searchdomain",
+     "value": "acme.example"
+    },
+    {
+     "key": "startup",
+     "value": "order=3"
+    },
+    {
+     "key": "swap",
+     "value": 512
+    },
+    {
+     "key": "tags",
+     "value": "prod;web;debian"
+    },
+    {
+     "key": "tty",
+     "value": 2
+    },
+    {
+     "key": "unprivileged",
+     "value": 1
+    }
+   ],
+   "fetched_at": 1791188200.0,
+   "stale": false,
+   "digest": "81b712c8250a439fdff78610d9720641fbaf6dc9"
+  },
+  "ips": {
+   "data": {
+    "interfaces": [
+     {
+      "name": "eth0",
+      "mac": "bc:24:11:6e:ae:13",
+      "ipv4": [
+       {
+        "address": "10.20.0.81",
+        "prefix": 24
+       }
+      ],
+      "ipv6": [
+       {
+        "address": "fe80::be24:11ff:fe6e:ae13",
+        "prefix": 64
+       }
+      ]
+     }
+    ],
+    "reason": null
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  }
+ },
+ "312": {
+  "node": "node1",
+  "page": {
+   "data": {
+    "config": {
+     "arch": "amd64",
+     "cores": 4,
+     "digest": "fcb58b2b9641e6dbd65b56d9261f4c54b9d712c1",
+     "features": "nesting=1",
+     "hostname": "ci1",
+     "memory": 2048,
+     "meta": "ctime=1787730888,rtime=1791000040872,uid=sadfr4qzqqjpwdcbxrnx",
+     "mp0": "scratch:vm-312-disk-1,mp=/var/lib/ci,backup=1,size=40G",
+     "nameserver": "10.20.0.60 10.20.0.61",
+     "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:A7:82:94,ip=10.20.0.82/24,type=veth",
+     "onboot": 1,
+     "ostype": "debian",
+     "parent": "clean",
+     "rootfs": "scratch:vm-312-disk-0,size=12G",
+     "searchdomain": "acme.example",
+     "swap": 1024,
+     "tags": "dev;ci;debian",
+     "tty": 2,
+     "unprivileged": 1
+    },
+    "status": {
+     "cpu": 0.0335646815733616,
+     "cpus": 4,
+     "disk": 5583454208,
+     "diskread": 15118967817,
+     "diskwrite": 160747562031,
+     "ha": {
+      "managed": 0
+     },
+     "maxdisk": 12884901888,
+     "maxmem": 2147483648,
+     "maxswap": 1073741824,
+     "mem": 923414528,
+     "name": "ci1",
+     "netin": 39788298512,
+     "netout": 16066232891,
+     "pid": 8602,
+     "pressurecpufull": "0.00",
+     "pressurecpusome": "0.00",
+     "pressureiofull": "0.00",
+     "pressureiosome": "0.00",
+     "pressurememoryfull": "0.00",
+     "pressurememorysome": "0.00",
+     "status": "running",
+     "swap": 21471232,
+     "tags": "dev;ci;debian",
+     "type": "lxc",
+     "uid": "sadfr4qzqqjpwdcbxrnx",
+     "uptime": 763512,
+     "vmid": 312
+    },
+    "snapshots": [
+     {
+      "description": "Before the upgrade of the build tools",
+      "name": "before-upgrade",
+      "snaptime": 1790148600
+     },
+     {
+      "description": "All jobs green",
+      "name": "clean",
+      "parent": "before-upgrade",
+      "snaptime": 1790926200
+     },
+     {
+      "description": "You are here!",
+      "digest": "fcb58b2b9641e6dbd65b56d9261f4c54b9d712c1",
+      "name": "current",
+      "parent": "clean",
+      "running": 1
+     }
+    ],
+    "ct": {
+     "managed": true,
+     "blocks": [],
+     "unprivileged": true,
+     "nesting": true,
+     "features": [],
+     "volumes": [
+      {
+       "key": "rootfs",
+       "kind": "volume",
+       "storage": "scratch",
+       "volume": "vm-312-disk-0",
+       "mp": "/",
+       "size": 12884901888,
+       "backup": true,
+       "ro": false,
+       "idmap": false,
+       "options": []
+      },
+      {
+       "key": "mp0",
+       "kind": "volume",
+       "storage": "scratch",
+       "volume": "vm-312-disk-1",
+       "mp": "/var/lib/ci",
+       "size": 42949672960,
+       "backup": true,
+       "ro": false,
+       "idmap": false,
+       "options": []
+      }
+     ],
+     "unused": [],
+     "nets": [
+      {
+       "key": "net0",
+       "name": "eth0",
+       "bridge": "vmbr0",
+       "hwaddr": "BC:24:11:A7:82:94",
+       "ip": "10.20.0.82/24",
+       "gw": "10.20.0.1",
+       "ip6": null,
+       "gw6": null,
+       "tag": null,
+       "firewall": false,
+       "mtu": null,
+       "rate": null,
+       "link_down": false
+      }
+     ],
+     "env_names": [],
+     "lxc_keys": []
+    }
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  },
+  "pending": {
+   "data": [
+    {
+     "key": "arch",
+     "value": "amd64"
+    },
+    {
+     "key": "cores",
+     "value": 4
+    },
+    {
+     "key": "features",
+     "value": "nesting=1",
+     "pending": "nesting=0"
+    },
+    {
+     "key": "hostname",
+     "value": "ci1"
+    },
+    {
+     "key": "memory",
+     "value": 2048
+    },
+    {
+     "key": "mp0",
+     "value": "scratch:vm-312-disk-1,mp=/var/lib/ci,backup=1,size=40G"
+    },
+    {
+     "key": "nameserver",
+     "value": "10.20.0.60 10.20.0.61",
+     "delete": 1
+    },
+    {
+     "key": "net0",
+     "value": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:A7:82:94,ip=10.20.0.82/24,type=veth"
+    },
+    {
+     "key": "onboot",
+     "value": 1
+    },
+    {
+     "key": "ostype",
+     "value": "debian"
+    },
+    {
+     "key": "rootfs",
+     "value": "scratch:vm-312-disk-0,size=12G"
+    },
+    {
+     "key": "searchdomain",
+     "value": "acme.example",
+     "pending": "lab.acme.example"
+    },
+    {
+     "key": "swap",
+     "value": 1024
+    },
+    {
+     "key": "tags",
+     "value": "dev;ci;debian"
+    },
+    {
+     "key": "tty",
+     "value": 2
+    },
+    {
+     "key": "unprivileged",
+     "value": 1
+    }
+   ],
+   "fetched_at": 1791188200.0,
+   "stale": false,
+   "digest": "fcb58b2b9641e6dbd65b56d9261f4c54b9d712c1"
+  },
+  "ips": {
+   "data": {
+    "interfaces": [
+     {
+      "name": "eth0",
+      "mac": "bc:24:11:a7:82:94",
+      "ipv4": [
+       {
+        "address": "10.20.0.82",
+        "prefix": 24
+       }
+      ],
+      "ipv6": [
+       {
+        "address": "fe80::be24:11ff:fea7:8294",
+        "prefix": 64
+       }
+      ]
+     }
+    ],
+    "reason": null
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  }
+ },
+ "313": {
+  "node": "node1",
+  "page": {
+   "data": {
+    "config": {
+     "arch": "amd64",
+     "cores": 1,
+     "digest": "d5fa09fe22c412975713f43dbf00e1792d0b3ce0",
+     "hostname": "wiki1",
+     "memory": 1024,
+     "meta": "ctime=1787730887,rtime=1791000041003,uid=bqq1omazyokoig4uhpnk",
+     "nameserver": "10.20.0.60 10.20.0.61",
+     "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:96:A2:97,ip=10.20.0.83/24,type=veth",
+     "onboot": 0,
+     "ostype": "alpine",
+     "rootfs": "san-vm:vm-313-disk-0,size=10G",
+     "searchdomain": "acme.example",
+     "swap": 512,
+     "tags": "lab;app;alpine",
+     "tty": 2,
+     "unprivileged": 1
+    },
+    "status": {
+     "cpu": 0,
+     "cpus": 1,
+     "disk": 0,
+     "diskread": 0,
+     "diskwrite": 0,
+     "ha": {
+      "managed": 0
+     },
+     "maxdisk": 10737418240,
+     "maxmem": 1073741824,
+     "maxswap": 536870912,
+     "mem": 0,
+     "name": "wiki1",
+     "netin": 0,
+     "netout": 0,
+     "status": "stopped",
+     "swap": 0,
+     "tags": "lab;app;alpine",
+     "type": "lxc",
+     "uid": "bqq1omazyokoig4uhpnk",
+     "uptime": 0,
+     "vmid": 313
+    },
+    "snapshots": [
+     {
+      "description": "You are here!",
+      "digest": "d5fa09fe22c412975713f43dbf00e1792d0b3ce0",
+      "name": "current",
+      "running": 0
+     }
+    ],
+    "ct": {
+     "managed": true,
+     "blocks": [],
+     "unprivileged": true,
+     "nesting": false,
+     "features": [],
+     "volumes": [
+      {
+       "key": "rootfs",
+       "kind": "volume",
+       "storage": "san-vm",
+       "volume": "vm-313-disk-0",
+       "mp": "/",
+       "size": 10737418240,
+       "backup": true,
+       "ro": false,
+       "idmap": false,
+       "options": []
+      }
+     ],
+     "unused": [],
+     "nets": [
+      {
+       "key": "net0",
+       "name": "eth0",
+       "bridge": "vmbr0",
+       "hwaddr": "BC:24:11:96:A2:97",
+       "ip": "10.20.0.83/24",
+       "gw": "10.20.0.1",
+       "ip6": null,
+       "gw6": null,
+       "tag": null,
+       "firewall": false,
+       "mtu": null,
+       "rate": null,
+       "link_down": false
+      }
+     ],
+     "env_names": [],
+     "lxc_keys": []
+    }
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  },
+  "pending": {
+   "data": [
+    {
+     "key": "arch",
+     "value": "amd64"
+    },
+    {
+     "key": "cores",
+     "value": 1
+    },
+    {
+     "key": "hostname",
+     "value": "wiki1"
+    },
+    {
+     "key": "memory",
+     "value": 1024
+    },
+    {
+     "key": "nameserver",
+     "value": "10.20.0.60 10.20.0.61"
+    },
+    {
+     "key": "net0",
+     "value": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:96:A2:97,ip=10.20.0.83/24,type=veth"
+    },
+    {
+     "key": "onboot",
+     "value": 0
+    },
+    {
+     "key": "ostype",
+     "value": "alpine"
+    },
+    {
+     "key": "rootfs",
+     "value": "san-vm:vm-313-disk-0,size=10G"
+    },
+    {
+     "key": "searchdomain",
+     "value": "acme.example"
+    },
+    {
+     "key": "swap",
+     "value": 512
+    },
+    {
+     "key": "tags",
+     "value": "lab;app;alpine"
+    },
+    {
+     "key": "tty",
+     "value": 2
+    },
+    {
+     "key": "unprivileged",
+     "value": 1
+    }
+   ],
+   "fetched_at": 1791188200.0,
+   "stale": false,
+   "digest": "d5fa09fe22c412975713f43dbf00e1792d0b3ce0"
+  },
+  "ips": {
+   "data": {
+    "interfaces": [],
+    "reason": "container not running"
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  }
+ },
+ "314": {
+  "node": "node1",
+  "page": {
+   "data": {
+    "config": {
+     "arch": "amd64",
+     "cores": 1,
+     "digest": "989c022d939855b6a0883b9b428b213b3059ae7a",
+     "hostname": "debian-13-ct",
+     "memory": 512,
+     "meta": "ctime=1787730886,rtime=1791000041134,uid=nxbkq7d1412ng7radzsk",
+     "nameserver": "10.20.0.60 10.20.0.61",
+     "net0": "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:D9:8D:C6,ip=dhcp,type=veth",
+     "onboot": 0,
+     "ostype": "debian",
+     "rootfs": "scratch:base-314-disk-0,size=4G",
+     "searchdomain": "acme.example",
+     "swap": 512,
+     "tags": "template;debian",
+     "template": 1,
+     "tty": 2,
+     "unprivileged": 1
+    },
+    "status": {
+     "cpu": 0,
+     "cpus": 1,
+     "disk": 0,
+     "diskread": 0,
+     "diskwrite": 0,
+     "ha": {
+      "managed": 0
+     },
+     "maxdisk": 4294967296,
+     "maxmem": 536870912,
+     "maxswap": 536870912,
+     "mem": 0,
+     "name": "debian-13-ct",
+     "netin": 0,
+     "netout": 0,
+     "status": "stopped",
+     "swap": 0,
+     "tags": "template;debian",
+     "template": 1,
+     "type": "lxc",
+     "uid": "nxbkq7d1412ng7radzsk",
+     "uptime": 0,
+     "vmid": 314
+    },
+    "snapshots": [
+     {
+      "description": "You are here!",
+      "digest": "989c022d939855b6a0883b9b428b213b3059ae7a",
+      "name": "current",
+      "running": 0
+     }
+    ],
+    "ct": {
+     "managed": true,
+     "blocks": [],
+     "unprivileged": true,
+     "nesting": false,
+     "features": [],
+     "volumes": [
+      {
+       "key": "rootfs",
+       "kind": "volume",
+       "storage": "scratch",
+       "volume": "base-314-disk-0",
+       "mp": "/",
+       "size": 4294967296,
+       "backup": true,
+       "ro": false,
+       "idmap": false,
+       "options": []
+      }
+     ],
+     "unused": [],
+     "nets": [
+      {
+       "key": "net0",
+       "name": "eth0",
+       "bridge": "vmbr0",
+       "hwaddr": "BC:24:11:D9:8D:C6",
+       "ip": "dhcp",
+       "gw": null,
+       "ip6": null,
+       "gw6": null,
+       "tag": null,
+       "firewall": false,
+       "mtu": null,
+       "rate": null,
+       "link_down": false
+      }
+     ],
+     "env_names": [],
+     "lxc_keys": []
+    }
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  },
+  "pending": {
+   "data": [
+    {
+     "key": "arch",
+     "value": "amd64"
+    },
+    {
+     "key": "cores",
+     "value": 1
+    },
+    {
+     "key": "hostname",
+     "value": "debian-13-ct"
+    },
+    {
+     "key": "memory",
+     "value": 512
+    },
+    {
+     "key": "nameserver",
+     "value": "10.20.0.60 10.20.0.61"
+    },
+    {
+     "key": "net0",
+     "value": "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:D9:8D:C6,ip=dhcp,type=veth"
+    },
+    {
+     "key": "onboot",
+     "value": 0
+    },
+    {
+     "key": "ostype",
+     "value": "debian"
+    },
+    {
+     "key": "rootfs",
+     "value": "scratch:base-314-disk-0,size=4G"
+    },
+    {
+     "key": "searchdomain",
+     "value": "acme.example"
+    },
+    {
+     "key": "swap",
+     "value": 512
+    },
+    {
+     "key": "tags",
+     "value": "template;debian"
+    },
+    {
+     "key": "template",
+     "value": 1
+    },
+    {
+     "key": "tty",
+     "value": 2
+    },
+    {
+     "key": "unprivileged",
+     "value": 1
+    }
+   ],
+   "fetched_at": 1791188200.0,
+   "stale": false,
+   "digest": "989c022d939855b6a0883b9b428b213b3059ae7a"
+  },
+  "ips": {
+   "data": {
+    "interfaces": [],
+    "reason": "template"
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  }
+ },
+ "315": {
+  "node": "node1",
+  "page": {
+   "data": {
+    "config": {
+     "arch": "amd64",
+     "cores": 2,
+     "digest": "277021d1374f486abdd4408243bc4a2a6f69a23b",
+     "hostname": "media1",
+     "memory": 2048,
+     "meta": "ctime=1787730885,rtime=1791000041265,uid=4bdvyxw4wzaoh62b5nyy",
+     "mp0": "/srv/media,mp=/media,ro=1",
+     "nameserver": "10.20.0.60 10.20.0.61",
+     "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:5F:38:C0,ip=10.20.0.85/24,type=veth",
+     "onboot": 1,
+     "ostype": "debian",
+     "protection": 1,
+     "rootfs": "san-vm:vm-315-disk-0,size=16G",
+     "searchdomain": "acme.example",
+     "swap": 512,
+     "tags": "lab;media;debian",
+     "tty": 2
+    },
+    "status": {
+     "cpu": 0.0124582434694609,
+     "cpus": 2,
+     "disk": 6549823488,
+     "diskread": 11649074509,
+     "diskwrite": 10084480287,
+     "ha": {
+      "managed": 0
+     },
+     "maxdisk": 17179869184,
+     "maxmem": 2147483648,
+     "maxswap": 536870912,
+     "mem": 751616000,
+     "name": "media1",
+     "netin": 6931089648,
+     "netout": 236777977758,
+     "pid": 8047,
+     "pressurecpufull": "0.00",
+     "pressurecpusome": "0.00",
+     "pressureiofull": "0.00",
+     "pressureiosome": "0.00",
+     "pressurememoryfull": "0.00",
+     "pressurememorysome": "0.00",
+     "status": "running",
+     "swap": 10735616,
+     "tags": "lab;media;debian",
+     "type": "lxc",
+     "uid": "4bdvyxw4wzaoh62b5nyy",
+     "uptime": 763515,
+     "vmid": 315
+    },
+    "snapshots": [
+     {
+      "description": "You are here!",
+      "digest": "277021d1374f486abdd4408243bc4a2a6f69a23b",
+      "name": "current",
+      "running": 1
+     }
+    ],
+    "ct": {
+     "managed": false,
+     "blocks": [
+      {
+       "code": "privileged",
+       "key": "unprivileged",
+       "text": "The container is privileged. Proxmox can change that only with a restore of its backup as an unprivileged container.",
+       "pending": false
+      },
+      {
+       "code": "bind_mount",
+       "key": "mp0",
+       "text": "mp0 is the node's directory /srv/media. Change it in Proxmox: Resources.",
+       "pending": false
+      }
+     ],
+     "unprivileged": false,
+     "nesting": false,
+     "features": [],
+     "volumes": [
+      {
+       "key": "rootfs",
+       "kind": "volume",
+       "storage": "san-vm",
+       "volume": "vm-315-disk-0",
+       "mp": "/",
+       "size": 17179869184,
+       "backup": true,
+       "ro": false,
+       "idmap": false,
+       "options": []
+      },
+      {
+       "key": "mp0",
+       "kind": "bind",
+       "storage": null,
+       "volume": "/srv/media",
+       "mp": "/media",
+       "size": null,
+       "backup": false,
+       "ro": true,
+       "idmap": false,
+       "options": []
+      }
+     ],
+     "unused": [],
+     "nets": [
+      {
+       "key": "net0",
+       "name": "eth0",
+       "bridge": "vmbr0",
+       "hwaddr": "BC:24:11:5F:38:C0",
+       "ip": "10.20.0.85/24",
+       "gw": "10.20.0.1",
+       "ip6": null,
+       "gw6": null,
+       "tag": null,
+       "firewall": false,
+       "mtu": null,
+       "rate": null,
+       "link_down": false
+      }
+     ],
+     "env_names": [],
+     "lxc_keys": []
+    }
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  },
+  "pending": {
+   "data": [
+    {
+     "key": "arch",
+     "value": "amd64"
+    },
+    {
+     "key": "cores",
+     "value": 2
+    },
+    {
+     "key": "hostname",
+     "value": "media1"
+    },
+    {
+     "key": "memory",
+     "value": 2048
+    },
+    {
+     "key": "mp0",
+     "value": "/srv/media,mp=/media,ro=1"
+    },
+    {
+     "key": "nameserver",
+     "value": "10.20.0.60 10.20.0.61"
+    },
+    {
+     "key": "net0",
+     "value": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:5F:38:C0,ip=10.20.0.85/24,type=veth"
+    },
+    {
+     "key": "onboot",
+     "value": 1
+    },
+    {
+     "key": "ostype",
+     "value": "debian"
+    },
+    {
+     "key": "protection",
+     "value": 1
+    },
+    {
+     "key": "rootfs",
+     "value": "san-vm:vm-315-disk-0,size=16G"
+    },
+    {
+     "key": "searchdomain",
+     "value": "acme.example"
+    },
+    {
+     "key": "swap",
+     "value": 512
+    },
+    {
+     "key": "tags",
+     "value": "lab;media;debian"
+    },
+    {
+     "key": "tty",
+     "value": 2
+    }
+   ],
+   "fetched_at": 1791188200.0,
+   "stale": false,
+   "digest": "277021d1374f486abdd4408243bc4a2a6f69a23b"
+  },
+  "ips": {
+   "data": {
+    "interfaces": [
+     {
+      "name": "eth0",
+      "mac": "bc:24:11:5f:38:c0",
+      "ipv4": [
+       {
+        "address": "10.20.0.85",
+        "prefix": 24
+       }
+      ],
+      "ipv6": [
+       {
+        "address": "fe80::be24:11ff:fe5f:38c0",
+        "prefix": 64
+       }
+      ]
+     }
+    ],
+    "reason": null
+   },
+   "fetched_at": 1791188200.0,
+   "stale": false
+  }
+ }
+}

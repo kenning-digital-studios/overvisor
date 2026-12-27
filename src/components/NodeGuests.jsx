@@ -71,6 +71,7 @@ export default function NodeGuests({ rows }) {
               <tr key={g.vmid} data-testid="guest-row" data-vmid={g.vmid} className={`align-top ${ease} hover:bg-slate-50 dark:hover:bg-white/[0.03]`}>
                 <td className="whitespace-nowrap py-1.5 pr-3">
                   <Link to={`/guests/${g.vmid}`} className={`rounded font-medium hover:underline ${focusRing}`}>{g.name ?? g.vmid}</Link>
+                  {g.type === 'lxc' && <> <Chip testid="chip-ct">CT</Chip></>}
                   {g.template && <> <Chip testid="chip-template">Template</Chip></>}
                 </td>
                 <td className="pr-3 text-right font-mono tabular-nums">{g.vmid}</td>
@@ -103,7 +104,7 @@ export default function NodeGuests({ rows }) {
                   )) : dash}
                 </td>
                 <td className={`min-w-[10rem] ${g.on_maintenance?.kind === 'no_target' ? 'font-medium text-rose-700 dark:text-rose-300' : ''}`} data-cell="maint">
-                  {g.template ? dash : onMaintenanceText(g.on_maintenance)}
+                  {g.template ? dash : onMaintenanceText(g.on_maintenance, g)}
                 </td>
               </tr>
             )

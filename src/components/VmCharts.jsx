@@ -48,18 +48,19 @@ const tooltipProps = {
 
 /**
  * CPU, memory, disk and network from the RRD series. 24 h and 7 d are not in the example data (a live cluster has them).
- * UI-06: `subject` is what the series are for, "guest" (the VM page) or "node" (the node page).
+ * UI-06: `subject` is what the series are for, "guest" (the VM page), "container" or "node" (the node page).
  */
 export default function VmCharts({ rrd, compact = false, subject = 'guest' }) {
   const dark = useIsDark()
   if (!rrd || !rrd.length) {
     if (compact) {
+      const fit = subject === 'container' ? { className: 'min-h-0' } : {}
       return (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {['CPU', 'Memory', 'Disk I/O', 'Network'].map((t) => (
-            <ChartCard key={t} title={t} compact><NotInData /></ChartCard>
+            <ChartCard key={t} title={t} compact><NotInData {...fit} /></ChartCard>
           ))}
-          <PressureLine subject={subject} line={null} chart={<ChartCard title="Pressure" compact><NotInData /></ChartCard>} />
+          <PressureLine subject={subject} line={null} chart={<ChartCard title="Pressure" compact><NotInData {...fit} /></ChartCard>} />
         </div>
       )
     }
@@ -80,7 +81,7 @@ export default function VmCharts({ rrd, compact = false, subject = 'guest' }) {
   const peakPsi = Math.max(0, ...data.flatMap((p) => [p.pressurecpusome, p.pressurememorysome, p.pressureiosome]).filter(Number.isFinite))
   return (
     <div className={`grid grid-cols-1 ${compact ? "gap-3" : "gap-4"} md:grid-cols-2`} data-testid="vm-charts">
-      <ChartCard compact={compact} title={subject === 'node' ? `CPU (${last?.maxcpu ?? '?'} CPU${last?.maxcpu === 1 ? '' : 's'})` : `CPU (${last?.maxcpu ?? '?'} vCPU)`} testid="chart-cpu">
+      <ChartCard compact={compact} title={subject === 'node' ? `CPU (${last?.maxcpu ?? '?'} CPU${last?.maxcpu === 1 ? '' : 's'})` : subject === 'container' ? `CPU (${last?.maxcpu ?? '?'} core${last?.maxcpu === 1 ? '' : 's'})` : `CPU (${last?.maxcpu ?? '?'} vCPU)`} testid="chart-cpu">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid stroke={GRID} vertical={false} />
@@ -149,7 +150,7 @@ export default function VmCharts({ rrd, compact = false, subject = 'guest' }) {
               <Line type="monotone" dataKey="pressureiosome" name="IO" stroke={P.c} dot={false} isAnimationActive={false} strokeDasharray="1 3" />
             </LineChart>
           </ResponsiveContainer>
-        ) : <NotInData>{`No pressure data for this ${subject}`}</NotInData>}
+        ) : <NotInData {...(subject === 'container' && compact ? { className: 'min-h-0' } : {})}>{`No pressure data for this ${subject}`}</NotInData>}
       </ChartCard>
         )
         if (!compact) return chart

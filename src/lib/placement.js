@@ -7,10 +7,12 @@ const list = (s) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boole
 const nodeList = (s) => list(s).map((x) => x.split(':')[0])
 
 /**
- * @param {{ vmid: number, kind?: 'vm'|'ct', target: string, rules: any[], resources: any[] }} p
+ * @param {{ vmid: number, kind?: 'vm'|'ct', target: string, rules: any[], resources: any[], along?: string[], together?: boolean }} p
+ *   `along`: the guests (sids) that HA moves with it to this target, from the API's check: a keep-together rule is not broken for them.
+ *   `together` false: leave the keep-together rules out, where `along` is not known (LXC-01: HA moves such partners along)
  * @returns {Array<{ rule: string, type: string, severity: 'error'|'warning', message: string, comment?: string }>}
  */
-export function placementViolations({ vmid, kind = 'vm', target, rules, resources }) {
+export function placementViolations({ vmid, kind = 'vm', target, rules, resources, along = [], together = true }) {
   const sid = `${kind}:${vmid}`
   const where = (s) => {
     const [k, id] = s.split(':')
@@ -41,8 +43,8 @@ export function placementViolations({ vmid, kind = 'vm', target, rules, resource
             message: `Breaks resource-affinity rule "${rule.rule}": ${clash.map((p) => `${p.sid}${p.at.name ? ` (${p.at.name})` : ''}`).join(', ')} already runs on ${target}, and the rule keeps them apart.`,
           })
         }
-      } else if (rule.affinity === 'positive') {
-        const away = partners.filter((p) => p.at && p.at.node !== target)
+      } else if (rule.affinity === 'positive' && together) {
+        const away = partners.filter((p) => p.at && p.at.node !== target && !along.includes(p.sid))
         if (away.length) {
           out.push({
             rule: rule.rule, type: rule.type, severity: 'warning', comment: rule.comment,

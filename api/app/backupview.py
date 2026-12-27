@@ -362,7 +362,8 @@ class Seen:
     schedule: Any
     enabled: bool
     first: float  # when the job was first seen
-    changes: list[tuple[int, Any]]  # when a change was seen, and the schedule before it
+    changes: list[tuple[int, Any]]  # when a change was seen, and the schedule before it; the newest MAX_CHANGES
+    oldest: Any  # the schedule when it was first seen
 
 
 def look(seen: dict[str, Seen], jobs: list[dict], now: float) -> None:
@@ -370,7 +371,7 @@ def look(seen: dict[str, Seen], jobs: list[dict], now: float) -> None:
     for jid in set(seen) - {j["id"] for j in jobs}:
         del seen[jid]
     for j in jobs:
-        s = seen.setdefault(j["id"], Seen(j.get("schedule"), enabled(j), now, []))
+        s = seen.setdefault(j["id"], Seen(j.get("schedule"), enabled(j), now, [], j.get("schedule")))
         if (s.schedule, s.enabled) != (j.get("schedule"), enabled(j)):
             s.changes = [*s.changes, (int(now), s.schedule)][-MAX_CHANGES:]
             s.schedule, s.enabled = j.get("schedule"), enabled(j)
@@ -629,11 +630,11 @@ def register(app, k, *, soft, backups, one):
         due, why = await next_due(j.get("schedule"), start)
         if why or (due is not None and now > due + LATE_S):
             return True
-        if changes or began >= s.first or now - began <= BACKUP_FRESH_S:
+        if began >= s.first or now - began <= BACKUP_FRESH_S:
             return False
-        # Not seen what the schedule was when the run began. One that began at no time of the present schedule shows that it was
-        # changed, or was started by hand: only after BACKUP_FRESH_S does that count.
-        planned, _ = await next_due(j.get("schedule"), began - CLOCK_SLACK_S)
+        # Not seen what the schedule was when the run began, whatever was changed since. One that began at no time of the oldest
+        # schedule that is known shows that it was changed before, or was started by hand: only after BACKUP_FRESH_S does that count.
+        planned, _ = await next_due(s.oldest, began - CLOCK_SLACK_S)
         return planned is None or planned > began  # None: never, or not known
 
     async def says_of(j: dict, run: dict, mine: dict[int, float], until: float, due: int | None, why: str | None) -> JobRun:

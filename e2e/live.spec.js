@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // LIVE-01: the VITE_ADAPTER=pve build against a mock overvisor-api (e2e/mock-api.mjs, serving the example data).
-import { expect, test } from './helpers'
+// Each test has a mock session of its own (its mode and its list of calls): other files' pages use the shared one at the same time.
+import { expect, test as base } from './helpers'
 
 const LIVE = `http://127.0.0.1:${(Number(process.env.PW_PORT) || 4173) + 1}`
+// `request` is the page's: the session is a cookie of its browser context.
+const test = base.extend({ request: ({ page }, use) => use(page.request) })
 test.use({ baseURL: LIVE })
-test.describe.configure({ mode: 'serial' }) // the mock's mode is shared state
 
 const setMode = (request, m) => request.get(`${LIVE}/__mock/mode?m=${m}`)
 
-test.beforeEach(async ({ request }) => {
-  await setMode(request, 'live')
-})
+test.beforeEach(({ request }) => request.get(`${LIVE}/__mock/session?role=admin`))
 
 test('guests page on live data: table, tiles, "Live · updated" label, no capture wording', async ({ page, request }) => {
   await page.goto('/guests')
   await expect(page.getByTestId('live-status')).toHaveText(/^Live · \d+s ago$/)
   await expect(page.getByTestId('live-status')).toHaveAttribute('data-state', 'live')
-  await expect(page.getByTestId('tile-running')).toContainText('23')
-  await expect(page.getByTestId('tile-templates')).toContainText('2')
-  await expect(page.locator('tr[data-vmid]')).toHaveCount(23)
+  await expect(page.getByTestId('tile-running')).toContainText('26')
+  await expect(page.getByTestId('tile-templates')).toContainText('3')
+  await expect(page.locator('tr[data-vmid]')).toHaveCount(27)
   await expect(page.locator('tr[data-vmid="218"]')).toContainText('10 d') // uptime from the live status
   await expect(page.getByTestId('cpu-bar').first()).toBeVisible()
   await expect(page.getByTestId('full-detail')).toHaveCount(0)
@@ -86,7 +86,7 @@ test('stale: amber "Stale" label, data still shown', async ({ page, request }) =
   await page.goto('/guests')
   await expect(page.getByTestId('live-status')).toHaveText(/^Stale · \d+s ago$/)
   await expect(page.getByTestId('live-status')).toHaveAttribute('data-state', 'stale')
-  await expect(page.locator('tr[data-vmid]')).toHaveCount(23)
+  await expect(page.locator('tr[data-vmid]')).toHaveCount(27)
 })
 
 test('unreachable: red "Cluster unreachable"', async ({ page, request }) => {
@@ -110,11 +110,11 @@ test('Proxmox refuses the token: "Not authorised"', async ({ page, request }) =>
 test('the cluster going away keeps the last data on screen and says so', async ({ page, request }) => {
   await page.clock.install()
   await page.goto('/guests')
-  await expect(page.locator('tr[data-vmid]')).toHaveCount(23)
+  await expect(page.locator('tr[data-vmid]')).toHaveCount(27)
   await setMode(request, 'unreachable')
   await page.clock.runFor(10_500)
   await expect(page.getByTestId('live-status')).toHaveText('Cluster unreachable')
-  await expect(page.locator('tr[data-vmid]')).toHaveCount(23)
+  await expect(page.locator('tr[data-vmid]')).toHaveCount(27)
 })
 
 // Not a test: SCREENSHOTS=1 npx playwright test e2e/live.spec.js writes docs/screenshots/live-*.png (the pve build on
@@ -126,7 +126,7 @@ test.describe('screenshots', () => {
     await page.addInitScript(() => { try { localStorage.setItem('pm:theme', 'dark') } catch { /* ignore */ } })
     await page.goto('/guests')
     await expect(page.getByTestId('live-status')).toHaveText(/^Live · \d+s ago$/)
-    await expect(page.locator('tr[data-vmid]')).toHaveCount(23)
+    await expect(page.locator('tr[data-vmid]')).toHaveCount(27)
     await page.mouse.move(0, 0)
     await page.screenshot({ path: 'docs/screenshots/live-guests-dark.png' })
     await page.goto('/guests/218')

@@ -11,7 +11,7 @@ test.describe('live build (mock API)', () => {
     await page.goto('/__mock/session?role=admin&task_ms=1200')
     await page.goto('/nodes/node1')
     const sec = page.getByTestId('node-ha')
-    await expect(sec.getByTestId('guest-row')).toHaveCount(7)
+    await expect(sec.getByTestId('guest-row')).toHaveCount(11)
     return sec
   }
 

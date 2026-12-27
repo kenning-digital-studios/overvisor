@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SSH keys for cloud-init: tick saved ones (stored per person in the API's state volume), paste more, save a pasted
-// one for next time. Public keys only; Overvisor never sets a cloud-init password.
+// one for next time. Public keys only; Overvisor never sets a cloud-init password. `hint`: another line under the field (a new
+// container has a password field, LXC-01).
 import { KeyRound, Save, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ops } from '../../data'
-import { invalidate } from '../../lib/invalidate'
 import { sshKeyProblem } from '../../lib/prov'
 import { toast } from '../../lib/toasts'
 import { btnNeutral, focusRing, input, muted } from '../ui'
 import { pastedKeys } from '../../lib/deployForm'
 
-export default function SshKeys({ saved, chosen, onChoose, pasted, onPaste, error, reload }) {
+/** `onSaved` (the new key) and `onForgot` (its id) also read the list again; `readError`: the list could not be read. */
+export default function SshKeys({ saved, readError = null, chosen, onChoose, pasted, onPaste, error, onSaved, onForgot, hint = 'Public keys only (the .pub file). Overvisor sets SSH keys, never a password: there is no password field on purpose.' }) {
   const [label, setLabel] = useState('')
   const [busy, setBusy] = useState(false)
   const lines = pastedKeys(pasted)
@@ -23,13 +24,13 @@ export default function SshKeys({ saved, chosen, onChoose, pasted, onPaste, erro
       onChoose([...chosen, e.id])
       onPaste('')
       setLabel('')
-      reload()
+      onSaved(e)
     } catch (err) {
       toast({ tone: 'error', title: 'The key was not saved', body: String(err.message ?? err) })
     } finally { setBusy(false) }
   }
   const remove = async (k) => {
-    try { await ops.deleteSshKey(k.id); onChoose(chosen.filter((x) => x !== k.id)); reload(); invalidate({}) } catch (err) {
+    try { await ops.deleteSshKey(k.id); onChoose(chosen.filter((x) => x !== k.id)); onForgot(k.id) } catch (err) {
       toast({ tone: 'error', title: 'The key was not removed', body: String(err.message ?? err) })
     }
   }
@@ -52,12 +53,13 @@ export default function SshKeys({ saved, chosen, onChoose, pasted, onPaste, erro
           ))}
         </fieldset>
       )}
+      {readError && <p role="alert" className="text-xs text-rose-800 dark:text-rose-300" data-testid="saved-keys-error">Your saved keys could not be read{saved ? ' again; this list may be out of date' : ''}: {String(readError.message ?? readError)}.</p>}
       <div className="space-y-1">
         <label htmlFor="dep-keys" className="block text-sm font-medium">{saved?.length ? 'More keys' : 'SSH public keys'}</label>
         <textarea id="dep-keys" value={pasted} onChange={(e) => onPaste(e.target.value)} rows={3} spellCheck={false} placeholder="ssh-ed25519 AAAA… you@laptop (one per line)"
           aria-describedby="dep-keys-hint" aria-invalid={error ? true : undefined} className={`w-full font-mono text-xs ${input}`} data-testid="ssh-paste" />
         {error ? <p className="text-xs text-rose-800 dark:text-rose-300">{error}</p>
-          : <p id="dep-keys-hint" className={`text-xs ${muted}`}>Public keys only (the .pub file). Overvisor sets SSH keys, never a password: there is no password field on purpose.</p>}
+          : <p id="dep-keys-hint" className={`text-xs ${muted}`}>{hint}</p>}
       </div>
       {one && (
         <div className="flex flex-wrap items-center gap-2">

@@ -153,7 +153,7 @@ def test_ha_enums_and_ranges_are_apidocs():
 # ---- HA validation (400 before anything is sent) ----
 
 BAD_HA = [
-    ("POST", "/api/v1/cluster/ha/resources", {"sid": "ct:101"}),
+    ("POST", "/api/v1/cluster/ha/resources", {"sid": "ct:214"}),  # a VM
     ("POST", "/api/v1/cluster/ha/resources", {"sid": "218"}),
     ("POST", "/api/v1/cluster/ha/resources", {"sid": "vm:218\n"}),
     ("POST", "/api/v1/cluster/ha/resources", {"sid": "vm:218", "state": "enabled"}),
@@ -306,8 +306,10 @@ def test_maintenance_flow_plan_enable_follow_until_empty_disable(admin, upstream
 
 def test_maintenance_plan_lists_non_ha_guests_that_stay(admin, upstream):
     plan = admin.get("/api/v1/nodes/node1/maintenance").json()["data"]
-    assert {g["vmid"] for g in plan["guests"] if g["ha"] is None} == {290, 291}
-    assert {g["on_maintenance"]["kind"] for g in plan["guests"] if g["ha"] is None} == {"stays_running"}
+    assert {g["vmid"] for g in plan["guests"] if g["ha"] is None} == {290, 291, 312, 313, 314, 315}
+    # LXC-01: the containers on node1: 312 and 315 run, 313 is stopped, 314 is a template
+    assert {g["vmid"]: g["on_maintenance"]["kind"] for g in plan["guests"] if g["ha"] is None} == {
+        290: "stays_running", 291: "stays_running", 312: "stays_running", 315: "stays_running", 313: "stays_stopped", 314: "template"}
 
 
 def test_maintenance_refused_when_no_node_could_take_the_guests(admin, upstream):
@@ -624,9 +626,10 @@ def test_restore_over_an_existing_vm_guard_rails(admin, upstream):
 
 def test_restore_validation(admin, upstream):
     url = "/api/v1/vms/node2/restore"
-    for body in ({"archive": "backup-a:backup/ct/101/2026-10-04T10:00:00Z", "vmid": 9000},
-                 {"archive": "local:backup/vzdump-lxc-101-2026_12_12-00_00_00.tar.zst", "vmid": 9000},
-                 {"archive": "local:iso/x.iso", "vmid": 9000},
+    for archive in ("backup-a:backup/ct/101/2026-10-04T10:00:00Z", "local:backup/vzdump-lxc-101-2026_12_12-00_00_00.tar.zst"):
+        r = admin.post(url, json={"archive": archive, "vmid": 9000}, headers=H)  # LXC-01: a container's has its own route
+        assert (r.status_code, r.json()["error"]) == (409, "container_backup") and sent(upstream) == []
+    for body in ({"archive": "local:iso/x.iso", "vmid": 9000},
                  {"archive": "backup-a:backup/vm/218/../../x", "vmid": 9000},
                  {"archive": _backup() + "\n", "vmid": 9000},
                  {"archive": _backup(), "vmid": 99},

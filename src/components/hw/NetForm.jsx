@@ -3,16 +3,23 @@
 import { NET_MODELS } from '../../lib/hw'
 import { CheckField, SelectField, TextField } from './fields'
 
-export default function NetForm({ value, onChange, choices = {} }) {
+/** The bridge: a VM's and a container's network have the same field (LXC-01). `choices.bridges` null: they could not be read, so nothing is said about this one. */
+export function BridgeField({ value, onChange, choices = {} }) {
   const bridges = choices.bridges ?? []
   const names = bridges.map((b) => b.iface)
   const br = bridges.find((b) => b.iface === value.bridge)
   return (
+    <SelectField label="Bridge" value={value} k="bridge" onChange={onChange} testid="hw-net-bridge"
+      options={[...(value.bridge && !names.includes(value.bridge) ? [[value.bridge, `${value.bridge}${choices.bridges === null ? '' : ' (not on this node)'}`]] : []), ...bridges.map((b) => [b.iface, `${b.iface}${Number(b.bridge_vlan_aware) ? ' (VLAN-aware)' : ''}${b.comments ? ` · ${b.comments}` : ''}`])]}
+      hint={br && Number(br.bridge_vlan_aware) ? `VLAN-aware${br.bridge_vids ? `, VLANs ${br.bridge_vids}` : ''}` : null} />
+  )
+}
+
+export default function NetForm({ value, onChange, choices = {} }) {
+  return (
     <div className="space-y-3">
       <SelectField label="Model" value={value} k="model" onChange={onChange} options={NET_MODELS.map((m) => [m, m === 'virtio' ? 'VirtIO (paravirtualised)' : m])} width="w-56" testid="hw-net-model" />
-      <SelectField label="Bridge" value={value} k="bridge" onChange={onChange} testid="hw-net-bridge"
-        options={[...(value.bridge && !names.includes(value.bridge) ? [[value.bridge, `${value.bridge} (not on this node)`]] : []), ...bridges.map((b) => [b.iface, `${b.iface}${Number(b.bridge_vlan_aware) ? ' (VLAN-aware)' : ''}${b.comments ? ` · ${b.comments}` : ''}`])]}
-        hint={br && Number(br.bridge_vlan_aware) ? `VLAN-aware${br.bridge_vids ? `, VLANs ${br.bridge_vids}` : ''}` : null} />
+      <BridgeField value={value} onChange={onChange} choices={choices} />
       <TextField label="VLAN tag" value={value} k="tag" onChange={onChange} width="w-24" inputMode="numeric" placeholder="none" testid="hw-net-tag" />
       <CheckField label="Firewall" value={value} k="firewall" onChange={onChange} text="Protect with the Proxmox firewall (rules are managed in Proxmox)" />
       <CheckField label="Disconnect" value={value} k="link_down" onChange={onChange} text="Unplug the cable (link down)" />

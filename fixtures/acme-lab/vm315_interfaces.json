@@ -1,0 +1,40 @@
+[
+ {
+  "hardware-address": "00:00:00:00:00:00",
+  "hwaddr": "00:00:00:00:00:00",
+  "inet": "127.0.0.1/8",
+  "inet6": "::1/128",
+  "ip-addresses": [
+   {
+    "ip-address": "127.0.0.1",
+    "ip-address-type": "inet",
+    "prefix": "8"
+   },
+   {
+    "ip-address": "::1",
+    "ip-address-type": "inet6",
+    "prefix": "128"
+   }
+  ],
+  "name": "lo"
+ },
+ {
+  "hardware-address": "bc:24:11:5f:38:c0",
+  "hwaddr": "bc:24:11:5f:38:c0",
+  "inet": "10.20.0.85/24",
+  "inet6": "fe80::be24:11ff:fe5f:38c0/64",
+  "ip-addresses": [
+   {
+    "ip-address": "10.20.0.85",
+    "ip-address-type": "inet",
+    "prefix": "24"
+   },
+   {
+    "ip-address": "fe80::be24:11ff:fe5f:38c0",
+    "ip-address-type": "inet6",
+    "prefix": "64"
+   }
+  ],
+  "name": "eth0"
+ }
+]

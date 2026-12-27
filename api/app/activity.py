@@ -27,6 +27,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from .auth import shown_name
+from .lxcview import log_line
 from .pve import UPID_RE, PveError
 from .writes import WriteRefused
 
@@ -65,6 +66,17 @@ ACTIONS = {
     ("POST", "/api/v1/nodes/{node}/storage/{storage}/download-url"): "download from URL",
     ("DELETE", "/api/v1/nodes/{node}/storage/{storage}/content"): "delete file",
     ("POST", "/api/v1/vms/{node}/restore"): "restore",
+    ("POST", "/api/v1/cts/{node}/{vmid}/power"): "power",
+    ("POST", "/api/v1/cts/{node}/{vmid}/snapshots"): "snapshot",
+    ("POST", "/api/v1/cts/{node}/{vmid}/snapshots/{name}/rollback"): "rollback",
+    ("DELETE", "/api/v1/cts/{node}/{vmid}/snapshots/{name}"): "delete snapshot",
+    ("POST", "/api/v1/cts/{node}/{vmid}/backup"): "backup",
+    ("POST", "/api/v1/cts/{node}/{vmid}/migrate"): "migrate",
+    ("POST", "/api/v1/cts/{node}/{vmid}/clone"): "clone",
+    ("DELETE", "/api/v1/cts/{node}/{vmid}"): "delete container",
+    ("POST", "/api/v1/cts/{node}/restore"): "restore",
+    ("POST", "/api/v1/cts/{node}/{vmid}/console"): "console ticket",
+    ("WEBSOCKET", "/api/v1/cts/{node}/{vmid}/console/ws"): "console",
 }
 
 
@@ -137,7 +149,7 @@ def read_audit(directory, limit_lines: int = MAX_AUDIT_LINES, owns=None) -> list
             "method": a.get("method"), "target": target, "node": target.get("node"), "vmid": target.get("vmid"),
             "params": params, "http_status": status,
             "status": "unknown" if status is None else "ok" if status < 400 else "failed",
-            "detail": res.get("error"), "upid": res.get("upid"),
+            "detail": log_line(res.get("error")), "upid": res.get("upid"),
         }
         for k in ("duration_s", "closed"):
             if k in res:

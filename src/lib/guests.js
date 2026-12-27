@@ -93,6 +93,7 @@ export function clusterSummary({ guests, nodes, haStatus, status }) {
     running: real.filter(running).length,
     stopped: real.filter((g) => !running(g)).length,
     templates: guests.filter((g) => g.template).length,
+    ctTemplates: guests.filter((g) => g.template && g.type === 'lxc').length,
     haManaged: haStatus.filter((h) => h.type === 'service').length,
     guests: real.length,
     cpuUsed: sum(online, (n) => n.cpu * n.maxcpu),

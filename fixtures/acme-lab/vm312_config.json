@@ -1,0 +1,21 @@
+{
+ "arch": "amd64",
+ "cores": 4,
+ "digest": "fcb58b2b9641e6dbd65b56d9261f4c54b9d712c1",
+ "features": "nesting=1",
+ "hostname": "ci1",
+ "memory": 2048,
+ "meta": "ctime=1787730888,rtime=1791000040872,uid=sadfr4qzqqjpwdcbxrnx",
+ "mp0": "scratch:vm-312-disk-1,mp=/var/lib/ci,backup=1,size=40G",
+ "nameserver": "10.20.0.60 10.20.0.61",
+ "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:A7:82:94,ip=10.20.0.82/24,type=veth",
+ "onboot": 1,
+ "ostype": "debian",
+ "parent": "clean",
+ "rootfs": "scratch:vm-312-disk-0,size=12G",
+ "searchdomain": "acme.example",
+ "swap": 1024,
+ "tags": "dev;ci;debian",
+ "tty": 2,
+ "unprivileged": 1
+}

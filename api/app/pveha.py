@@ -38,7 +38,7 @@ MOVING = ("migrate", "relocate")
 SID_RE = re.compile(r"[a-z]+:\S+")  # Tools.pm 33-41 pve_verify_ha_resource_id
 
 
-def _split(text) -> list[str]:
+def split_list(text) -> list[str]:
     """PVE::Tools::split_list: commas, semicolons, NUL and white space separate; empty items dropped."""
     items = text if isinstance(text, list) else re.split(r"[,;\0\s]+", str(text or ""))
     return [str(x).strip() for x in items if str(x).strip()]
@@ -47,13 +47,13 @@ def _split(text) -> list[str]:
 def _sids(text) -> list[str]:
     """`resources` as Rules.pm decode_value reads it (201-204): each id that is not a valid HA resource id ("100", a
     bare VMID) is left out silently, as pve_verify_ha_resource_id with noerr does."""
-    return [x for x in _split(text) if SID_RE.fullmatch(x)]
+    return [x for x in split_list(text) if SID_RE.fullmatch(x)]
 
 
 def _nodes(text) -> dict[str, int]:
     """`nodes` with priorities (Tools.pm 118-128: a node without one has priority 0); bad entries are skipped as
     decode_plugin_value does with noerr (NodeAffinity.pm 122-140)."""
-    items = _split(text)
+    items = split_list(text)
     out: dict[str, int] = {}
     for x in items:
         name, _, prio = str(x).strip().partition(":")
@@ -404,6 +404,44 @@ def candidates(ss: dict[str, dict], auto: dict[str, bool], c: Compiled, online: 
     return out
 
 
+def resource_affinity(c: Compiled, sid: str, online: set[str], ss: dict[str, dict]) -> tuple[dict[str, int], set[str]]:
+    """ResourceAffinity.pm 504-543 get_resource_affinity: ({node: keep-together partners on it}, {nodes with a keep-apart partner})."""
+    together: dict[str, int] = {}
+    separate: set[str] = set()
+    for csid in c.positive.get(sid, ()):
+        if csid in ss:
+            cur, tgt = used_service_nodes(online, ss[csid])
+            node = tgt if tgt is not None else cur
+            if node is not None:
+                together[node] = together.get(node, 0) + 1
+    for csid in c.negative.get(sid, ()):
+        if csid in ss:
+            separate |= {x for x in used_service_nodes(online, ss[csid]) if x is not None}
+    return together, separate
+
+
+def choices(c: Compiled, sid: str, node: str, failback: bool, online: set[str], ss: dict[str, dict]) -> list[str]:
+    """LXC-01: the nodes the HA manager chooses among for a started `sid` that runs on `node`; it stays when `node` is one of them. Manager.pm
+    344-412 select_service_node with the preference `none`, as next_state_started (1619-1626) calls it. `online`: with `node`. `ss[sid]` may
+    have `maintenance_node`, the node it left for maintenance: HA sends it back there as soon as nothing else decides (386-387)."""
+    allowed = online & set(c.node_affinity[sid]) if sid in c.node_affinity else online
+    together, separate = resource_affinity(c, sid, online, ss)
+    if not failback and node in allowed and (node in together or node not in separate):  # 363-373
+        return [node]
+    preferred, home = placement(c, sid, online, ss), ss.get(sid, {}).get("maintenance_node")
+    return [home] if home in preferred else preferred
+
+
+def places_container(rules_raw: list[dict], rule: str) -> bool:
+    """LXC-01: this rule names a container, or enabled keep-together rules join a guest of it to one, directly or through others."""
+    rules = parse_rules(rules_raw)
+    reached = {sid for r in rules if r.id == rule for sid in r.resources}
+    groups = [set(r.resources) for r in rules if r.type == "resource-affinity" and r.affinity == "positive" and not r.disabled]
+    while more := [g for g in groups if g & reached and not g <= reached]:
+        reached.update(*more)
+    return any(sid.startswith("ct:") for sid in reached)
+
+
 def placement(c: Compiled, sid: str, online: set[str], ss: dict[str, dict]) -> list[str]:
     """UI-04 (moved here from harules.py): the nodes Proxmox chooses among when `sid` has to leave its node, i.e.
     Manager.pm 344-412 select_service_node up to the scoring (CRS picks one of these at that moment; never predicted).
@@ -423,17 +461,7 @@ def placement(c: Compiled, sid: str, online: set[str], ss: dict[str, dict]) -> l
         pri = set(online)
     if not pri:
         return []
-    together: dict[str, int] = {}
-    separate: set[str] = set()
-    for csid in c.positive.get(sid, ()):
-        if csid in ss:
-            cur, tgt = used_service_nodes(online, ss[csid])
-            node = tgt if tgt is not None else cur
-            if node is not None:
-                together[node] = together.get(node, 0) + 1
-    for csid in c.negative.get(sid, ()):
-        if csid in ss:
-            separate |= {x for x in used_service_nodes(online, ss[csid]) if x is not None}
+    together, separate = resource_affinity(c, sid, online, ss)
     pri -= separate
     together = {n: k for n, k in together.items() if n in pri}
     if together:

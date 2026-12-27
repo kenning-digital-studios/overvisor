@@ -56,7 +56,7 @@ const memMib = (cfg) => Number(/^(?:current=)?(\d+)/.exec(String(cfg.memory ?? '
  *   guestState: Function, sessionResources: Function }} deps
  */
 export function createProv(deps) {
-  const { ME, F, startTask, settle, guestState, sessionResources, CHOICES } = deps
+  const { ME, F, startTask, settle, guestState, sessionResources, CHOICES, haRules = () => [] } = deps
   const storageCfg = F('storage_cfg') ?? []
   const sharedOf = (name) => { const c = storageCfg.find((s) => s.storage === name); return !!c?.shared || ['nfs', 'cifs', 'rbd', 'cephfs', 'glusterfs', 'pbs'].includes(c?.type) }
   const typesOf = Object.fromEntries(storageCfg.map((s) => [s.storage, s.type]))
@@ -247,6 +247,10 @@ export function createProv(deps) {
       if (!subnet) warnings.push('The bridge\'s subnet is not known (VLAN tag, or no address on the bridge): the addresses were not checked against it')
     }
     if (errs.length) return bad(errs.join('; '), 'bad_address', { errors: errs })
+    if (b.ha?.rule) {
+      if (!haRules(S).some((x) => x.rule === b.ha.rule)) return bad(`No HA rule ${b.ha.rule}`)
+      if (placesContainer(haRules(S), b.ha.rule)) return refuse(409, 'container_rule', 'This rule also places a container. Deploy without this rule, then add the VM to it on the HA page, which asks before the container restarts')
+    }
     if (cfg.cipassword != null) warnings.push('The template has a cloud-init password set: every clone inherits it (this form sets SSH keys only)')
     const vms = []
     let nid = nextId(S, res)
@@ -263,6 +267,14 @@ export function createProv(deps) {
     const calls = vms.map((vm) => deployCalls(node, vmid, b, vm))
     const steps = ['clone', ...(b.cloudinit || b.cores || b.memory || vms[0]?.tags ? ['configure'] : []), ...(b.resize ? ['resize'] : []), ...(b.ha ? ['ha'] : []), ...(b.start_after ? ['start'] : [])]
     return { template: { vmid, node, name: r.name }, full: !!b.full, storage: b.storage ?? null, linked_possible: !blockers.length, linked_blockers: blockers, template_local: local, vms, calls, warnings, steps }
+  }
+  /** api/app/pveha.py places_container: the rule names one, or enabled keep-together rules join a guest of it to one. */
+  function placesContainer(rules, id) {
+    const sids = (r) => String(r.resources ?? '').split(',').filter(Boolean)
+    const reached = new Set(rules.filter((r) => r.rule === id).flatMap(sids))
+    const groups = rules.filter((r) => r.type === 'resource-affinity' && (r.affinity ?? 'positive') === 'positive' && !Number(r.disable)).map(sids)
+    for (let n = -1; n !== reached.size;) { n = reached.size; for (const g of groups) if (g.some((x) => reached.has(x))) for (const x of g) reached.add(x) }
+    return [...reached].some((x) => x.startsWith('ct:'))
   }
   // UI-02: as app/prov.py deploy_tags: the template's tags minus "template", plus the form's; null when unchanged.
   function deployTags(templateTags, extra) {
@@ -382,7 +394,7 @@ export function createProv(deps) {
   }
 
   // ---- routes ----
-  return function provRoute(S, req, path, query, body) {
+  function provRoute(S, req, path, query, body) {
     let m
     const me = ME[S.role]
     const isWrite = req.method !== 'GET'
@@ -394,7 +406,7 @@ export function createProv(deps) {
     if (!isWrite) {
       if (S.mode === 'unreachable') return refuse(503, 'cluster_unreachable', 'cluster unreachable')
       if (path === '/nextid') return ok(nextId(S, sessionResources(S)))
-      if (path === '/pools') return ok(pools)
+      if (path === '/pools') return ok([...pools, ...(S.pools ?? [])])
       if (path === '/templates') {
         const res = sessionResources(S).filter((r) => r.type === 'qemu' && Number(r.template))
         return ok(res.map((r) => summary(r, guestState(S, r.vmid)?.config ?? {})).sort((a, b) => a.vmid - b.vmid))
@@ -532,4 +544,6 @@ export function createProv(deps) {
     }
     return undefined
   }
+  // LXC-01: a container's create runs its job the same way (e2e/mock-lxc04.mjs)
+  return Object.assign(provRoute, { nodesView, nextId, pools, newJob, runStep, finishJob, skipRest, step })
 }

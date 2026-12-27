@@ -6,19 +6,21 @@ import {
   ShieldAlert, ShieldCheck, Smile, Split, Users, X,
 } from 'lucide-react'
 import { IS_LIVE, getVm } from '../data'
+import { guestWord } from '../lib/ct'
 import { formatBytes, formatPct, isMetric, splitTags } from '../lib/format'
 import {
   CHIPS, DEFAULT_SORT, clusterSummary, filterGuests, formatUptimeShort, groupByNode, haStates, keepApartOf,
   keepApartText, nodeCards, osOf, parseChips, pinInfo, sidOf, sortGuests, toggleChip, SORTS,
 } from '../lib/guests'
 import { STATE_LABEL } from '../lib/health'
-import { reasonText, useIps } from '../lib/ips'
+import { ctReasonText, reasonText, useIps } from '../lib/ips'
 import { hasTag } from '../lib/site'
 import { useAsync } from '../lib/useAsync'
 import { usePersistentState } from '../lib/usePersistentState'
 import HealthBar, { AnimateBars, HealthCell, STATE_TEXT, StatePill } from '../components/HealthBar'
 import BulkBar from '../components/BulkActions'
 import { GatedButton } from '../components/Gated'
+import { Chip } from '../components/NodeGuests'
 import OsIcon from '../components/OsIcon'
 import Tooltip from '../components/Tooltip'
 import { Loading, PageError, Tag, btnNeutral, card, ease, focusRing, input, muted } from '../components/ui'
@@ -69,7 +71,7 @@ function SummaryBand({ s, c, liveNote }) {
       <Tile testid="tile-running" label="Running" value={<span className="flex items-center gap-2"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgb(16_185_129/0.7)]" />{s.running}</span>}
         sub={`of ${s.guests} guests`} tip="Guests (VMs and containers, not templates) whose status is running" />
       <Tile testid="tile-stopped" label="Stopped" value={s.stopped} sub="guests, templates not counted" tip="Guests whose status is not running. Templates are counted separately." />
-      <Tile testid="tile-templates" label="Templates" value={s.templates} sub="VM templates" tip="VM templates: stopped by design, used to clone new guests" />
+      <Tile testid="tile-templates" label="Templates" value={s.templates} sub={s.ctTemplates ? 'VM and CT templates' : 'VM templates'} tip={`${s.ctTemplates ? 'VM and container' : 'VM'} templates: stopped by design, used to clone new guests`} />
       <Tile testid="tile-ha" label="HA-managed" value={s.haManaged} sub={`of ${s.guests} guests`} tip="Guests the HA manager runs (service entries in the HA status). It restarts them on another node if theirs fails." />
       <Tile testid="tile-cpu" label="Cluster CPU" value={formatPct(c.cpu.value)} sub={`15-min average of ${c.cpu.cores} cores · ${STATE_LABEL[c.cpu.state]}`}
         tip={`CPU across the nodes: each node's 15-minute average weighted by its cores${liveNote}. Colour: the most serious node CPU state. ${why(c.cpu, 'CPU')}`}>
@@ -95,26 +97,31 @@ function NodeStrip({ cards, active, onPick, health }) {
         const on = active === n.node
         const h = health.byNode.get(n.node)
         return (
-          <div key={n.node} data-testid={`node-card-${n.node}`} data-active={on || undefined}
-            className={`relative flex min-w-0 flex-col gap-3 p-4 ${card} ${ease} ${on ? '!ring-2 !ring-cobalt bg-cobalt-tint dark:!ring-cobalt-soft dark:bg-cobalt-soft/10' : 'hover:ring-slate-300 dark:hover:ring-white/20'}`}>
-            <Tooltip content={on ? `Showing only guests on ${n.node}. Click to show every node.` : `Show only guests on ${n.node}`}>
-              <button type="button" aria-pressed={on} aria-label={`Filter guests to ${n.node}`} onClick={() => onPick(on ? '' : n.node)}
-                className={`absolute inset-0 rounded-xl ${focusRing}`} />
-            </Tooltip>
-            <div className="pointer-events-none flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-base font-semibold">
-                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${n.online ? 'bg-emerald-500 shadow-[0_0_6px_rgb(16_185_129/0.8)]' : 'bg-rose-500'}`} />
-                <span className="font-mono">{n.node}</span>
-              </span>
-              <span className={`text-xs ${n.online ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{n.online ? 'online' : n.status}</span>
-            </div>
-            <div className="pointer-events-none grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center gap-x-2 gap-y-1.5 text-xs">
-              <span className={muted}>CPU</span>
-              <span className="pointer-events-auto relative z-10"><HealthBar health={h?.cpu} label={`${n.node} CPU`} className="h-1.5 w-full" testid={`node-cpu-${n.node}`} /></span>
-              <span className={`text-right font-mono tabular-nums ${STATE_TEXT_OF(h?.cpu)}`}>{formatPct(h?.cpu.value)}</span>
-              <span className={muted}>Memory</span>
-              <span className="pointer-events-auto relative z-10"><HealthBar health={h?.mem} label={`${n.node} memory`} className="h-1.5 w-full" testid={`node-mem-${n.node}`} /></span>
-              <span className={`text-right font-mono tabular-nums ${STATE_TEXT_OF(h?.mem)}`}>{formatPct(h?.mem.value)}</span>
+          // A click anywhere on the card filters, on a meter or a marker too (they lie over the button and have tooltips); the
+          // button's own click, from the keyboard too, arrives here. The button lies over the name and the meters only: its
+          // middle, between the two, stays free however often the last line wraps. Its focus ring is the whole card's;
+          // a selected card has that ring already and gets a second one around it.
+          <div key={n.node} data-testid={`node-card-${n.node}`} data-active={on || undefined} onClick={() => onPick(on ? '' : n.node)}
+            className={`relative flex min-w-0 cursor-pointer flex-col gap-3 p-4 ${card} ${ease} has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-cobalt dark:has-[button:focus-visible]:ring-cobalt-soft ${on ? '!ring-2 !ring-cobalt outline-cobalt outline-offset-2 has-[button:focus-visible]:outline has-[button:focus-visible]:outline-2 dark:outline-cobalt-soft bg-cobalt-tint dark:!ring-cobalt-soft dark:bg-cobalt-soft/10' : 'hover:ring-slate-300 dark:hover:ring-white/20'}`}>
+            <div className="relative flex flex-col gap-3">
+              <Tooltip content={on ? `Showing only guests on ${n.node}. Click to show every node.` : `Show only guests on ${n.node}`}>
+                <button type="button" aria-pressed={on} aria-label={`Filter guests to ${n.node}`} className="absolute -inset-x-4 -top-4 bottom-0 focus-visible:outline-none" />
+              </Tooltip>
+              <div className="pointer-events-none flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-base font-semibold">
+                  <span aria-hidden="true" className={`h-2 w-2 rounded-full ${n.online ? 'bg-emerald-500 shadow-[0_0_6px_rgb(16_185_129/0.8)]' : 'bg-rose-500'}`} />
+                  <span className="font-mono">{n.node}</span>
+                </span>
+                <span className={`text-xs ${n.online ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{n.online ? 'online' : n.status}</span>
+              </div>
+              <div className="pointer-events-none grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center gap-x-2 gap-y-1.5 text-xs">
+                <span className={muted}>CPU</span>
+                <span className="pointer-events-auto relative z-10"><HealthBar health={h?.cpu} label={`${n.node} CPU`} className="h-1.5 w-full" testid={`node-cpu-${n.node}`} /></span>
+                <span className={`text-right font-mono tabular-nums ${STATE_TEXT_OF(h?.cpu)}`}>{formatPct(h?.cpu.value)}</span>
+                <span className={muted}>Memory</span>
+                <span className="pointer-events-auto relative z-10"><HealthBar health={h?.mem} label={`${n.node} memory`} className="h-1.5 w-full" testid={`node-mem-${n.node}`} /></span>
+                <span className={`text-right font-mono tabular-nums ${STATE_TEXT_OF(h?.mem)}`}>{formatPct(h?.mem.value)}</span>
+              </div>
             </div>
             <div className="pointer-events-none flex flex-wrap items-center gap-2 text-xs">
               <span className={`inline-flex items-center gap-1 ${muted}`}><Users aria-hidden="true" className="h-3.5 w-3.5" />{n.guests} guest{n.guests === 1 ? '' : 's'}{n.running !== n.guests ? `, ${n.running} running` : ''}</span>
@@ -197,10 +204,12 @@ function HaCell({ state, tags }) {
 function IpCell({ g, ip, hasList }) {
   if (g.template || g.status !== 'running') return <span className={muted}>—</span>
   // UI-03 review F4: the reason is shown, not only on hover
-  if (!hasList) return <span className={`text-xs ${muted}`} data-testid="ip-none"><span aria-hidden="true">— </span><span className="sr-only">No address: </span>{IS_LIVE ? 'Loading…' : 'No guest-agent data'}</span>
+  // LXC-01: the example data have the containers' addresses and no guest agent's
+  const ct = g.type === 'lxc'
+  if (!hasList || (!IS_LIVE && !ip)) return <span className={`text-xs ${muted}`} data-testid="ip-none"><span aria-hidden="true">— </span><span className="sr-only">No address: </span>{IS_LIVE || ct ? 'Loading…' : 'No guest-agent data'}</span>
   if (!ip?.primary) {
     // UI-03: the reason is shown, not only on hover
-    return <span className={`text-xs ${muted}`} data-testid="ip-none"><span aria-hidden="true">— </span><span className="sr-only">No address: </span>{reasonText(ip?.reason)}</span>
+    return <span className={`text-xs ${muted}`} data-testid="ip-none"><span aria-hidden="true">— </span><span className="sr-only">No address: </span>{(ct ? ctReasonText : reasonText)(ip?.reason)}</span>
   }
   return (
     <span className="inline-flex items-center gap-1.5" data-testid="ip-cell">
@@ -249,7 +258,8 @@ function GuestRow({ g, ctx }) {
       </td>
       <td className={`${td} font-medium`}>
         <span className="flex items-center gap-1.5">
-          <Link to={`/guests/${g.vmid}`} className={`rounded text-ink underline-offset-2 hover:text-cobalt hover:underline dark:text-slate-100 dark:hover:text-cobalt-soft ${focusRing}`}>{g.name}</Link>
+          <Link to={`/guests/${g.vmid}`} className={`rounded text-ink underline-offset-2 hover:text-cobalt hover:underline dark:text-slate-100 dark:hover:text-cobalt-soft ${focusRing}`}>{g.name ?? `${guestWord(g.type)} ${g.vmid}`}</Link>
+          {g.type === 'lxc' && <Chip testid="chip-ct">CT</Chip>}
           {FULL_DATA.has(g.vmid) && <Badge icon={Database} tone="cobalt" label="Full detail in prototype data" tip="Full detail in prototype data: config, status, charts and snapshots were captured for this guest" testid="full-detail" />}
           {pin && <Badge icon={pin.kind === 'gpu' ? Cpu : Pin} tone="violet" label={pin.kind === 'gpu' ? 'GPU passthrough' : 'Pinned to its node'} tip={`${pin.kind === 'gpu' ? 'GPU passthrough, pinned to its node' : 'Pinned to its node'}. ${pin.reason}.`.replace('..', '.')} testid="badge-pinned" />}
           {apart.length > 0 && <Badge icon={Split} tone="blue" label={`Keep-apart HA rule ${apart.map((a) => a.rule).join(', ')}`} tip={`${keepApartText(apart)}.`} testid="badge-apart" />}
@@ -313,7 +323,8 @@ export default function Guests() {
   const sort = { key: SORTS[params.get('sort')] ? params.get('sort') : DEFAULT_SORT.key, dir: params.get('dir') === 'desc' ? 'desc' : 'asc' }
 
   // UI-02: the guest agent's addresses (live only; the example data have none), refreshed every 60 s.
-  const ips = useIps(IS_LIVE)
+  // LXC-01: the example data have the containers' addresses.
+  const ips = useIps()
   const ctx = useMemo(() => (data ? { ha: haStates(data.haStatus), rules: data.haRules, guests: data.guests, configs: configs.data ?? {}, health: data.health.byGuest, ips } : null), [data, configs.data, ips])
   const summary = useMemo(() => (data ? clusterSummary(data) : null), [data])
   const cards = useMemo(() => (data ? nodeCards({ nodes: data.nodes, guests: data.guests, resources: data.resources, configs: configs.data ?? {} }) : []), [data, configs.data])
@@ -483,7 +494,7 @@ export default function Guests() {
                     <SortTh id="os" label="OS" {...thProps} tip="OS is read from the guest's tags." />
                     <SortTh id="vmid" label="VMID" align="right" {...thProps} />
                     <SortTh id="node" label="Node" {...thProps} />
-                    <SortTh id="ip" label="IP" {...thProps} tip="The VM's main address, from its guest agent (refreshed every minute). +N: the other addresses, in the tooltip." />
+                    <SortTh id="ip" label="IP" {...thProps} tip="The guest's main address, refreshed every minute: a VM's from its guest agent, a container's from Proxmox. +N: the other addresses, in the tooltip." />
                     <SortTh id="ha" label="HA" {...thProps} />
                     <SortTh id="uptime" label="Uptime" {...thProps} />
                     <SortTh id="cpu" label="CPU" align="right" {...thProps} tip={`The bar is the 15-minute average. ${COLOUR_NOTE}`} />
@@ -503,7 +514,7 @@ export default function Guests() {
                   <tbody data-group="templates" id="templates-rows">
                     <tr className="bg-slate-50 dark:bg-white/[0.03]">
                       <th scope="colgroup" colSpan={COLS} className="border-t border-slate-200 px-3 py-1.5 text-left dark:border-white/[0.08]">
-                        <Tooltip content={templatesOpen ? 'Hide the templates' : `Show the ${templates.length} VM template${templates.length === 1 ? '' : 's'}`}>
+                        <Tooltip content={templatesOpen ? 'Hide the templates' : `Show the ${templates.length} template${templates.length === 1 ? '' : 's'}`}>
                           <button type="button" aria-expanded={templatesOpen} onClick={() => setTemplatesOpen((o) => !o)} data-testid="templates-toggle"
                             className={`inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-sm font-semibold ${ease} ${focusRing}`}>
                             <ChevronRight aria-hidden="true" className={`h-4 w-4 transition-transform duration-150 motion-reduce:transition-none ${templatesOpen ? 'rotate-90' : ''}`} />

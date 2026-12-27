@@ -8,6 +8,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import Dialog from '../components/Dialog'
 import { GatedButton, useWriteGate } from '../components/Gated'
 import Menu from '../components/Menu'
+import { HaConfirmDialog, HaRestartNote, useHaRestart } from '../components/ct/HaRestart'
 import { HaMoveDialog, HaResourceDialog, autoRebalanceOf, describeRule, requestedOf } from '../components/VmOps'
 import { Loading, NotInData, PageError, btnNeutral, btnPrimary, card, input, muted } from '../components/ui'
 import { IS_LIVE, ops } from '../data'
@@ -18,6 +19,8 @@ import { useAsync } from '../lib/useAsync'
 import { MaintenanceBadge, lrmOf } from './Nodes'
 
 const done = (title) => { toast({ tone: 'ok', title }); invalidate({}) }
+const kindOf = (g) => (g.type === 'lxc' ? 'ct' : 'vm')
+const sidOf = (g) => `${kindOf(g)}:${g.vmid}`
 const PROTO = IS_LIVE ? null : 'Prototype data: there is no cluster to change'
 
 export default function Ha() {
@@ -36,9 +39,9 @@ export default function Ha() {
   const fencing = data.haStatus.find((h) => h.type === 'fencing')
   const armed = fencing ? fencing['armed-state'] !== 'disarmed' : true
   const cfg = new Map((resources.data ?? []).map((r) => [r.sid, r]))
-  const guestOf = (sid) => data.guests.find((g) => `${g.type === 'lxc' ? 'ct' : 'vm'}:${g.vmid}` === sid)
+  const guestOf = (sid) => data.guests.find((g) => sidOf(g) === sid)
   const nameOf = (sid) => guestOf(sid)?.name ?? sid
-  const notHa = data.guests.filter((g) => g.type === 'qemu' && !g.template && !services.some((s) => s.sid === `vm:${g.vmid}`))
+  const notHa = data.guests.filter((g) => !g.template && !services.some((s) => s.sid === sidOf(g)))
   const online = data.nodes.filter((n) => n.status === 'online').map((n) => n.node)
   const autoOf = (s) => autoRebalanceOf({ ...s, ...cfg.get(s.sid) })
   const shown = services.filter((s) => auto === 'all' || (auto === 'yes') === autoOf(s))
@@ -89,8 +92,8 @@ export default function Ha() {
               <option value="yes">May be moved ({services.length - keptOut})</option>
               <option value="no">Kept out ({keptOut})</option>
             </select></label>
-          <GatedButton className={btnPrimary} testid="ha-add-resource" reason={PROTO ?? (notHa.length ? null : 'every VM is HA-managed')} onClick={() => setDialog({ kind: 'add' })} label="Add VM to HA">
-            <Plus aria-hidden="true" className="h-4 w-4" />Add VM
+          <GatedButton className={btnPrimary} testid="ha-add-resource" reason={PROTO ?? (notHa.length ? null : 'every guest is HA-managed')} onClick={() => setDialog({ kind: 'add' })} label="Add a guest to HA">
+            <Plus aria-hidden="true" className="h-4 w-4" />Add guest
           </GatedButton>
         </div>
         <div className="overflow-x-auto" data-scroll-region="x">
@@ -102,7 +105,7 @@ export default function Ha() {
                 const vmid = Number(s.sid.split(':')[1])
                 const isVm = s.sid.startsWith('vm:')
                 const vm = { vmid, name: nameOf(s.sid), node: s.node, status: guestOf(s.sid)?.status, kind: isVm ? 'vm' : 'ct' }
-                const why = PROTO ?? (isVm ? null : 'Containers (LXC) are out of scope for changes')
+                const why = PROTO
                 return (
                   <tr key={s.sid} data-testid="ha-resource-row" data-sid={s.sid}>
                     <td className="py-1.5 pr-3"><Link to={`/guests/${vmid}`} className="font-medium hover:underline">{vm.name}</Link> <span className={`font-mono text-xs ${muted}`}>{s.sid}</span></td>
@@ -117,9 +120,9 @@ export default function Ha() {
                       {/* UI-02: the row's actions in one ⋯ menu; the same dialogs and reasons. */}
                       <Menu label={`Actions for ${vm.name}`} iconOnly icon={MoreHorizontal} caret={false} align="right" width="w-56" testid="ha-row-menu" entries={[
                         { id: 'change', label: 'Change…', icon: Settings2, testid: 'ha-row-change', reason: rowWhy(why), effect: 'Requested state, restart and relocate limits, failback, automatic rebalancing, comment.', onSelect: () => setDialog({ kind: 'change', vm, svc: { ...s, ...c } }) },
-                        { id: 'move', label: 'Move…', icon: ArrowRightLeft, testid: 'ha-row-move', reason: rowWhy(why), effect: 'HA migrates or relocates it to another node.', onSelect: () => setDialog({ kind: 'move', vm, nodes: online.filter((n) => n !== s.node) }) },
+                        { id: 'move', label: 'Move…', icon: ArrowRightLeft, testid: 'ha-row-move', reason: rowWhy(why), effect: isVm ? 'HA migrates or relocates it to another node.' : 'HA moves it to another node. A running container restarts.', onSelect: () => setDialog({ kind: 'move', vm, nodes: online.filter((n) => n !== s.node) }) },
                         { separator: true },
-                        { id: 'remove', label: 'Remove from HA…', icon: Trash2, danger: true, testid: 'ha-row-remove', reason: rowWhy(why), effect: 'HA stops managing it; the VM keeps running.', onSelect: () => setDialog({ kind: 'remove', vm }) },
+                        { id: 'remove', label: 'Remove from HA…', icon: Trash2, danger: true, testid: 'ha-row-remove', reason: rowWhy(why), effect: `HA stops managing it; the ${isVm ? 'VM' : 'container'} keeps running.`, onSelect: () => setDialog({ kind: 'remove', vm }) },
                       ]} />
                     </td>
                   </tr>
@@ -157,21 +160,20 @@ export default function Ha() {
       {resources.data == null && IS_LIVE && resources.error && <PageError error={resources.error} />}
 
       {dialog?.kind === 'add' && <AddResourceDialog guests={notHa} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'change' && <HaResourceDialog sid={`vm:${dialog.vm.vmid}`} vm={dialog.vm} svc={dialog.svc} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'move' && <HaMoveDialog sid={`vm:${dialog.vm.vmid}`} vm={dialog.vm} nodes={dialog.nodes} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'change' && <HaResourceDialog sid={`${dialog.vm.kind}:${dialog.vm.vmid}`} vm={dialog.vm} svc={dialog.svc} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'move' && <HaMoveDialog sid={`${dialog.vm.kind}:${dialog.vm.vmid}`} vm={dialog.vm} nodes={dialog.nodes} fleet={data} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'remove' && (
-        <ConfirmDialog title={`Remove ${dialog.vm.name} from HA?`} confirmLabel="Remove from HA"
-          summary={<p>HA stops watching it; rules naming it lose it too. The VM itself is not changed.</p>}
-          onConfirm={async () => { await ops.haRemove(`vm:${dialog.vm.vmid}`, { purge: true }); done(`Removed ${dialog.vm.name} from HA`) }} onClose={() => setDialog(null)} />
+        <HaConfirmDialog title={`Remove ${dialog.vm.name} from HA?`} confirmLabel="Remove from HA"
+          summary={<p>HA stops watching it; rules naming it lose it too. The {dialog.vm.kind === 'ct' ? 'container' : 'VM'} itself is not changed.</p>}
+          onConfirm={async (ack) => { await ops.haRemove(`${dialog.vm.kind}:${dialog.vm.vmid}`, { purge: true, ...ack }); done(`Removed ${dialog.vm.name} from HA`) }} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'rule' && <RuleDialog rule={dialog.rule} guests={data.guests} services={services} nodes={data.nodes.map((n) => n.node)} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'rule-delete' && (
-        <ConfirmDialog title={`Delete rule ${dialog.rule.rule}?`} confirmLabel="Delete rule" summary={<p>{describeRule(dialog.rule)}: HA stops applying this.</p>}
-          onConfirm={async () => { await ops.ruleRemove(dialog.rule.rule); done(`Deleted rule ${dialog.rule.rule}`) }} onClose={() => setDialog(null)} />
+        <RuleDeleteDialog rule={dialog.rule} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'arm' && (
-        <ConfirmDialog title="Arm HA?" danger={false} confirmLabel="Arm HA" summary={<p>HA acts again: watchdogs armed, failed nodes fenced, guests recovered.</p>}
-          onConfirm={async () => { await ops.haArm(); done('HA armed') }} onClose={() => setDialog(null)} />
+        <HaConfirmDialog title="Arm HA?" danger={false} confirmLabel="Arm HA" summary={<p>HA acts again: watchdogs armed, failed nodes fenced, guests recovered.</p>}
+          onConfirm={async (ack) => { await ops.haArm(ack); done('HA armed') }} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'disarm' && <DisarmDialog cluster={data.cluster} onClose={() => setDialog(null)} />}
       {master?.timestamp && <p className={`text-xs ${muted}`}>CRM status as of {formatTimestamp(master.timestamp)}.</p>}
@@ -197,7 +199,18 @@ function DisarmDialog({ cluster, onClose }) {
 function AddResourceDialog({ guests, onClose }) {
   const first = guests[0]
   if (!first) return null
-  return <HaResourceDialog sid={`vm:${first.vmid}`} vm={{ vmid: first.vmid, name: first.name, node: first.node, status: first.status, kind: 'vm' }} choices={guests} onClose={onClose} />
+  return <HaResourceDialog sid={sidOf(first)} vm={{ vmid: first.vmid, name: first.name, node: first.node, status: first.status, kind: kindOf(first) }} choices={guests} onClose={onClose} />
+}
+
+/** Does a rule's list of resources name a container? */
+const namesCt = (sids) => [...sids].some((s) => s.startsWith('ct:'))
+const sidsOf = (rule) => String(rule?.resources ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+
+function RuleDeleteDialog({ rule, onClose }) {
+  return (
+    <HaConfirmDialog says={namesCt(sidsOf(rule))} title={`Delete rule ${rule.rule}?`} confirmLabel="Delete rule" testid="rule-delete-dialog" summary={<p>{describeRule(rule)}: HA stops applying this.</p>}
+      onConfirm={async (ack) => { await ops.ruleRemove(rule.rule, ack); done(`Deleted rule ${rule.rule}`) }} onClose={onClose} />
+  )
 }
 
 /** Create or change a rule. Node affinity: resources, nodes (with priorities), strict, positive/negative. Resource affinity: resources, together/apart. */
@@ -205,7 +218,7 @@ function RuleDialog({ rule = null, services, nodes, onClose }) {
   const id = useId()
   const [type, setType] = useState(rule?.type ?? 'node-affinity')
   const [name, setName] = useState(rule?.rule ?? '')
-  const [res, setRes] = useState(() => new Set(String(rule?.resources ?? '').split(',').filter(Boolean)))
+  const [res, setRes] = useState(() => new Set(sidsOf(rule)))
   const [prio, setPrio] = useState(() => Object.fromEntries(String(rule?.nodes ?? '').split(',').filter(Boolean).map((n) => { const [k, v] = n.split(':'); return [k, v ?? ''] })))
   const [affinity, setAffinity] = useState(rule?.affinity ?? (rule?.type === 'resource-affinity' ? 'positive' : 'positive'))
   const [strict, setStrict] = useState(!!rule?.strict)
@@ -213,20 +226,23 @@ function RuleDialog({ rule = null, services, nodes, onClose }) {
   const [comment, setComment] = useState(rule?.comment ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const vmSids = services.map((s) => s.sid).filter((s) => s.startsWith('vm:'))
+  const sids = services.map((s) => s.sid)
+  // LXC-01: a container that the rule names, or named until now (HA may move it when it is taken out): said from the start. Which
+  // containers it moves, also ones that the rule does not name, is the API's to say: it asks, and only then the restart is accepted.
+  const saysRestart = namesCt(res) || namesCt(sidsOf(rule))
+  const restart = useHaRestart(false, JSON.stringify([type, [...res], prio, affinity, strict, disable]))
   const toggle = (set, v) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n }
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const body = { type, resources: [...res], affinity, ...(comment ? { comment } : {}), disable }
+    const body = { type, resources: [...res], affinity, ...(comment ? { comment } : {}), disable, ...restart.body }
     if (type === 'node-affinity') {
       body.nodes = Object.entries(prio).filter(([, v]) => v !== null).map(([node, p]) => (p === '' ? { node } : { node, priority: Number(p) }))
       body.strict = strict
     }
     try {
-      if (rule) await ops.ruleUpdate(rule.rule, { ...body, ...(rule.digest ? { digest: rule.digest } : {}) })
-      else await ops.ruleAdd({ rule: name, ...body })
+      await restart.guard(() => (rule ? ops.ruleUpdate(rule.rule, { ...body, ...(rule.digest ? { digest: rule.digest } : {}) }) : ops.ruleAdd({ rule: name, ...body })))
       done(rule ? `Changed rule ${rule.rule}` : `Created rule ${name}`)
       onClose()
     } catch (err) { setError(err) } finally { setBusy(false) }
@@ -247,9 +263,10 @@ function RuleDialog({ rule = null, services, nodes, onClose }) {
         <fieldset>
           <legend className="font-medium">HA resources</legend>
           <div className="mt-1 grid max-h-40 grid-cols-2 gap-1 overflow-y-auto sm:grid-cols-4" data-scroll-region="y">
-            {vmSids.map((s) => <label key={s} className="flex gap-1.5"><input type="checkbox" checked={res.has(s)} onChange={() => setRes((x) => toggle(x, s))} />{s}</label>)}
+            {sids.map((s) => <label key={s} className="flex gap-1.5"><input type="checkbox" checked={res.has(s)} onChange={() => setRes((x) => toggle(x, s))} />{s}</label>)}
           </div>
         </fieldset>
+        {(saysRestart || restart.shown) && <HaRestartNote may names={restart.named} />}
         {type === 'node-affinity' ? (
           <>
             <fieldset>
@@ -271,7 +288,7 @@ function RuleDialog({ rule = null, services, nodes, onClose }) {
         )}
         <label className="flex gap-2"><input type="checkbox" checked={disable} onChange={(e) => setDisable(e.target.checked)} />Disabled (kept, not applied)</label>
         <label className="block space-y-1"><span>Comment</span><input value={comment} onChange={(e) => setComment(e.target.value)} className={`w-full ${input}`} maxLength={4096} /></label>
-        {error && <p role="alert" className="text-rose-700 dark:text-rose-300">{String(error.message ?? error)}</p>}
+        {restart.holds(error) && <p role="alert" className="text-rose-700 dark:text-rose-300">{String(error.message ?? error)}</p>}
       </form>
     </Dialog>
   )

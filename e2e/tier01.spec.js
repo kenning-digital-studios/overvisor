@@ -108,15 +108,22 @@ test('held after failure: the text promises nothing in dry run, nor when the HA 
   await expect(page.getByTestId('held-intro')).toContainText('In dry run, its default, it only logs')
 })
 
-test('held after failure: a held container has no Start and says how to start it (review L1)', async ({ page }) => {
+test('held after failure: a held container is started by its own route (LXC-01)', async ({ page }) => {
   await signIn(page)
   await page.goto('/__mock/held?ct=1')
   await page.goto('/c/acme-lab')
   const p = page.getByTestId('held-panel')
   await expect(p.getByTestId('held-row')).toHaveCount(3)
-  const ct = p.locator('[data-testid=held-row][data-sid="ct:150"]')
-  await expect(ct.getByTestId('held-start')).toHaveCount(0)
-  await expect(ct.getByTestId('held-ct')).toContainText('ha-manager set ct:150 --state started')
+  const ct = p.locator('[data-testid=held-row][data-sid="ct:313"]')
+  await expect(ct).not.toContainText('ha-manager')
+  await ct.getByTestId('held-start').click()
+  await expect(ct.getByTestId('held-confirm')).toContainText('Start wiki1?')
+  const sent = page.waitForRequest((r) => r.method() === 'POST')
+  await ct.getByTestId('held-confirm').getByRole('button', { name: 'Start', exact: true }).click()
+  const r = await sent
+  expect([new URL(r.url()).pathname, r.postDataJSON()]).toEqual(['/api/v1/clusters/acme-lab/cts/node1/313/power', { action: 'start' }])
+  expect((await r.response()).status()).toBe(202)
+  await expect(p.locator('[data-testid=held-row][data-sid="ct:313"]')).toHaveCount(0)
   await expect(p.locator('[data-testid=held-row][data-sid="vm:281"]').getByTestId('held-start')).toHaveCount(1)
 })
 

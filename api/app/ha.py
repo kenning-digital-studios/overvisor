@@ -15,8 +15,11 @@ admin only and audited. Parameters and enums are apidoc's (Proxmox VE 9.3.1):
     POST   /api/v1/cluster/ha/arm                      cluster/ha/status/arm-ha
     POST   /api/v1/cluster/ha/disarm                   cluster/ha/status/disarm-ha (typed cluster name)
 
-Only VMs (`vm:<vmid>`): containers are out of scope for changes. The requested states offered are the four of the
-work order (started, stopped, ignored, disabled); apidoc's fifth, `enabled`, is an alias of started.
+VMs (`vm:<vmid>`) and, since LXC-01 phase 2, managed containers (`ct:<vmid>`, app/lxc.py's guard). A container has no live move: both
+moves send `relocate`, after the same check as POST /cts/{node}/{vmid}/migrate. HA restarts a running container when it moves it, so
+what makes it do that needs `restart: true` (else 409 `restart_required`): a move of the container, a move of a VM that takes it along
+(positive affinity), and every other write here after which HA would choose another node for it (app/hamoves.py). The requested states
+offered are the four of the work order (started, stopped, ignored, disabled); apidoc's fifth, `enabled`, is an alias of started.
 """
 
 from __future__ import annotations
@@ -27,17 +30,22 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Request
 from pydantic import Field, field_validator, model_validator
 
+from . import pveha
 from .auth import Identity
-from .ops01 import RULE_ID_RE, SID_RE
+from .hamoves import HaMoves
+from .lxc import Containers
+from .ops01 import RULE_ID_RE
 from .writes import DIGEST_RE, NODE_RE, Strict, WriteRefused
 
 HA_STATES = ("started", "stopped", "ignored", "disabled")
+SID_RE = re.compile(r"^(?:vm|ct):[0-9]{3,9}\Z")
+SID_TEXT = "an HA resource of Overvisor is a VM (vm:<vmid>) or a container (ct:<vmid>)"
 MAX_TRIES = 10  # apidoc: integer, minimum 0, no maximum; ours
 
 
 def _sid(v: str) -> str:
     if not SID_RE.fullmatch(v) or not 100 <= int(v[3:]) <= 999_999_999:
-        raise ValueError("an HA resource of Overvisor is a VM: vm:<vmid>")
+        raise ValueError(SID_TEXT)
     return v
 
 
@@ -57,6 +65,7 @@ class HaResourceBody(Strict):
     auto_rebalance: bool | None = None
     comment: str | None = Field(default=None, max_length=4096)
     confirm: str | None = Field(default=None, min_length=1, max_length=128)  # the VM's name: stopping a running VM
+    restart: bool | None = None  # ours, here and below: the restart of the running containers that HA moves by this was accepted
 
     @field_validator("sid")
     @classmethod
@@ -79,6 +88,7 @@ class HaResourceUpdate(Strict):
     comment: str | None = Field(default=None, max_length=4096)
     digest: str | None = Field(default=None, max_length=64)
     confirm: str | None = Field(default=None, min_length=1, max_length=128)  # the VM's name: stopping a running VM
+    restart: bool | None = None
 
     @field_validator("comment")
     @classmethod
@@ -94,7 +104,7 @@ class HaResourceUpdate(Strict):
 
     @model_validator(mode="after")
     def _something(self):
-        if not (self.model_fields_set - {"digest"}):
+        if not (self.model_fields_set - {"digest", "restart"}):
             raise ValueError("nothing to change")
         return self
 
@@ -102,12 +112,15 @@ class HaResourceUpdate(Strict):
 class HaRemoveBody(Strict):
     """DELETE cluster/ha/resources/{sid}: purge (apidoc default 1: also remove it from the rules naming it)."""
     purge: bool = True
+    restart: bool | None = None
 
 
 class HaMoveBody(Strict):
-    """POST …/{sid}/migrate (node, with-conntrack-state for VMs) and …/{sid}/relocate (node)."""
+    """POST …/{sid}/migrate (node, with-conntrack-state for VMs) and …/{sid}/relocate (node). `restart` is ours: the restart of every
+    running container that this moves was accepted."""
     node: str = Field(min_length=1, max_length=63)
     with_conntrack_state: bool | None = None
+    restart: bool | None = None
 
     @field_validator("node")
     @classmethod
@@ -133,7 +146,8 @@ class HaRuleBody(Strict):
     """POST cluster/ha/rules (and the fields of PUT). apidoc 9.3.1:
     node-affinity: resources (required), nodes pve-ha-node-list (required on create), affinity positive|negative
       (default positive), strict, disable, comment;
-    resource-affinity: resources (required), affinity positive|negative (required), disable, comment."""
+    resource-affinity: resources (required), affinity positive|negative (required), disable, comment.
+    `restart` is ours: the restart of the running containers that HA moves by it was accepted."""
     rule: str | None = Field(default=None, min_length=2, max_length=128)
     type: Literal["node-affinity", "resource-affinity"]
     resources: list[str] | None = Field(default=None, min_length=1, max_length=64)
@@ -144,6 +158,7 @@ class HaRuleBody(Strict):
     comment: str | None = Field(default=None, max_length=4096)
     digest: str | None = Field(default=None, max_length=64)
     confirm: str | None = Field(default=None, min_length=1, max_length=128)  # the VM's name: stopping a running VM
+    restart: bool | None = None
 
     @field_validator("comment")
     @classmethod
@@ -200,6 +215,11 @@ class HaRuleBody(Strict):
         return p
 
 
+class HaRuleDelete(Strict):
+    """DELETE cluster/ha/rules/{rule}: optional, only when HA moves a running container by it."""
+    restart: bool | None = None
+
+
 class DisarmBody(Strict):
     """POST cluster/ha/status/disarm-ha: resource-mode freeze|ignore (required). `confirm` is the cluster's name."""
     resource_mode: Literal["freeze", "ignore"]
@@ -207,12 +227,14 @@ class DisarmBody(Strict):
 
 
 class ArmBody(Strict):
-    pass
+    restart: bool | None = None
 
 
 def register(app: FastAPI, o) -> None:
     kit = o.kit
     client = o.client
+    cts = Containers(o)
+    ha_moves = o.ctx.ha_moves = HaMoves(o, cts)  # the power and delete routes of a guest ask it too (app/writes.py, app/lxc.py)
 
     def done():
         o.invalidate("ha_status", "ha_rules", "ha_resources", "ha_manager", "resources", "live")
@@ -231,7 +253,7 @@ def register(app: FastAPI, o) -> None:
                 raise ValueError("too long")
             return _sid(sid)
         except ValueError:
-            raise WriteRefused(400, "bad_request", "an HA resource of Overvisor is a VM: vm:<vmid>") from None
+            raise WriteRefused(400, "bad_request", SID_TEXT) from None
 
     def path_rule(rule: str) -> str:
         if not RULE_ID_RE.fullmatch(rule):
@@ -243,9 +265,16 @@ def register(app: FastAPI, o) -> None:
         for r in await kit.fresh_resources():
             if r.get("vmid") == vmid and r.get("type") in ("qemu", "lxc"):
                 if r.get("type") != "qemu":
-                    raise WriteRefused(400, "bad_request", "Containers (LXC) are out of scope for changes")
+                    raise WriteRefused(400, "bad_request", "This is a container: use its own actions")
                 return r
         raise WriteRefused(404, "not_found", f"No VM {vmid} in the cluster")
+
+    async def ct_of(sid: str):
+        """The container of a `ct:` id, through the guard that every container write has."""
+        row = await cts.find(int(sid[3:]))
+        if row and row["type"] == "qemu":
+            raise WriteRefused(400, "bad_request", f"{row['vmid']} is a VM: its HA resource is vm:{row['vmid']}")
+        return await cts.guard(None, int(sid[3:]))
 
     async def configured(sid: str) -> dict | None:
         for r in await client.get("/cluster/ha/resources") or []:
@@ -275,26 +304,42 @@ def register(app: FastAPI, o) -> None:
         if state in ("stopped", "disabled") and g.get("status") == "running":
             await kit.confirm_name(g["node"], g["vmid"], given)
 
+    def confirm_ct_stop(c, state: str | None, given: str | None) -> None:
+        if state in ("stopped", "disabled") and c.running:
+            cts.confirm(c, given)
+
+    async def add(rec, body: HaResourceBody) -> None:
+        """The checks and the call of the next route; a container that is created into HA takes the same way (app/lxccreate.py)."""
+        ct = await ct_of(body.sid) if body.sid.startswith("ct:") else None
+        g = {"vmid": ct.vmid, "template": ct.template} if ct else await vm_of(body.sid)
+        if g.get("template"):
+            raise WriteRefused(400, "bad_request", f"{'Container' if ct else 'VM'} {g['vmid']} is a template: HA cannot run it")
+        if await configured(body.sid):
+            raise WriteRefused(409, "exists", f"{body.sid} is already managed by HA")
+        if ct:
+            confirm_ct_stop(ct, body.state, body.confirm)
+        else:
+            await confirm_stop(body.sid, g, body.state, body.confirm)
+        new = {"sid": body.sid, "state": body.state, "failback": True if body.failback is None else body.failback}
+        await ha_moves.check(body.restart, resources=lambda rows: [*rows, new])
+        await o.ops.call(rec, "POST", "/cluster/ha/resources", ha_params(body, create=True))
+        done()
+
+    o.ctx.ha_add = add
+
     @app.post("/api/v1/cluster/ha/resources")
     async def ha_add(request: Request, body: HaResourceBody, who: Identity = Depends(kit.write_gate)):
         async def run(rec):
-            g = await vm_of(body.sid)
-            if g.get("template"):
-                raise WriteRefused(400, "bad_request", f"VM {g['vmid']} is a template: HA cannot run it")
-            if await configured(body.sid):
-                raise WriteRefused(409, "exists", f"{body.sid} is already managed by HA")
-            await confirm_stop(body.sid, g, body.state, body.confirm)
-            await o.ops.call(rec, "POST", "/cluster/ha/resources", ha_params(body, create=True))
+            await add(rec, body)
             return 200, {"ok": True}
-        out = await kit.audited(request, who, target(body.sid), body.model_dump(exclude_none=True), run)
-        done()
-        return out
+        return await kit.audited(request, who, target(body.sid), body.model_dump(exclude_none=True), run)
 
     @app.put("/api/v1/cluster/ha/resources/{sid}")
     async def ha_update(request: Request, sid: str, body: HaResourceUpdate, who: Identity = Depends(kit.write_gate)):
         sid = path_sid(sid)
 
         async def run(rec):
+            ct = await ct_of(sid) if sid.startswith("ct:") else None
             cur = await configured(sid)
             if not cur:
                 raise WriteRefused(404, "not_found", f"{sid} is not managed by HA")
@@ -310,9 +355,13 @@ def register(app: FastAPI, o) -> None:
                 raise WriteRefused(409, "changed", f"The HA settings of {sid} changed since you opened them (in "
                                    "Overvisor or Proxmox). Nothing was saved: look at the current values and try again.",
                                    current={k: v for k, v in cur.items() if k != "digest"})
-            if body.state in ("stopped", "disabled"):
+            if ct:
+                confirm_ct_stop(ct, body.state, body.confirm)
+            elif body.state in ("stopped", "disabled"):
                 await confirm_stop(sid, await vm_of(sid), body.state, body.confirm)
             p = ha_params(body, create=False)
+            if set(p) & {"state", "failback"}:  # nothing else of it decides where HA puts a guest
+                await ha_moves.check(body.restart, resources=lambda rows: [{**r, **p} if r.get("sid") == sid else r for r in rows])
             if "comment" in body.model_fields_set and not body.comment:
                 p["delete"] = "comment"
             if body.digest:
@@ -329,11 +378,14 @@ def register(app: FastAPI, o) -> None:
         sid = path_sid(sid)
 
         async def run(rec):
+            if sid.startswith("ct:"):
+                await ct_of(sid)
             if not await configured(sid):
                 raise WriteRefused(404, "not_found", f"{sid} is not managed by HA")
+            await ha_moves.remove(sid, body.purge, body.restart)
             await o.ops.call(rec, "DELETE", f"/cluster/ha/resources/{sid}", {"purge": body.purge})
             return 200, {"ok": True}
-        out = await kit.audited(request, who, target(sid), body.model_dump(), run)
+        out = await kit.audited(request, who, target(sid), body.model_dump(exclude_none=True), run)
         done()
         return out
 
@@ -351,12 +403,36 @@ def register(app: FastAPI, o) -> None:
         if how == "relocate" and body.with_conntrack_state is not None:
             raise WriteRefused(400, "bad_request", "with_conntrack_state applies to migrate only")
 
+        async def run_ct(rec):
+            c = await ct_of(sid)
+            if body.with_conntrack_state is not None:
+                raise WriteRefused(400, "bad_request", "with_conntrack_state applies to VMs only")
+            if not await configured(sid):
+                raise WriteRefused(404, "not_found", f"{sid} is not managed by HA")
+            if (state := await cts.ha_state(c.vmid)) != "managed":
+                why = "its requested state is ignored" if state == "ignored" else "HA is disarmed and ignores its resources"
+                raise WriteRefused(409, "ha_ignored", f"HA does not move {sid}: {why}. Move the container itself, with Migrate on its page")
+            if c.node == node:
+                raise WriteRefused(400, "bad_request", f"{sid} already runs on {node}")
+            check = await cts.may_move(rec, c, node, body.restart)
+            return 200, {**await cts.relocate(rec, sid, node), "restart": check["running"]}
+
+        async def along(rec, g: dict) -> bool:
+            """HA moves the guests of a positive affinity together: whether a running container is among them (then it can move and its restart
+            is accepted). Proxmox is asked only when a rule could bind a VM to a container at all."""
+            rules = await client.get("/cluster/ha/rules") or []
+            if not any(r.get("type") == "resource-affinity" and "ct:" in str(r.get("resources")) for r in rules):
+                return False
+            check = await o.ops.call(rec, "GET", f"/nodes/{g['node']}/qemu/{g['vmid']}/migrate", {"target": node})
+            return await cts.accept_along((check if isinstance(check, dict) else {}).get("dependent-ha-resources"), node, body.restart)
+
         async def run(rec):
             g = await vm_of(sid)
             if not await configured(sid):
                 raise WriteRefused(404, "not_found", f"{sid} is not managed by HA")
             if g.get("node") == node:
                 raise WriteRefused(400, "bad_request", f"{sid} already runs on {node}")
+            restarts = await along(rec, g)
             p = {"node": node}
             if body.with_conntrack_state is not None:
                 p["with-conntrack-state"] = body.with_conntrack_state
@@ -364,8 +440,8 @@ def register(app: FastAPI, o) -> None:
             if ans["blocking"]:
                 raise WriteRefused(409, "ha_blocked", "Blocked by HA rules: " + ", ".join(
                     f"{b['sid']} ({b['cause']})" for b in ans["blocking"]), blocking=ans["blocking"])
-            return 200, ans
-        out = await kit.audited(request, who, target(sid), body.model_dump(exclude_none=True), run)
+            return 200, {**ans, "restart": True} if restarts else ans
+        out = await kit.audited(request, who, target(sid), body.model_dump(exclude_none=True), run_ct if sid.startswith("ct:") else run)
         done()
         return out
 
@@ -376,6 +452,27 @@ def register(app: FastAPI, o) -> None:
     @app.post("/api/v1/cluster/ha/resources/{sid}/relocate")
     async def ha_relocate(request: Request, sid: str, body: HaMoveBody, who: Identity = Depends(kit.write_gate)):
         return await move(request, sid, body, who, "relocate")
+
+    async def check_rule(rule: str, new: dict | None, current: dict | None, restart: bool | None) -> None:
+        """Before a rule is written. `new`: the parameters that are sent (None: it is deleted), `current`: the rule as it is. Each container
+        that either names goes through the guard; then the question of every HA write."""
+        def named(r: dict | None) -> list[str]:
+            return [s for s in pveha.split_list((r or {}).get("resources")) if s.startswith("ct:")]
+        for sid in dict.fromkeys(named(new) + named(current)):
+            await ct_of(sid)
+
+        def rules(rows: list[dict]) -> list[dict]:
+            rows = [r for r in rows if r.get("rule") != rule]
+            if new is None:
+                return rows
+            after = {**(current or {}), **new, "rule": rule}
+            for k in ("strict", "disable"):  # as Proxmox lists them: 1, or not there
+                if k in after:
+                    after[k] = int(str(after[k]) in ("1", "True"))
+                    if not after[k]:
+                        del after[k]
+            return [*rows, after]
+        await ha_moves.check(restart, rules=rules, puts_in=set(named(new)) - set(named(current)))
 
     async def check_rule_nodes(body: HaRuleBody) -> None:
         if body.nodes:
@@ -396,6 +493,7 @@ def register(app: FastAPI, o) -> None:
         await check_rule_nodes(body)
 
         async def run(rec):
+            await check_rule(body.rule, body.params(), None, body.restart)
             await o.ops.call(rec, "POST", "/cluster/ha/rules", {"rule": body.rule, **body.params()})
             return 200, {"ok": True}
         out = await kit.audited(request, who, {"rule": body.rule}, body.model_dump(exclude_none=True), run)
@@ -416,6 +514,7 @@ def register(app: FastAPI, o) -> None:
             if current.get("type") != body.type:
                 raise WriteRefused(400, "bad_request", f"{rule} is a {current.get('type')} rule; the type cannot change")
             p = body.params()
+            await check_rule(rule, p, current, body.restart)
             if "comment" in body.model_fields_set and not body.comment:
                 p["delete"] = "comment"
             if body.digest:
@@ -427,15 +526,17 @@ def register(app: FastAPI, o) -> None:
         return out
 
     @app.delete("/api/v1/cluster/ha/rules/{rule}")
-    async def rule_delete(request: Request, rule: str, who: Identity = Depends(kit.write_gate)):
+    async def rule_delete(request: Request, rule: str, body: HaRuleDelete | None = None, who: Identity = Depends(kit.write_gate)):
         rule = path_rule(rule)
 
         async def run(rec):
-            if not any(r.get("rule") == rule for r in await client.get("/cluster/ha/rules") or []):
+            current = next((r for r in await client.get("/cluster/ha/rules") or [] if r.get("rule") == rule), None)
+            if current is None:
                 raise WriteRefused(404, "not_found", f"No HA rule {rule}")
+            await check_rule(rule, None, current, body and body.restart)
             await o.ops.call(rec, "DELETE", f"/cluster/ha/rules/{rule}")
             return 200, {"ok": True}
-        out = await kit.audited(request, who, {"rule": rule}, {}, run)
+        out = await kit.audited(request, who, {"rule": rule}, body.model_dump(exclude_none=True) if body else {}, run)
         done()
         return out
 
@@ -448,9 +549,10 @@ def register(app: FastAPI, o) -> None:
     @app.post("/api/v1/cluster/ha/arm")
     async def arm(request: Request, body: ArmBody, who: Identity = Depends(kit.write_gate)):
         async def run(rec):
+            await ha_moves.check(body.restart, arm=True)
             await o.ops.call(rec, "POST", "/cluster/ha/status/arm-ha")
             return 200, {"ok": True}
-        out = await kit.audited(request, who, {"cluster": "ha"}, {}, run)
+        out = await kit.audited(request, who, {"cluster": "ha"}, body.model_dump(exclude_none=True), run)
         done()
         return out
 

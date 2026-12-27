@@ -1,0 +1,20 @@
+[
+ {
+  "description": "Before the upgrade of the build tools",
+  "name": "before-upgrade",
+  "snaptime": 1790148600
+ },
+ {
+  "description": "All jobs green",
+  "name": "clean",
+  "parent": "before-upgrade",
+  "snaptime": 1790926200
+ },
+ {
+  "description": "You are here!",
+  "digest": "fcb58b2b9641e6dbd65b56d9261f4c54b9d712c1",
+  "name": "current",
+  "parent": "clean",
+  "running": 1
+ }
+]

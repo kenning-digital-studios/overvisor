@@ -20,9 +20,11 @@ export function copies(edit = () => {}) {
 export const only = (d, ...vmids) => ({ ...d, guests: d.guests.filter((g) => vmids.includes(g.vmid)) })
 
 const NAMES = { 205: 'db1', 210: 'erp1', 215: 'wiki1', 220: 'old1', 230: 'scratch1', 240: 'new1' }
+/** The two that no longer exist: 250 is in both places, 260 only in the copy, where Proxmox cannot see it. */
+const DELETED = [{ vmid: 250, name: 'intra1', count: 3, node: 'node1', storage: 'backup-a', last: { ctime: 1794596700, size: 12_000_000_000, verified: 'ok', encrypted: true, volid: 'backup-a:backup/vm/250/x', location: 'vault on 10.20.0.44' } }]
 /** What Proxmox VE lists for the example's guests: 240 has no backup, the others what the primary copy says. */
 export const backupsOf = (c = EXAMPLE) => ({
-  known: true, why: null, hours: 36, jobs_known: true, jobs_why: null, errors: [], deleted: [],
+  known: true, why: null, hours: 36, jobs_known: true, jobs_why: null, errors: [], deleted: structuredClone(DELETED),
   guests: Object.entries(NAMES).map(([id, name], i) => {
     const vmid = Number(id)
     const main = c.guests.find((g) => g.vmid === vmid)?.copies[0]

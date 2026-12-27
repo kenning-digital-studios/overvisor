@@ -130,11 +130,40 @@ export function trackTask(started, what) {
 }
 
 /**
+ * LXC-01: a change for which Proxmox starts a task and does not say which (a container that becomes a template). `send` it, then look in the task
+ * list for the guest's new task of the type that the answer names (`task`; else `type`), and track it as any other. Not found within a minute: that is
+ * said, and the pages read again. When the list cannot be read before the change, an old task could be taken for the new one: then nothing is
+ * followed, and the answer has `followed: false` for the caller to say so.
+ * @param {{ type?: string, vmid: number, node: string }} task @param {() => Promise<any>} send @param {{ label: string, target: string, by?: string|null }} what
+ */
+export async function trackListed({ type, vmid, node }, send, what) {
+  const cid = currentCluster()
+  const ops = opsFor(cid)
+  const list = async () => (await ops.listTasks()).filter((t) => String(t.id) === String(vmid))
+  const before = await list().then((ts) => new Set(ts.map((t) => t.upid)), () => null)
+  const out = await send()
+  invalidate({ vmid, node })
+  if (!before) return { ...out, followed: false }
+  const wanted = out?.task ?? type
+  ;(async () => {
+    for (const until = Date.now() + 60_000; Date.now() < until; await new Promise((r) => setTimeout(r, STATUS_MS))) {
+      const t = (await list().catch(() => [])).find((x) => x.type === wanted && !before.has(x.upid))
+      if (currentCluster() !== cid) return
+      if (t) { trackTask({ upid: t.upid, node: t.node ?? node }, { ...what, vmid }); return }
+    }
+    if (currentCluster() !== cid) return
+    invalidate({ vmid, node })
+    toast({ tone: 'warn', title: `${what.label}: its task was not found, look at the container` })
+  })()
+  return out
+}
+
+/**
  * Put a job the API just started in the tray (one entry, its steps under it), and poll it.
- * @param {string} id @param {{ title: string, chains?: any[] }} what
+ * @param {string} id @param {{ title: string, kind?: string, chains?: any[] }} what
  */
 export function trackJob(id, what) {
-  dispatch({ type: 'job', mine: true, job: { id, title: what.title, status: 'running', created: Date.now() / 1000, chains: what.chains ?? [] } })
+  dispatch({ type: 'job', mine: true, job: { id, title: what.title, ...(what.kind ? { kind: what.kind } : {}), status: 'running', created: Date.now() / 1000, chains: what.chains ?? [] } })
   ensureRunning()
   setTimeout(tick, 300)
 }

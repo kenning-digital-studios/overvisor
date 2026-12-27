@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // UI-04: the node page's "Virtual machines" table (was "High availability"), against the mock API with node1:
-// web1, files1, cache1, queue1, kube2 HA; render1, license1 not HA; template 903.
+// web1, files1, cache1, queue1, kube2 HA; render1, license1 not HA; template 903; its containers ci1, media1, wiki1 (stopped) and template 314.
 // Facts only: no predicted target, no prediction line, no tooltips, no explanatory text.
 import { expect, menuItem, test } from './helpers'
 
@@ -12,7 +12,7 @@ const node1 = async (page) => {
   await page.request.get('/__mock/template903?node=node1')
   await page.goto('/nodes/node1')
   const sec = page.getByTestId('node-ha')
-  await expect(sec.getByTestId('guest-row')).toHaveCount(8)
+  await expect(sec.getByTestId('guest-row')).toHaveCount(12)
   return sec
 }
 const cell = (sec, vmid, c) => sec.locator(`tr[data-vmid="${vmid}"] [data-cell="${c}"]`)
@@ -20,9 +20,9 @@ const names = (sec) => sec.getByTestId('guest-row').locator('td:first-child a').
 
 test('node1: every guest in one table, name order, template last; HA facts per row; nothing predicted', async ({ page }) => {
   const sec = await node1(page)
-  await expect(sec.getByRole('heading', { level: 2 })).toHaveText('Virtual machines')
+  await expect(sec.getByRole('heading', { level: 2 })).toHaveText('Virtual machines and containers')
   await expect(sec.getByRole('link', { name: 'HA page' })).toBeVisible()
-  expect(await names(sec)).toEqual(['cache1', 'files1', 'kube2', 'license1', 'queue1', 'render1', 'web1', 'win11-template'])
+  expect(await names(sec)).toEqual(['cache1', 'ci1', 'files1', 'kube2', 'license1', 'media1', 'queue1', 'render1', 'web1', 'wiki1', 'debian-13-ct', 'win11-template'])
   await expect(sec.locator('thead th')).toHaveText(['Name', 'VMID', 'Power state', 'CPU', 'Memory', 'Uptime', 'HA', 'Tier', 'Node rule', 'Affinity', 'On maintenance'])
   // the name is a cluster-scoped link to the VM page
   await expect(sec.locator('tr[data-vmid="251"] a')).toHaveAttribute('href', /\/c\/acme-lab\/guests\/251$/)
@@ -66,22 +66,22 @@ test('sorting: a header click sorts by that column, again reverses; templates st
   await expect(sec.locator('th[data-col="name"]')).toHaveAttribute('aria-sort', 'ascending')
   await sec.locator('th[data-col="vmid"] button').click()
   await expect(sec.locator('th[data-col="vmid"]')).toHaveAttribute('aria-sort', 'ascending')
-  expect(await sec.getByTestId('guest-row').evaluateAll((rs) => rs.map((r) => Number(r.dataset.vmid)))).toEqual([224, 251, 261, 265, 272, 290, 291, 903])
+  expect(await sec.getByTestId('guest-row').evaluateAll((rs) => rs.map((r) => Number(r.dataset.vmid)))).toEqual([224, 251, 261, 265, 272, 290, 291, 312, 313, 315, 314, 903])
   await sec.locator('th[data-col="vmid"] button').click()
-  expect(await sec.getByTestId('guest-row').evaluateAll((rs) => rs.map((r) => Number(r.dataset.vmid)))).toEqual([291, 290, 272, 265, 261, 251, 224, 903])
+  expect(await sec.getByTestId('guest-row').evaluateAll((rs) => rs.map((r) => Number(r.dataset.vmid)))).toEqual([315, 313, 312, 291, 290, 272, 265, 261, 251, 224, 903, 314])
   await sec.locator('th[data-col="ha"] button').click()
-  expect((await names(sec)).slice(-3)).toEqual(['license1', 'render1', 'win11-template'])
+  expect((await names(sec)).slice(-7)).toEqual(['ci1', 'license1', 'media1', 'render1', 'wiki1', 'debian-13-ct', 'win11-template'])
 })
 
 test('maintenance dialog: the facts in one line; power dialog: not HA-managed and running here', async ({ page }) => {
   await node1(page)
   await (await menuItem(page, 'node', 'maintenance-toggle')).click()
   const dlg = page.getByTestId('maintenance-dialog')
-  await expect(dlg.getByTestId('maintenance-plan')).toHaveText('5 HA guests move (to node2, node3, node4 or node5); not HA-managed, stay running: license1, render1')
+  await expect(dlg.getByTestId('maintenance-plan')).toHaveText('5 HA guests move (to node2, node3, node4 or node5); not HA-managed, stay running: ci1, license1, media1, render1')
   await expect(dlg).not.toContainText('prediction')
   await page.getByRole('button', { name: 'Cancel' }).click()
   await (await menuItem(page, 'node', 'node-reboot')).click()
-  await expect(page.getByTestId('power-not-ha')).toHaveText('Not HA-managed and running here: license1, render1.')
+  await expect(page.getByTestId('power-not-ha')).toHaveText('Not HA-managed and running here: ci1, license1, media1, render1.')
   await expect(page.getByTestId('node-power-dialog')).not.toContainText('prediction')
 })
 
@@ -92,7 +92,7 @@ test('a migration in progress shows the HA manager\'s real target; the guest lea
   await expect(cell(sec, 261, 'ha')).toHaveText('migrate')
   await page.request.get('/__mock/ha-moving?vmid=261&target=node4&done=1')
   await expect(sec.locator('tr[data-vmid="261"]')).toHaveCount(0, { timeout: 8_000 })
-  await expect(sec.getByTestId('guest-row')).toHaveCount(7)
+  await expect(sec.getByTestId('guest-row')).toHaveCount(11)
 })
 
 test('narrow screen: the table scrolls inside its own region, the page does not', async ({ page }) => {
@@ -117,5 +117,5 @@ test('review F1: HA disarmed: rows and the maintenance dialog say the HA guests 
   await expect(cell(sec, 290, 'maint')).toHaveText('stays running, stops if the node goes down')
   await (await menuItem(page, 'node', 'maintenance-toggle')).click()
   await expect(page.getByTestId('maintenance-dialog').getByTestId('maintenance-plan')).toHaveText(
-    'HA is disarmed: Proxmox ignores maintenance requests; HA guests stay: cache1, files1, kube2, queue1, web1; not HA-managed, stay running: license1, render1')
+    'HA is disarmed: Proxmox ignores maintenance requests; HA guests stay: cache1, files1, kube2, queue1, web1; not HA-managed, stay running: ci1, license1, media1, render1')
 })

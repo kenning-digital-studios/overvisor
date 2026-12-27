@@ -144,9 +144,9 @@ describe('the 10:00 example data', () => {
   const live = { guests: cap.guests, nodes: cap.nodes, resources: cap.cluster_resources }
   const h = buildHealth({ guests, nodes, live })
 
-  it('all 23 running guests are Normal for CPU and memory', () => {
-    const running = guests.filter((g) => !g.template)
-    expect(running).toHaveLength(23)
+  it('all 26 running guests are Normal for CPU and memory', () => {
+    const running = guests.filter((g) => g.status === 'running')
+    expect(running).toHaveLength(26)
     for (const g of running) {
       const x = h.byGuest.get(g.vmid)
       expect([g.name, x.mem.state, x.cpu.state, x.mem.hatched]).toEqual([g.name, 'normal', 'normal', false])

@@ -32,10 +32,10 @@ def rule(rid, type_="node-affinity", **kw):
 def test_node1_rows_are_facts_only(admin, upstream):
     d = admin.get("/api/v1/nodes/node1/maintenance").json()["data"]
     rows = {g["vmid"]: g for g in d["guests"]}
-    assert set(rows) == {224, 251, 261, 265, 272, 290, 291}
-    assert [g["name"] for g in d["guests"]] == ["cache1", "files1", "kube2", "license1", "queue1", "render1",
-                                                "web1"]
-    for v in (290, 291):  # not HA-managed: no HA facts at all
+    assert set(rows) == {224, 251, 261, 265, 272, 290, 291, 312, 313, 314, 315}
+    assert [g["name"] for g in d["guests"]] == ["cache1", "ci1", "files1", "kube2", "license1", "media1", "queue1", "render1",
+                                                "web1", "wiki1", "debian-13-ct"]  # LXC-01: four containers, the template last
+    for v in (290, 291, 312, 315):  # not HA-managed: no HA facts at all
         g = rows[v]
         assert (g["ha"], g["tier"], g["node_rules"], g["affinity"]) == (None, None, [], [])
         assert g["on_maintenance"] == {"kind": "stays_running"}
@@ -85,8 +85,10 @@ def test_template_listed_last_with_no_ha_facts():
     res = cap("cluster_resources") + [{"id": "qemu/903", "type": "qemu", "vmid": 903, "name": "aaa-template",
                                        "node": "node1", "status": "stopped", "template": 1, "maxmem": 8 << 30}]
     d = plan_maintenance("node1", cap("ha_status"), cap("ha_rules"), res, cap("cluster_status"))
-    assert d["guests"][-1]["vmid"] == 903 and d["guests"][-1]["template"] is True
-    assert d["guests"][-1]["on_maintenance"] == {"kind": "template"} and d["guests"][-1]["ha"] is None
+    assert [g["vmid"] for g in d["guests"] if not g["template"]] == [g["vmid"] for g in d["guests"][:-2]]
+    assert [g["vmid"] for g in d["guests"][-2:]] == [903, 314]  # LXC-01: node1 has a container template too
+    for g in d["guests"][-2:]:
+        assert g["template"] is True and g["on_maintenance"] == {"kind": "template"} and g["ha"] is None
 
 
 def test_ha_states_requested_state_ignored_and_stopped():

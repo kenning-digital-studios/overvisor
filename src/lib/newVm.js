@@ -15,12 +15,12 @@ export const DEFAULT_CPU = 'x86-64-v2-AES'
 /**
  * Storages that can hold VM disks, in VM-01's imageStorages shape ({storage, type, avail, total, active, enabled})
  * plus thin, shared and nodes. `node` limits them to one node's ('auto': every node's; avail is the least free).
- * Thin and on many nodes first: the usual home for a new disk.
+ * Thin and on many nodes first: the usual home for a new disk. `content`: 'rootdir' for a container's volumes (LXC-01).
  */
-export function diskStorages(fleet, node) {
+export function diskStorages(fleet, node, content = 'images') {
   const rows = []
   for (const s of fleet.storageConfig ?? []) {
-    if (!String(s.content ?? '').split(',').includes('images')) continue
+    if (!String(s.content ?? '').split(',').includes(content)) continue
     const on = (fleet.resources ?? []).filter((r) => r.type === 'storage' && r.storage === s.storage && r.status === 'available')
     const nodes = on.map((r) => r.node).sort()
     if (node !== 'auto' && !nodes.includes(node)) continue

@@ -29,12 +29,12 @@
     },
     "fetched_at": 1791188200.0,
     "guests": {
-     "ha": 21,
+     "ha": 22,
      "ha_errors": 0,
-     "running": 23,
-     "stopped": 0,
-     "templates": 2,
-     "total": 23
+     "running": 26,
+     "stopped": 1,
+     "templates": 3,
+     "total": 27
     },
     "memory": {
      "total": 652835028992.0,

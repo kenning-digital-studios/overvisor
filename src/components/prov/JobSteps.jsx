@@ -38,8 +38,11 @@ export function JobStepsCompact({ job }) {
   )
 }
 
-/** Full: a card per VM, each step with its status, detail and log; a link to the VM when it exists. */
+/** Full: a card per VM, each step with its status, detail and log; a link to the VM when it exists. A container (LXC-01) is there once it was
+ * created, also when a later step failed: its page is where to go then. */
 export function JobSteps({ job, onLog }) {
+  const ct = job.kind === 'create-container'
+  const made = (c) => ct && ['ok', 'warnings'].includes(c.steps.find((s) => s.key === 'create')?.status)
   const done = job.status !== 'running'
   return (
     <ol className="space-y-3" data-testid="job-chains">
@@ -48,9 +51,9 @@ export function JobSteps({ job, onLog }) {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <StepIcon status={c.status} className="h-5 w-5" />
             <span className="font-semibold">{c.name}</span>
-            <span className={`text-sm ${muted}`}>VM <span className="font-mono">{c.vmid}</span> on <span className="font-mono">{c.node}</span></span>
+            <span className={`text-sm ${muted}`}>{ct ? 'CT' : 'VM'} <span className="font-mono">{c.vmid}</span> on <span className="font-mono">{c.node}</span></span>
             <span className="text-sm" data-testid="chain-status">{stepLook(c.status).text}</span>
-            {done && ['ok', 'warnings'].includes(c.status) && (
+            {done && (['ok', 'warnings'].includes(c.status) || made(c)) && (
               <Link to={`/guests/${c.vmid}`} className={`ml-auto text-sm font-medium text-cobalt underline underline-offset-2 dark:text-cobalt-pale ${focusRing}`} data-testid="job-vm-link">Open {c.name}</Link>
             )}
           </div>

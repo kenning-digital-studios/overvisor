@@ -298,7 +298,7 @@ describe('/api/ in the app container (LIVE-01, ACT-01)', () => {
   it('static locations stay as they were; the CSP stays connect-src self', () => {
     expect(CSP).toContain("connect-src 'self'")
     expect(container.match(/location [^{]+\{/g)).toEqual(['location = /healthz {', 'location /assets/ {', 'location = /index.html {', 'location /api/ {', 'location = /api/v1/sign-out {', 'location @own_sign_out {', 'location = /oauth2/sign_out {',
-      'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?vms/[A-Za-z0-9-]+/[0-9]+/console/ws$ {', 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?nodes/[A-Za-z0-9-]+/storage/[A-Za-z0-9._-]+/upload$ {', 'location / {'])
+      'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?(vms|cts)/[A-Za-z0-9-]+/[0-9]+/console/ws$ {', 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?nodes/[A-Za-z0-9-]+/storage/[A-Za-z0-9._-]+/upload$ {', 'location / {'])
   })
 })
 
@@ -331,7 +331,7 @@ describe('OIDC-01, second review: signing out', () => {
 describe('OPS-01: console websocket and uploads', () => {
   const blockOf = (f, start) => f.slice(f.indexOf(start), f.indexOf('\n    }\n', f.indexOf(start)))
   const dirs = (b) => b.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean)
-  const ws = dirs(blockOf(container, 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?vms/'))
+  const ws = dirs(blockOf(container, 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?(vms|cts)/'))
   const up = dirs(blockOf(container, 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?nodes/'))
 
   it('both: from the gate address only, to overvisor-api, the token and Origin passed, nothing else of the request', () => {
@@ -364,7 +364,7 @@ describe('OPS-01: console websocket and uploads', () => {
     expect(up).toContain('proxy_send_timeout 3600s;')
   })
   it('host site: the same two paths through oauth2-proxy, upgrade for the console, 16g unbuffered for uploads; 1m elsewhere', () => {
-    const hws = dirs(blockOf(site, 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?vms/'))
+    const hws = dirs(blockOf(site, 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?(vms|cts)/'))
     const hup = dirs(blockOf(site, 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?nodes/'))
     expect(hws).toContain('proxy_pass http://127.0.0.1:4183;')
     expect(hws).toContain('proxy_set_header Upgrade $http_upgrade;')

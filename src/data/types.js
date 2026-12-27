@@ -14,7 +14,8 @@
  * @typedef {{ storage: string, type: string, content: string, shared: number, active: number, enabled: number,
  *   used: number, total: number, avail: number, used_fraction?: number }} NodeStorage
  * @typedef {{ node: string, status: string, cpu: number, maxcpu: number, mem: number, maxmem: number, uptime: number }} NodeSummary
- * @typedef {{ config: Record<string, any>, status: Record<string, any>, snapshots: Array<Record<string, any>> }} VmDetail
+ * @typedef {{ config: Record<string, any>, status: Record<string, any>, snapshots: Array<Record<string, any>>|null, unanswered?: string[],
+ *   held_by?: { type: string, upid: string, user: string, starttime: number } }} VmDetail
  * @typedef {{ time: number, cpu: number, maxcpu: number, mem: number, maxmem: number, diskread: number,
  *   diskwrite: number, netin: number, netout: number }} RrdPoint
  * @typedef {'hour'|'day'|'week'} RrdTimeframe
@@ -74,7 +75,7 @@
  * @property {(kind: 'pci'|'usb', node?: string) => Promise<HwMapping[]>} getMappings
  * @property {(node: string, content: string) => Promise<NodeStorage[]>} getStorageFor
  * @property {(node: string, storage: string) => Promise<IsoVolume[]>} getIsos
- * @property {(node: string, vmid: number) => Promise<PendingRow[]>} getPending
+ * @property {(node: string, vmid: number) => Promise<{ rows: PendingRow[], digest: string|null }>} getPending  `digest`: of the container's config that the rows belong to; null for a VM, or when Proxmox gave none
  */
 
 export {}

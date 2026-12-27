@@ -16,6 +16,7 @@
 #   env_file_ok <NAME> '<type>|<uid:gid>|<mode>'   the file .env's NAME points at has that stat
 #   env_file_ok_if_set <NAME> '…'   the same, or .env has no NAME
 #   host_nginx_routes legacy|cluster|legacy,cluster   host nginx routes the console websocket and upload paths as such
+#   host_nginx_routes ct            the same for a container's console (/cts/…, old and cluster-scoped path)
 #   host_nginx_has_site             host nginx has a server for OVERVISOR_PUBLIC_HOST on 443
 #                                   (both pass when .env has OVERVISOR_NGINX_SITE_FILE=none: another reverse proxy)
 #   pbs_connection_ok               no backup server is connected, or each one completely: .env's directory, site.json's

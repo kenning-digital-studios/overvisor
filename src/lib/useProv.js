@@ -2,6 +2,7 @@
 // PROV-01's reads for the forms (through overvisor-api; the fixture build has none, so these fail with its reason).
 import { useEffect, useRef, useState } from 'react'
 import { getBridges, getIsos, ops } from '../data'
+import { templateStorages } from './newCt'
 import { useAsync } from './useAsync'
 
 /** Online nodes of the fleet, by name. */
@@ -44,6 +45,29 @@ export function useIsos(fleet) {
     }
     return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
   }, [nodes.join(','), storages.map((s) => s.storage).join(',')])
+}
+
+/**
+ * LXC-01: every container template on every storage that takes them, as useIsos: { list: [{volid, storage, name, size, ctime, nodes, shared}],
+ * unread: ["local on node3", …] }. What could not be read is said, not left out.
+ */
+export function useCtTemplates(fleet) {
+  const nodes = onlineNodes(fleet)
+  const storages = templateStorages(fleet)
+  return useAsync(async () => {
+    const out = new Map()
+    const unread = []
+    await Promise.all(storages.flatMap((s) => (s.shared ? s.nodes.slice(0, 1) : s.nodes).map(async (n) => {
+      let rows
+      try { rows = await ops.content(n, s.storage, 'vztmpl') } catch { unread.push(s.shared ? s.storage : `${s.storage} on ${n}`); return }
+      for (const r of rows) {
+        const e = out.get(r.volid) ?? { ...r, storage: s.storage, name: r.volid.split('/').pop(), nodes: [], shared: s.shared }
+        e.nodes = s.shared ? s.nodes : [...e.nodes, n].sort()
+        out.set(r.volid, e)
+      }
+    })))
+    return { list: [...out.values()].sort((a, b) => a.name.localeCompare(b.name) || a.storage.localeCompare(b.storage)), unread: unread.sort() }
+  }, [nodes.join(','), storages.map((s) => `${s.storage}:${s.nodes.join('+')}`).join(',')])
 }
 
 export const usePools = () => useAsync(() => ops.pools(), [])

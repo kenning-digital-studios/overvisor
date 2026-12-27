@@ -146,14 +146,14 @@ export function guestMemoryState({ running, mem, maxmem, rrd, ballooninfo }) {
 
 // ---- guest CPU -------------------------------------------------------------------------------------------
 
-/** @param {{ running: boolean, rrd?: object[], cpu?: number, maxcpu?: number }} g */
-export function guestCpuState({ running, rrd, cpu, maxcpu }) {
+/** @param {{ running: boolean, rrd?: object[], cpu?: number, maxcpu?: number, container?: boolean }} g */
+export function guestCpuState({ running, rrd, cpu, maxcpu, container = false }) {
   if (!running) return result('unknown', null, [], 'CPU: not running.', { hatched: true, noPressure: true })
   const W = RULES.window
   const avg = avgLast(rrd, 'cpu', W.cpu)
   const value = avg ?? (Number.isFinite(cpu) ? cpu : null)
   const peak = maxOf(rrd, 'cpu')
-  const of = maxcpu ? ` of ${maxcpu} vCPU` : ''
+  const of = maxcpu ? ` of ${maxcpu} ${!container ? 'vCPU' : maxcpu === 1 ? 'core' : 'cores'}` : ''
   const usageText = value == null ? '' : avg != null
     ? `CPU ${pct1(value)} average over ${W.cpu} min${of}${peak != null ? ` (peak ${pct1(peak)} in the last hour)` : ''}.`
     : `CPU ${pct1(value)}${of} (instant value; no history).`

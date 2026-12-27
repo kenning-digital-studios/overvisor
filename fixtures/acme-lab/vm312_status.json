@@ -1,0 +1,31 @@
+{
+ "cpu": 0.03,
+ "cpus": 4,
+ "disk": 5583454208,
+ "diskread": 15003767817,
+ "diskwrite": 159235562031,
+ "ha": {
+  "managed": 0
+ },
+ "maxdisk": 12884901888,
+ "maxmem": 2147483648,
+ "maxswap": 1073741824,
+ "mem": 880467968,
+ "name": "ci1",
+ "netin": 39413898512,
+ "netout": 15915032891,
+ "pid": 2295,
+ "pressurecpufull": "0.00",
+ "pressurecpusome": "0.00",
+ "pressureiofull": "0.00",
+ "pressureiosome": "0.00",
+ "pressurememoryfull": "0.00",
+ "pressurememorysome": "0.00",
+ "status": "running",
+ "swap": 21471232,
+ "tags": "dev;ci;debian",
+ "type": "lxc",
+ "uid": "sadfr4qzqqjpwdcbxrnx",
+ "uptime": 756312,
+ "vmid": 312
+}

@@ -1,0 +1,19 @@
+{
+ "arch": "amd64",
+ "cores": 1,
+ "digest": "989c022d939855b6a0883b9b428b213b3059ae7a",
+ "hostname": "debian-13-ct",
+ "memory": 512,
+ "meta": "ctime=1787730886,rtime=1791000041134,uid=nxbkq7d1412ng7radzsk",
+ "nameserver": "10.20.0.60 10.20.0.61",
+ "net0": "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:D9:8D:C6,ip=dhcp,type=veth",
+ "onboot": 0,
+ "ostype": "debian",
+ "rootfs": "scratch:base-314-disk-0,size=4G",
+ "searchdomain": "acme.example",
+ "swap": 512,
+ "tags": "template;debian",
+ "template": 1,
+ "tty": 2,
+ "unprivileged": 1
+}

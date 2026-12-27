@@ -16,6 +16,8 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
 - Clusters, nodes, guests and storage at a glance: load, health, backups, alerts, and whether the cluster survives the
   loss of a node.
 - Virtual machines: start, stop, snapshot, back up, restore, migrate, edit the hardware, open the console.
+- Containers (LXC): create, edit, start, stop, snapshot, back up, restore, clone, move and delete them, and open their console. Unprivileged
+  ones only: privileged containers, and those with settings that only root may make, are shown and not changed.
 - Create VMs and templates, and deploy up to ten VMs from a template with cloud-init.
 - High availability: resources, rules, balancing and maintenance mode.
 - One page for backups: guests that are late, never backed up or in no backup job, the jobs and their last runs, and the
@@ -24,17 +26,20 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
   does so only when you switch it to `--enforce`; by default it only logs what it would do.
 
 **What it does not do.** It does not replace the Proxmox UI. It does not manage Proxmox users, permissions, networks,
-firewalls or Ceph, and it does not create containers. The reason is in [`docs/SECURITY.md`](docs/SECURITY.md).
+firewalls or Ceph. The containers it creates are unprivileged and made from a template, never privileged ones. The reason is in
+[`docs/SECURITY.md`](docs/SECURITY.md).
 
 It is made for Proxmox VE 9.3. What has been tried:
 
-- **Microsoft Entra ID and a real cluster:** this version was installed on a clean machine as an update of the first public version, and used
+- **Microsoft Entra ID and a real cluster:** version `2026.12.24-2` was installed on a clean machine as an update of the first public version, and used
   with a real Entra tenant and a real cluster of four nodes. Going back to the first version was tried too.
 - **Sign-in with other providers:** run for real with Keycloak. Google, Authentik and Pocket ID are set up from their documentation and not
   tried yet.
 - **The Backups page:** compared with Proxmox's own lists on that cluster, whose backups are on one Proxmox Backup Server; every guest
   agreed. All backup jobs there had succeeded, so a failed run and backups on other kinds of storage were tested with invented data only. If
   Proxmox's task logs differ from what we expect, a job's last run shows as "Unknown".
+- **Containers:** on a test cluster of two nodes with Alpine Linux templates, on LVM-thin and directory storage: every action above, from the
+  page. Not tried yet: the console through nginx, and ZFS, Btrfs and Ceph storage.
 
 Please open an issue if something differs for you.
 

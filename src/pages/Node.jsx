@@ -19,7 +19,7 @@ import { IS_LIVE, ops } from '../data'
 import { formatBytes, formatDuration, formatPct } from '../lib/format'
 import { invalidate } from '../lib/invalidate'
 import { disksHint, listState, notAvailableText, partError, rrdPoints } from '../lib/nodeDetail'
-import { maintenanceSummary, notHaRunning } from '../lib/nodeGuests'
+import { maintenanceBlocks, maintenanceSummary, notHaRunning } from '../lib/nodeGuests'
 import { formatTimestamp } from '../lib/time'
 import { toast } from '../lib/toasts'
 import { useAsync } from '../lib/useAsync'
@@ -54,6 +54,12 @@ export default function Node() {
   const { node } = useParams()
   const [timeframe, setTimeframe] = useState('hour')
   const [dialog, setDialog] = useState(null)
+  // LXC-01: the page stays mounted from one node to the next; a dialog is the node's it was opened for
+  const [shownNode, setShownNode] = useState(node)
+  if (shownNode !== node) {
+    setShownNode(node)
+    setDialog(null)
+  }
   const gate = useWriteGate()
   const detail = useAsync(() => (IS_LIVE ? ops.nodeDetail(node) : Promise.resolve(null)), [node])
   const rrd = usePolling(() => (IS_LIVE ? ops.nodeRrd(node, timeframe) : Promise.resolve(null)), [node, timeframe], IS_LIVE ? 60_000 : null)
@@ -86,6 +92,7 @@ export default function Node() {
   const st = d?.status && !d.status.error ? d.status : null
   const online = n.status === 'online'
   const guests = fleet.data.guests.filter((g) => g.node === node && !g.template)
+  const hasCt = fleet.data.guests.some((g) => g.node === node && g.type === 'lxc')  // LXC-01
   const services = fleet.data.haStatus.filter((h) => h.type === 'service' && h.node === node)
   const maintenance = plan.data?.maintenance ?? lrm.maintenance
   const { points, error: rrdUnreadable } = rrdPoints(rrd.data)
@@ -162,7 +169,7 @@ export default function Node() {
             {rrd.loading && !rrd.data ? <Loading /> : rrd.error ? <PageError error={rrd.error} /> : rrdUnreadable ? <PageError error={rrdUnreadable} /> : <VmCharts rrd={points} compact subject="node" />}
           </section>
 
-          <Section title="Virtual machines" testid="node-ha" aside={<Link to="/ha" className="text-sm underline-offset-2 hover:underline">HA page</Link>}>
+          <Section title={hasCt ? 'Virtual machines and containers' : 'Virtual machines'} testid="node-ha" aside={<Link to="/ha" className="text-sm underline-offset-2 hover:underline">HA page</Link>}>
             {plan.data ? <NodeGuests rows={plan.data.guests} /> : plan.error ? <PageError error={plan.error} /> : <Loading />}
           </Section>
 
@@ -233,24 +240,42 @@ export default function Node() {
         </>
       )}
 
-      {(dialog === 'maint-on' || dialog === 'maint-off') && (
-        <ConfirmDialog title={dialog === 'maint-on' ? `Maintenance mode for ${node}?` : `End maintenance mode on ${node}?`} danger={false}
-          confirmLabel={dialog === 'maint-on' ? 'Turn on maintenance mode' : 'End maintenance mode'} testid="maintenance-dialog"
-          summary={dialog === 'maint-on'
-            ? <p>The HA manager moves the started HA guests off {node} and starts none there until maintenance ends. Guests that are not HA-managed stay where they are.</p>
+      {dialog === 'maint-on' && <MaintenanceOnDialog key={node} node={node} plan={plan.data?.node === node ? plan.data : null} error={plan.error} onClose={() => setDialog(null)} />}
+      {dialog === 'maint-off' && (
+        <ConfirmDialog title={`End maintenance mode on ${node}?`} danger={false} confirmLabel="End maintenance mode" testid="maintenance-dialog"
+          summary={fleet.data.haStatus.some((h) => h.type === 'service' && String(h.sid).startsWith('ct:'))
+            ? <><p>{node} takes guests again.</p><p data-testid="maintenance-back">HA moves guests back; a running container restarts again.</p></>
             : <p>{node} takes guests again; with failback on, HA moves guests that prefer it back.</p>}
-          onConfirm={async () => {
-            await ops.setMaintenance(node, dialog === 'maint-on')
-            toast({ tone: 'ok', title: dialog === 'maint-on' ? `Maintenance mode requested for ${node}` : `Maintenance mode ended on ${node}`, body: dialog === 'maint-on' ? 'HA moves the guests; this page follows them.' : undefined })
-            invalidate({ node })
-          }} onClose={() => setDialog(null)}>
-          {dialog === 'maint-on' && plan.data && (
-            <p className="text-sm" data-testid="maintenance-plan">{maintenanceSummary(plan.data.guests, plan.data).join('; ') || 'No guests to move.'}</p>
-          )}
-        </ConfirmDialog>
+          onConfirm={() => switchMaintenance(node, false)} onClose={() => setDialog(null)} />
       )}
       {(dialog === 'reboot' || dialog === 'shutdown') && <NodePowerDialog node={node} command={dialog} maintenance={maintenance} plan={plan.data} onClose={() => setDialog(null)} />}
     </div>
+  )
+}
+
+async function switchMaintenance(node, on) {
+  await ops.setMaintenance(node, on)
+  toast({ tone: 'ok', title: on ? `Maintenance mode requested for ${node}` : `Maintenance mode ended on ${node}`, body: on ? 'HA moves the guests; this page follows them.' : undefined })
+  invalidate({ node })
+}
+
+/** Turn maintenance mode on. LXC-01: only once the plan is read, since it says who restarts; and not while a container cannot move. */
+function MaintenanceOnDialog({ node, plan, error, onClose }) {
+  const blocks = plan ? maintenanceBlocks(plan.guests) : []
+  const reason = !plan ? (error ? 'What moves could not be read.' : `Reading what moves off ${node}…`) : blocks.length ? 'A container cannot move (see above).' : null
+  return (
+    <ConfirmDialog title={`Maintenance mode for ${node}?`} danger={false} confirmLabel="Turn on maintenance mode" testid="maintenance-dialog" reason={reason}
+      summary={<p>The HA manager moves the started HA guests off {node} and starts none there until maintenance ends. Guests that are not HA-managed stay where they are.</p>}
+      onConfirm={() => switchMaintenance(node, true)} onClose={onClose}>
+      {!plan && error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300" data-testid="maintenance-unread">What moves could not be read: {String(error.message ?? error)}. It is read again every few seconds.</p>}
+      {blocks.length > 0 && (
+        <div role="alert" data-testid="maintenance-blocked" className="space-y-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-950 ring-1 ring-rose-300 dark:bg-rose-500/10 dark:text-rose-100 dark:ring-rose-400/30">
+          <p className="font-semibold">Maintenance mode cannot be turned on for {node}</p>
+          {blocks.map((b) => <p key={b.sid}>{b.why} {b.fix}</p>)}
+        </div>
+      )}
+      {plan && !blocks.length && <p className="text-sm" data-testid="maintenance-plan">{maintenanceSummary(plan.guests, plan).join('; ') || 'No guests to move.'}</p>}
+    </ConfirmDialog>
   )
 }
 
