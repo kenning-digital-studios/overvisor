@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { LogOut, Moon, Search, Sun, SunMoon, UserRound } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet } from '../lib/router'
 import { NavLink as PlainNavLink } from 'react-router-dom'
 import { IS_LIVE } from '../data'
@@ -79,13 +79,15 @@ function WhoAmI() {
   if (!role) return null
   const gate = writeGate(me)
   const tip = !me.roles.length ? `${me.user}: signed in, without a role` : gate.allowed ? `${me.user}: may change things (overvisor-admins)` : `${me.user}: can look, not change. ${gate.reason}.`
+  // FW-01: when the bar breaks into rows, this counts with its smallest width (w-0 with min-w), so a long name never makes a row of
+  // its own. Then it grows into the room that is left, up to its content (max-w-max), and the name is cut where that ends.
   return (
     <Tooltip content={tip}>
       <span tabIndex={0} data-testid="whoami" data-role={role.toLowerCase()}
-        className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm ${focusRing}`}>
-        <UserRound aria-hidden="true" className="h-4 w-4" />
-        <span className="max-w-[12rem] truncate font-medium">{me.name || me.user}</span>
-        <span className={`rounded-full px-1.5 text-xs font-semibold ring-1 ring-inset ${role === 'Admin' ? 'bg-cobalt-tint text-cobalt-deep ring-cobalt/30 dark:bg-cobalt-soft/10 dark:text-cobalt-pale dark:ring-cobalt-soft/30' : 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-white/5 dark:text-slate-300 dark:ring-white/15'}`}>{role}</span>
+        className={`inline-flex w-0 min-w-[8.5rem] max-w-max grow items-center gap-1.5 rounded-lg px-2 py-1 text-sm ${focusRing}`}>
+        <UserRound aria-hidden="true" className="h-4 w-4 shrink-0" />
+        <span title={me.name || me.user} data-testid="whoami-name" className="min-w-0 max-w-[12rem] truncate font-medium">{me.name || me.user}</span>
+        <span className={`shrink-0 whitespace-nowrap rounded-full px-1.5 text-xs font-semibold ring-1 ring-inset ${role === 'Admin' ? 'bg-cobalt-tint text-cobalt-deep ring-cobalt/30 dark:bg-cobalt-soft/10 dark:text-cobalt-pale dark:ring-cobalt-soft/30' : 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-white/5 dark:text-slate-300 dark:ring-white/15'}`}>{role}</span>
       </span>
     </Tooltip>
   )
@@ -146,7 +148,8 @@ export default function Layout({ cid = null }) {
     return () => ro.disconnect()
   }, [])
 
-  useEffect(() => {
+  // before the page is painted: whoever sees the page can use the key at once
+  useLayoutEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -180,13 +183,15 @@ export default function Layout({ cid = null }) {
               <PlainNavLink to={`/c/${cid}`} end className={navCls}>Cluster</PlainNavLink>
               <NavLink to="/guests" className={navCls}>Guests</NavLink>
               <NavLink to="/storage" className={navCls}>Storage</NavLink>
+              {/* FW-01: -mx-1 gives up the gap on both sides: with eight items the bar is one row at 1920 px only by this */}
+              <NavLink to="/network" className={(s) => `-mx-1 ${navCls(s)}`}>Network</NavLink>
               <NavLink to="/backups" className={navCls}>Backups</NavLink>
               <NavLink to="/nodes" className={navCls}>Nodes</NavLink>
               <NavLink to="/ha" className={navCls}>HA</NavLink>
               <NavLink to="/activity" className={navCls}>Activity</NavLink>
             </nav>
           )}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+          <div className="flex grow flex-wrap items-center justify-end gap-1.5">
             {IS_LIVE && scoped && <LiveLabel />}
             {scoped && <AlertIndicator guests={fleet.data?.guests} />}
             {scoped && <NewMenu />}

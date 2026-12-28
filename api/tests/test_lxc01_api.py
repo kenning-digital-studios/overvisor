@@ -284,8 +284,10 @@ def test_every_container_call_is_in_the_api_reference(make, upstream):
     assert [x for p, params in calls for x in apidoc.check_call("GET", p, dict(params))] == []
 
 
-def test_vm_answers_are_what_they_were(make):
-    """Every VM's page, pending and ips answer, byte for byte as before containers were added (computed there with this same code)."""
+def test_vm_answers_are_what_they_were(make, monkeypatch):
+    """Every VM's page, pending and ips answer, byte for byte as before containers were added (computed there with this same code). The example VMs had no NIC there:
+    FW-01 gave them one, which this test leaves out."""
+    monkeypatch.setitem(pvemock.FIREWALL, "nets", {})
     c = make()
     vms = [r for r in pvemock.RESOURCES if r["type"] == "qemu"]
     got = {f"{r['vmid']}{tail}": hashlib.sha256(c.get(f"/api/v1/vms/{r['node']}/{r['vmid']}{tail}").content).hexdigest()[:16]

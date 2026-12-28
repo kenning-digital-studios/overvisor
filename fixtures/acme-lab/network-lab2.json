@@ -1,0 +1,140 @@
+{
+ "paths": {
+  "/cluster/status": [
+   {
+    "type": "cluster",
+    "id": "cluster",
+    "name": "lab2",
+    "nodes": 2,
+    "quorate": 1,
+    "version": 3
+   },
+   {
+    "type": "node",
+    "id": "node/lab-a",
+    "name": "lab-a",
+    "ip": "10.20.0.31",
+    "online": 1,
+    "nodeid": 1,
+    "local": 1,
+    "level": ""
+   },
+   {
+    "type": "node",
+    "id": "node/lab-b",
+    "name": "lab-b",
+    "ip": "10.20.0.32",
+    "online": 1,
+    "nodeid": 2,
+    "local": 0,
+    "level": ""
+   }
+  ],
+  "/cluster/config/nodes": [
+   {
+    "name": "lab-a",
+    "node": "lab-a",
+    "nodeid": "1",
+    "quorum_votes": "1",
+    "ring0_addr": "10.20.0.31"
+   },
+   {
+    "name": "lab-b",
+    "node": "lab-b",
+    "nodeid": "2",
+    "quorum_votes": "1",
+    "ring0_addr": "10.20.0.32"
+   }
+  ],
+  "/cluster/options": {
+   "keyboard": "en-us"
+  },
+  "/cluster/sdn/zones": [],
+  "/cluster/sdn/vnets": [],
+  "/storage": [
+   {
+    "content": "rootdir,images",
+    "storage": "local-lvm",
+    "thinpool": "data",
+    "type": "lvmthin",
+    "vgname": "pve"
+   },
+   {
+    "content": "images,iso,backup",
+    "export": "/srv/vm",
+    "path": "/mnt/pve/nfs1",
+    "server": "nas1.acme.example",
+    "shared": 1,
+    "storage": "nfs1",
+    "type": "nfs"
+   }
+  ],
+  "/nodes/lab-a/network": [
+   {
+    "active": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "eno1",
+    "method": "manual",
+    "method6": "manual",
+    "priority": 3,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "address": "10.20.0.31",
+    "autostart": 1,
+    "bridge_fd": "0",
+    "bridge_ports": "eno1",
+    "bridge_stp": "off",
+    "cidr": "10.20.0.31/24",
+    "families": [
+     "inet"
+    ],
+    "gateway": "10.20.0.1",
+    "iface": "vmbr0",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 4,
+    "type": "bridge"
+   }
+  ],
+  "/nodes/lab-b/network": [
+   {
+    "active": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "eno1",
+    "method": "manual",
+    "method6": "manual",
+    "priority": 3,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "address": "10.20.0.32",
+    "autostart": 1,
+    "bridge_fd": "0",
+    "bridge_ports": "eno1",
+    "bridge_stp": "off",
+    "cidr": "10.20.0.32/24",
+    "families": [
+     "inet"
+    ],
+    "gateway": "10.20.0.1",
+    "iface": "vmbr0",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 4,
+    "type": "bridge"
+   }
+  ]
+ },
+ "changes": {}
+}

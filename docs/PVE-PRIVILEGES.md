@@ -15,13 +15,21 @@ user). The read token `overvisor@pve!console` is unchanged and keeps serving eve
 | `OvervisorOps` | VM.Audit, VM.PowerMgmt, VM.Snapshot, VM.Snapshot.Rollback, VM.Backup, VM.Migrate, VM.Allocate, VM.Clone, VM.Config.CPU, VM.Config.Memory, VM.Config.Disk, VM.Config.Network, VM.Config.CDROM, VM.Config.HWType, VM.Config.Options, VM.Config.Cloudinit, VM.Console, Datastore.Audit, Datastore.AllocateSpace, Datastore.AllocateTemplate, SDN.Use, Mapping.Use, Pool.Audit, Sys.Audit, Sys.PowerMgmt, Sys.AccessNetwork |
 | `OvervisorCluster` | Sys.Audit, Sys.Console, Sys.Modify |
 | `OvervisorIsoAdmin` | Datastore.Allocate |
+| `OvervisorNode`, **optional, off by default** | Sys.Modify |
+| `OvervisorSdn`, **optional, off by default** | SDN.Allocate |
 
 `OvervisorIsoAdmin` is a role of its own because Datastore.Allocate is wanted only on the ISO and template storages, a
 privilege can only be granted through a role, and the built-in
 `PVEDatastoreAdmin` carries more than that (its contents are not in apidoc, so they can't be checked here). A
 one-privilege role is exact.
 
-Every privilege not in these three lists is left out, in particular Permissions.Modify, User.Modify, Group.Allocate
+`OvervisorNode` is there only after a run with `--node-config` (PowerShell: `-NodeConfig`). It lets admins change the network of the nodes, and it lets whoever
+stole the token do more than that: see "What `OvervisorNode` on `/nodes` also allows" below. **A later run without the switch takes it away again**, and says so.
+
+`OvervisorSdn` is the same for SDN: only after a run with `--sdn-config` (PowerShell: `-SdnConfig`), and a later run without that switch takes it away. It lets admins change zones, VNets and subnets and
+apply them on every node. What else it allows is in "What `OvervisorSdn` on `/sdn` also allows" below. The two switches do not depend on each other: whoever wants both roles gives both, on every run.
+
+Every privilege not in these lists is left out, in particular Permissions.Modify, User.Modify, Group.Allocate
 and the Realm.* privileges, and no ACL is placed on `/access` or below it. The script sets each role's list exactly
 (it removes anything added by hand) and removes ACL lines for this user or token that are not in the table below.
 
@@ -35,6 +43,8 @@ and the Realm.* privileges, and no ACL is placed on `/access` or below it. The s
 | `/sdn/zones/localnetwork` | OvervisorOps | yes | SDN.Use on the bridges a NIC uses (create, clone, edit network) |
 | `/mapping` | OvervisorOps | yes | Mapping.Use on `/mapping/pci/<id>` and `/mapping/usb/<id>` |
 | `/nodes` | OvervisorOps | yes | Sys.PowerMgmt (node reboot/shutdown), Sys.AccessNetwork (download-url), Sys.Audit (disks, other users' tasks) |
+| `/nodes` | OvervisorNode, only with `--node-config` | yes | Sys.Modify on every node: staging, throwing away and applying a change of its network (NET-01) |
+| `/sdn` | OvervisorSdn, only with `--sdn-config` | yes | SDN.Allocate on all of SDN: its lock, staging, throwing away and applying (SDN-01) |
 | `/` | OvervisorCluster | **no** | HA (Sys.Console on `/`), maintenance mode and SMART (Sys.Modify and Sys.Audit on `/`) |
 
 Storages with content `none` get nothing. The script reads the storage list when it runs: run it again after adding a
@@ -61,7 +71,7 @@ A role on a path grants all of its privileges there, so the token's effective li
 | `PUT /vms/{node}/{vmid}/options` | `PUT …/qemu/{vmid}/config` | any one of VM.Config.* (name, tags, description, onboot, startup, protection are VM.Config.Options) | `/vms/{vmid}` |
 | `DELETE /vms/{node}/{vmid}` | `DELETE nodes/{node}/qemu/{vmid}` | VM.Allocate | `/vms/{vmid}` |
 | `GET /tasks`, `GET /tasks/{node}/{upid}`, `…/log` | `GET cluster/tasks`, `GET nodes/{node}/tasks/{upid}/status`, `…/log` | read token; Sys.Audit on the node when not the owner | `/nodes/{node}` |
-| `DELETE /tasks/{node}/{upid}` (only Overvisor's own) | `DELETE nodes/{node}/tasks/{upid}` | none for the owner; Sys.Modify otherwise (not granted on `/nodes`) | |
+| `DELETE /tasks/{node}/{upid}` (only Overvisor's own) | `DELETE nodes/{node}/tasks/{upid}` | none for the owner; Sys.Modify otherwise (granted on `/nodes` only with `OvervisorNode`) | |
 
 Guard-rail reads (fresh `cluster/resources`, `qemu/{vmid}/config` for the typed name and protection, `storage/{s}`) use
 the read token.
@@ -233,6 +243,170 @@ parameter only, and only in the form of a Proxmox schedule (`SCHEDULE_RE` in `ap
 
 `not-backed-up` leaves out guests on which the token has no VM.Audit; the read token's PVEAuditor on `/` has it for all.
 
+## FW-01: the firewall
+
+No new role, privilege or ACL. Everything is read with the **read** token. What is changed, with the **ops** token, is in the three sections below: a guest's firewall, the
+cluster's security groups, aliases and IP sets, and the cluster's rules, `policy_in` and `enable`.
+
+| Overvisor route | Proxmox call | Privilege (apidoc) | ACL path |
+|---|---|---|---|
+| `GET /api/v1/firewall` | `GET cluster/firewall/options`, `rules`, `groups/{group}`, `aliases`, `ipset`, `ipset/{name}` | Sys.Audit | `/` |
+| | `GET cluster/firewall/groups` | any user | |
+| | `GET cluster/sdn/vnets?pending=1`, `cluster/sdn/vnets/{vnet}/firewall/rules`: only to see which security groups a VNet's rules name | SDN.Audit | `/sdn/zones/{zone}/{vnet}` |
+| | `GET nodes/{node}/firewall/options`, `rules` | Sys.Audit | `/nodes/{node}` |
+| | `GET nodes/{node}/services/pve-firewall/state`, `…/proxmox-firewall/state` | Sys.Audit | `/nodes/{node}` |
+| `GET /api/v1/firewall/guests` (its reads also serve `GET /api/v1/firewall`: who uses a security group) | `GET nodes/{node}/{qemu,lxc}/{vmid}/config?current=1`, `…/firewall/options`, `…/firewall/rules` | VM.Audit | `/vms/{vmid}` |
+| `GET /api/v1/vms/{node}/{vmid}/firewall` | the same, and `…/firewall/aliases`, `…/firewall/ipset`, `…/firewall/ipset/{name}` | VM.Audit | `/vms/{vmid}` |
+| the same, and every change, when the lockout guard is set up: which guest is this? | `GET nodes/{node}/{qemu,lxc}/{vmid}/status/current`, `nodes/{node}/lxc/{vmid}/interfaces` | VM.Audit | `/vms/{vmid}` |
+| | `GET nodes/{node}/qemu/{vmid}/agent/network-get-interfaces` | VM.GuestAgent.Audit | `/vms/{vmid}` |
+| | a container: `GET nodes/{node}/lxc/{vmid}/config`, with and without `current=1` (does Overvisor manage it?), and before its state is read `GET cluster/tasks` (LXC-01 below) | VM.Audit; Sys.Audit | `/vms/{vmid}`; `/nodes/{node}` |
+| | `GET cluster/status`: quorate, and every node online? | Sys.Audit | `/` |
+| `GET /api/v1/vms/{node}/{vmid}/firewall/choices` | `GET cluster/firewall/macros` | any user | |
+| | `GET nodes/{node}/{qemu,lxc}/{vmid}/firewall/refs` | VM.Audit | `/vms/{vmid}` |
+| `GET /api/v1/firewall/objects`, and every change of the cluster's objects | those of the first, second and third route, and `GET nodes/{node}/apt/versions`: which firewall version is installed | Sys.Audit | `/nodes/{node}` |
+| `GET /api/v1/firewall/choices` | `GET cluster/firewall/macros` | any user | |
+| | `GET cluster/firewall/refs` | Sys.Audit | `/` |
+
+Without one of these privileges the part is shown as "unknown" with the reason `not_permitted`, never as "off". Only without
+`cluster/firewall/options` there is no answer. The firewall log is not read: it needs Sys.Syslog, which neither token has.
+
+**The exceptions are VM.Audit and SDN.Audit.** The guests come from `cluster/resources`, and Proxmox leaves a guest out of that list when
+the token has no VM.Audit on it. Such a guest is missing from the firewall pages without a row in `errors`, and a security group that only
+it uses is called "not used". The list of VNets leaves out a VNet without SDN.Audit in the same way. The read token has both on `/`, so this
+happens only where an ACL further down (`/vms/{vmid}`, `/pool/…`, `/sdn/…`) takes them away.
+
+### Changing a guest's firewall (phase 2)
+
+With the **ops** token. All of it needs **VM.Config.Network** on `/vms/{vmid}`, which `OvervisorOps` has had since VM-01. The same calls for VMs
+(`qemu`) and containers (`lxc`).
+
+| Overvisor route (below `/api/v1/vms/{node}/{vmid}/firewall`) | Proxmox call (below `nodes/{node}/{qemu,lxc}/{vmid}/firewall`) |
+|---|---|
+| `PUT /options` | `PUT options` |
+| `POST /rules`; `PUT`, `DELETE /rules/{pos}`; `POST /rules/{pos}/move` | `POST rules`; `PUT`, `DELETE rules/{pos}`; `PUT rules/{pos}` with `moveto` |
+| `POST /aliases`; `PUT`, `DELETE /aliases/{name}` | `POST aliases`; `PUT`, `DELETE aliases/{name}` |
+| `POST /ipsets`; `PUT`, `DELETE /ipsets/{name}` | `POST ipset` (with `rename` for the PUT); `DELETE ipset/{name}` |
+| `POST`, `PUT`, `DELETE /ipsets/{name}/entries` | `POST ipset/{name}`; `PUT`, `DELETE ipset/{name}/{cidr}` |
+| `POST /check` | none |
+
+Never sent: `force`, `pos` in a body, `log_ratelimit`, `icmp-type`. The checks before a call are in `api/README.md`. The same privilege also covers
+a change that Overvisor refuses, such as one to the guest that carries it: the lockout guard is Overvisor's, not Proxmox's.
+
+### Changing the cluster's security groups, aliases and IP sets (phase 3)
+
+With the **ops** token. All of it needs **Sys.Modify** on `/`, which `OvervisorCluster` already has.
+
+| Overvisor route (below `/api/v1/firewall`) | Proxmox call (below `cluster/firewall`) |
+|---|---|
+| `POST /groups`; `PUT`, `DELETE /groups/{group}` | `POST groups` (with `rename`, the same name, for the PUT); `DELETE groups/{group}` |
+| `POST /groups/{group}/rules`; `PUT`, `DELETE …/{pos}`; `POST …/{pos}/move` | `POST groups/{group}`; `PUT`, `DELETE groups/{group}/{pos}`; `PUT groups/{group}/{pos}` with `moveto` |
+| `/aliases`, `/ipsets`, `/ipsets/{name}/entries` | as for a guest, on `aliases` and `ipset` |
+| `POST /check` | none |
+
+Everything below `nodes/{node}/firewall` is never written.
+
+### Changing what reaches the nodes (phase 4)
+
+No new role, privilege or ACL. The writes, with the **ops** token, need **Sys.Modify** on `/`, as above:
+
+| Overvisor route (below `/api/v1/firewall`) | Proxmox call (below `cluster/firewall`) |
+|---|---|
+| `POST /rules`; `PUT`, `DELETE /rules/{pos}`; `POST /rules/{pos}/move` | `POST rules`; `PUT`, `DELETE rules/{pos}`; `PUT rules/{pos}` with `moveto` |
+| `PUT /options` | `PUT options` with `policy_in`, or `delete=policy_in` |
+| `POST /enable` | `PUT options` with `enable` |
+| the way back, without a route (`app/fwwatch.py`) | the opposite of the change before it, once |
+
+The reads, with the **read** token, for `GET /firewall/doors` and for every such change:
+
+| Proxmox call | Privilege (apidoc) | ACL path |
+|---|---|---|
+| `GET cluster/status`, `cluster/options`, `cluster/config/totem`, `cluster/config/nodes`, `cluster/firewall/refs`; to turn the firewall on also `cluster/ha/status/current` | Sys.Audit | `/` |
+| `GET storage`: which node serves which storage | Datastore.Audit (else the storage is not in the list) | `/storage/{s}` |
+| `GET nodes/{node}/network` | any user | |
+| `GET nodes/{node}/apt/versions` | Sys.Audit | `/nodes/{node}` |
+| `GET cluster/sdn/vnets?pending=1`, `cluster/sdn/vnets/{vnet}/firewall/options` | SDN.Audit | `/sdn/zones/{zone}/{vnet}` |
+
+A VNet that the read token may not see is not in Proxmox's list, so a VNet's firewall there is not known and not reported. What is refused after which a door could be closed is refused by
+Overvisor, not by Proxmox.
+
+## NET-01 and SDN-01: node networks and SDN
+
+### What is read
+
+No new role, privilege or ACL. Every call uses the **read** token; PVEAuditor on `/` has all of it.
+
+| Overvisor route | Proxmox call | Privilege (apidoc) | ACL path |
+|---|---|---|---|
+| `GET /api/v1/network` | `GET nodes/{node}/network?type=include_sdn` | any user | |
+| | `GET cluster/status`, `cluster/config/nodes`, `cluster/options` | Sys.Audit | `/` |
+| | `GET cluster/resources`, `storage`: lists that leave out what the token may not see | VM.Audit; Datastore.Audit | `/vms/{vmid}`; `/storage/{s}` |
+| | `GET cluster/sdn/zones?pending=1`, `cluster/sdn/vnets?pending=1`: the same | SDN.Audit | `/sdn/zones/{zone}`; `/sdn/zones/{zone}/{vnet}` |
+| | the guests' network cards: the guest reads of `GET /api/v1/firewall/guests` | VM.Audit | `/vms/{vmid}` |
+| `GET /api/v1/network/sdn` | the same, and `GET cluster/sdn/vnets/{vnet}/subnets` | SDN.Audit | `/sdn/zones/{zone}/{vnet}` |
+| | `GET nodes/{node}/sdn/zones/{zone}/content`: why a zone has an error | SDN.Audit | `/sdn/zones/{zone}` |
+| | `GET cluster/sdn/controllers`, `fabrics/all`, `route-maps/entries`, `prefix-lists`: only how many wait to be applied | SDN.Audit; for a fabric's nodes also Sys.Audit | below `/sdn`; `/nodes/{node}` |
+| `GET /api/v1/network/sdn/dry-run/{node}` | `GET cluster/sdn/dry-run?node=` | Sys.Audit | `/nodes/{node}` |
+
+What such a list leaves out is missing without a row in `errors`, as for the firewall above.
+
+### Changing the network of a node (optional)
+
+Only with `"node_config": true` in the cluster's entry ([CONFIG.md](CONFIG.md)) and the role `OvervisorNode`. These are all writes; they use the **ops** token and need
+**Sys.Modify** on `/nodes/{node}`:
+
+| Overvisor route (below `/api/v1/network/{node}`) | Proxmox call |
+|---|---|
+| `POST /interfaces` | `POST nodes/{node}/network` |
+| `PUT`, `DELETE /interfaces/{iface}` | `PUT`, `DELETE nodes/{node}/network/{iface}` |
+| `DELETE /staged` | `DELETE nodes/{node}/network` |
+| `POST /apply` | `PUT nodes/{node}/network`, sent through another node when `clusters.json` has one |
+
+`POST /check` and `POST /network/watch/end` send Proxmox no write.
+
+A check, a change, `GET /staged` and an apply first read again what `GET /api/v1/network` reads. In addition, with the **read** token:
+
+| For | Proxmox call | Privilege (apidoc) | ACL path |
+|---|---|---|---|
+| all of them, but throwing away | `GET cluster/config/qdevice` | Sys.Audit | `/` |
+| | `GET nodes/{node}/dns` of every node: its DNS servers are addresses that it needs | Sys.Audit | `/nodes/{node}` |
+| `GET /staged`, apply | `GET cluster/ha/status/current` | Sys.Audit | `/` |
+| | `GET nodes/{node}/status` by each address in `clusters.json`: which of them answer now | Sys.Audit | `/nodes/{node}` |
+| | `GET cluster/tasks` | any user; other users' tasks with Sys.Audit | `/nodes/{node}` |
+| | what waits in SDN: `cluster/sdn/vnets/{vnet}/subnets`, `controllers`, `fabrics/all`, `route-maps/entries`, `prefix-lists` | as in the table above | |
+| after an apply (`app/netwatch.py`) | `GET nodes/{node}/status`, `nodes/{node}/tasks/{upid}/status` and `/log` | Sys.Audit | `/nodes/{node}` |
+| | `GET cluster/status`, `nodes/{node}/network` | as in the table above | |
+
+Without the role Proxmox answers 403 to the first write. Overvisor then says that the ops token may not change nodes, and names the command.
+
+### Changing SDN (optional)
+
+Only with `"sdn_config": true` in the cluster's entry ([CONFIG.md](CONFIG.md)) and the role `OvervisorSdn`. These are all writes; they use the **ops** token and need **SDN.Allocate**:
+
+| Overvisor route (below `/api/v1/network/sdn`) | Proxmox call | ACL path (apidoc) |
+|---|---|---|
+| each of the routes below, before its own call | `POST cluster/sdn/lock` | `/sdn` |
+| each of them, afterwards; apply and throwing away release it with their own call | `DELETE cluster/sdn/lock` with the token of the lock, never with `force` | `/sdn` |
+| `POST /zones` | `POST cluster/sdn/zones` | `/sdn/zones` |
+| `PUT`, `DELETE /zones/{id}` | `PUT`, `DELETE cluster/sdn/zones/{zone}` | `/sdn/zones/{zone}` |
+| `POST /vnets` | `POST cluster/sdn/vnets` | `/sdn/zones/{zone}` |
+| `PUT`, `DELETE /vnets/{id}` | `PUT`, `DELETE cluster/sdn/vnets/{vnet}` | `/sdn/zones/{zone}/{vnet}` |
+| `POST /vnets/{vnet}/subnets`; `PUT`, `DELETE …/{id}` | the same below `cluster/sdn/vnets/{vnet}/subnets` | `/sdn/zones/{zone}/{vnet}` |
+| `DELETE /staged` | `POST cluster/sdn/rollback` | `/sdn` |
+| `POST /apply` | `PUT cluster/sdn` | `/sdn` |
+
+`POST /check` and `POST /network/watch/end` send Proxmox no write.
+
+A check, a change, `GET /staged` and an apply first read again what `GET /api/v1/network` and `GET /api/v1/network/sdn` read, for every node, with `cluster/config/qdevice` and `nodes/{node}/dns` as above. In addition, with the **read** token:
+
+| For | Proxmox call | Privilege (apidoc) | ACL path |
+|---|---|---|---|
+| a deletion, and `GET /staged` and apply when something waits to be deleted | the firewall of the cluster, its nodes, VNets and guests, as for `GET /api/v1/firewall`: does a rule name it? | as there | |
+| `GET /staged`, apply | `GET cluster/sdn/dry-run?node=` for every node | Sys.Audit | `/nodes/{node}` |
+| | `GET cluster/ha/status/current`, `cluster/tasks`, `nodes/{node}/status` | as in the table above | |
+| after an apply (`app/sdnwatch.py`) | `GET nodes/{node}/status` of every node, `cluster/status`, `cluster/tasks`, `nodes/{node}/tasks/{upid}/log`, and SDN once more: zones, VNets, subnets, the dry runs, and `nodes/{node}/sdn/zones/{zone}/content` | as in the tables above | |
+
+Without the role Proxmox answers 403 to the request for the lock. Overvisor then says that the ops token may not change SDN, and names the command.
+
 ## LXC-01, phase 1: the container page (read only)
 
 No new role, privilege or ACL, and no write. Every call uses the read token, except the list of backups, which uses the ops token.
@@ -327,10 +501,58 @@ apidoc, those are, besides HA, maintenance mode and SMART:
 - Sys.Modify on `/`: `PUT /cluster/options` (datacenter options), `PUT /nodes/{node}/config` (node description, wake-on-LAN,
   ACME domains), `POST /cluster/backup` (backup jobs), `PUT /cluster/firewall/options`, vzdump `bwlimit`/`ionice`/`performance`.
 - Not allowed, because they check `/nodes/{node}` or `/access`: node shell (`termproxy`, `vncshell`: Sys.Console on
-  `/nodes/{node}`), node network, DNS, time, services and apt (Sys.Modify on `/nodes/{node}`), roles, users and ACLs.
+  `/nodes/{node}`), node network, DNS, time, services and apt (Sys.Modify on `/nodes/{node}`: only with `OvervisorNode`, next section), roles, users and ACLs.
 
-Overvisor exposes none of the routes in the first list, except `PUT /cluster/options` with the one parameter `crs` (BAL-01), but
-the token could call them. That is the accepted cost of managing HA and maintenance mode from Overvisor.
+Overvisor exposes none of the routes in the first list, except `PUT /cluster/options` with the one parameter `crs` (BAL-01) and
+`PUT /cluster/firewall/options` with `policy_in` or `enable` (FW-01), but the token could call them. The same privilege covers the cluster's firewall rules, security groups, aliases and IP sets. That is the accepted cost of managing HA and maintenance mode from Overvisor.
+
+## What `OvervisorNode` on `/nodes` also allows
+
+Proxmox has no privilege for the network of a node alone: it asks for Sys.Modify on `/nodes/{node}`, and that is good for more. From apidoc, somebody who has stolen the ops token
+of a cluster with this role can do all of this directly in Proxmox, on **every** node, without Overvisor and its guard:
+
+- **change and apply any network**, also so that a node, the storage or the whole cluster is cut off;
+- stop, start, restart and reload the node's system services;
+- change the node's own firewall: its rules, and its options, also off;
+- change DNS, `/etc/hosts` and the time zone;
+- upload, order, renew, revoke and delete the certificate of the web interface;
+- add one of Proxmox's standard package repositories, turn repositories on and off, refresh the package lists, read changelogs;
+- set, check and delete the subscription key;
+- stop other users' tasks, and stop running backups (`stop` of vzdump).
+
+It gives no shell on a node (Sys.Console on `/nodes/{node}`), installs no package, and changes no role, user or ACL. It also counts for the nodes of SDN's
+fabrics and for static routes in a zone. These ask for SDN.Allocate as well, which the token has only with `OvervisorSdn`: see "Both optional roles together" below.
+
+Overvisor has a route for the network only, and for no other point of this list. If that is too much for you, leave the role out: everything else in Overvisor works without it, and the networks
+are still shown. To take it away: `scripts/overvisor-token.sh ops` with your usual options and without `--node-config`, and take `node_config` out of `clusters.json`. The role itself stays in
+Proxmox and is given to nobody; `pveum role delete OvervisorNode` removes it.
+
+## What `OvervisorSdn` on `/sdn` also allows
+
+Proxmox has no privilege for zones, VNets and subnets alone: SDN.Allocate on `/sdn` is good for all of SDN. From apidoc, somebody who has stolen the ops token of a cluster with this role can do all of this
+directly in Proxmox, without Overvisor and its guard:
+
+- **change and apply any zone, VNet and subnet, EVPN too.** An apply loads the network of every node at the same time. A VNet with a VLAN number that a node uses for itself takes that node off the network, so **this role is enough to cut off every node at once**, and with them the guests;
+- **make, change and delete controllers, fabrics, route maps and prefix lists**, so the routing that SDN does for the cluster;
+- change the firewall of every VNet: its rules, and its options, also off;
+- make, change and delete the entries of external IPAM and DNS servers, and read their settings. apidoc does not say whether the stored key of such a server is among what is read: take it that it is;
+- give out and take back addresses of guests in the IPAM;
+- throw away what others have staged, and take SDN's lock or release somebody else's with `force`.
+
+It gives no shell on a node, changes no node outside of SDN, no guest's settings, and no role, user or ACL.
+
+Overvisor has routes for zones of the types Simple, VLAN, QinQ and VXLAN, their VNets and subnets, and for no other point of this list. EVPN, fabrics, controllers, route maps, prefix lists, external IPAM and DNS it only
+reads or does not show at all. If that is too much for you, leave the role out: SDN is still shown. To take it away: `scripts/overvisor-token.sh ops` with your usual options and without `--sdn-config`, and take
+`sdn_config` out of `clusters.json`. The role itself stays in Proxmox and is given to nobody; `pveum role delete OvervisorSdn` removes it.
+
+### Both optional roles together
+
+Some calls ask for SDN.Allocate below `/sdn` **and** Sys.Modify on `/nodes/{node}`. With only one of the two roles Proxmox refuses them; with both, a stolen ops token can also
+
+- put a node into a fabric, change it there and take it out (`cluster/sdn/fabrics/node/…`): Proxmox then sets up the fabric's interfaces and routing on that node;
+- give a zone static routes, change them and take them away, and change the nodes of such a zone.
+
+So together the roles allow more than the sum of each alone. Overvisor has no route for either point. Give both only where you change both from Overvisor.
 
 ## Privileges in the expected list that no write route strictly needs
 

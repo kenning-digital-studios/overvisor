@@ -7,7 +7,7 @@ import logging
 import os
 import stat
 
-from app.main import IDENTITY_DEADLINE
+from app.main import IDENTITY_DEADLINE, _setup_logging
 from app.state import CLUSTER_IDS_FILE, entry_fingerprint, read_cluster_ids, write_cluster_ids
 from tests.conftest import ENDPOINTS
 from tests.test_clu01 import CA, LAB2_ENDPOINTS, lab2, two  # noqa: F401  (fixtures)
@@ -170,10 +170,16 @@ def test_entry_fingerprint_changes_with_endpoints_or_ca_but_not_their_order(tmp_
 
 
 def test_a_persisted_id_from_an_earlier_configuration_of_the_entry_is_ignored(two, upstream, lab2, state_dir,
-                                                                             settings, clock, caplog):
+                                                                             settings, clock, caplog, request):
     """acme-lab's entry once pointed at lab2's nodes (persisted id = lab2's, fingerprint of THAT entry); it was
     corrected and is down at the next start: its old id is ignored, lab2 is served (after the deadline, with the
     check pending, as for an entry never read)."""
+    # As in test_clu01_fix2.py: the app's first start turns off `propagate` on its loggers, and pytest listens only to those that had it off
+    # before the test. Without these lines the warning was seen or not depending on whether an earlier test had started the app.
+    _setup_logging()
+    log = logging.getLogger("overvisor.clusters")
+    log.addHandler(caplog.handler)
+    request.addfinalizer(lambda: log.removeHandler(caplog.handler))
     write_cluster_ids(str(state_dir), {"acme-lab": LAB2_PVE_ID}, {"acme-lab": entry_fingerprint(LAB2_ENDPOINTS, CA)})
     acme_lab_down(upstream)
     with caplog.at_level(logging.WARNING, logger="overvisor.clusters"):

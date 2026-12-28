@@ -5,6 +5,7 @@
 // Every answer is {data, fetched_at, stale}; errors become an ApiError whose `kind` the UI can show.
 import { apiBase } from '../lib/cluster'
 import { reportLiveStatus } from './liveStatus'
+import { OpsError, messageOf } from './ops'
 
 /** @typedef {import('./types').FleetReader} FleetReader */
 /** @typedef {'network'|'signed_out'|'forbidden'|'unauthorized'|'unreachable'|'bad_request'|'not_found'|'upstream'|'invalid'|'no_answer'} ApiErrorKind */
@@ -29,7 +30,7 @@ const STATE_OF = /** @type {Record<ApiErrorKind, import('./liveStatus').LiveStat
 })
 
 export class ApiError extends Error {
-  /** @param {ApiErrorKind} kind @param {{ status?: number, upstreamStatus?: number, path?: string, detail?: string }} [info] `detail`: the API's sentence, in place of the kind's */
+  /** @param {ApiErrorKind} kind @param {{ status?: number, upstreamStatus?: number, path?: string, detail?: string, body?: any }} [info] `detail`: the API's sentence, in place of the kind's; `body`: its answer */
   constructor(kind, info = {}) {
     super((info.detail ?? MESSAGES[kind]) + (info.upstreamStatus ? ` (${info.upstreamStatus})` : ''))
     this.name = 'ApiError'
@@ -37,6 +38,8 @@ export class ApiError extends Error {
     this.status = info.status ?? null
     this.upstreamStatus = info.upstreamStatus ?? null
     this.path = info.path ?? null
+    this.code = info.body?.error ?? null
+    this.body = info.body ?? null
   }
 }
 
@@ -83,8 +86,8 @@ const storage_ = (s) => {
 export function createPveAdapter(opts = {}) {
   const baseOf = () => opts.base ?? apiBase(opts.cluster)
 
-  /** GET one route. Resolves with the whole answer ({data, fetched_at, stale} or /meta's object). `quiet`: as in the options. */
-  async function get(path, quiet = opts.quiet) {
+  /** GET one route. Resolves with the whole answer ({data, fetched_at, stale} or /meta's object). `quiet`: as in the options; `seen` gets the response itself. */
+  async function get(path, quiet = opts.quiet, seen = undefined) {
     const doFetch = opts.fetch ?? globalThis.fetch
     let res
     try {
@@ -108,10 +111,11 @@ export function createPveAdapter(opts = {}) {
     }
     if (!res.ok) {
       const kind = kindOf(res.status, body)
-      throw report(new ApiError(kind, { status: res.status, upstreamStatus: body?.upstream_status, path, ...(kind === 'no_answer' && typeof body.detail === 'string' ? { detail: body.detail } : {}) }), quiet)
+      throw report(new ApiError(kind, { status: res.status, upstreamStatus: body?.upstream_status, path, body, ...(kind === 'no_answer' && typeof body.detail === 'string' ? { detail: body.detail } : {}) }), quiet)
     }
     if (body === null || typeof body !== 'object') throw report(new ApiError('invalid', { status: res.status, path }), quiet)
     if (!quiet) reportLiveStatus({ state: body.stale ? 'stale' : 'live', message: null })
+    seen?.(res)
     return body
   }
 
@@ -124,6 +128,16 @@ export function createPveAdapter(opts = {}) {
 
   /** @param {string} path */
   const data = async (path) => (await get(path)).data
+
+  /** FW-01, NET-01: a firewall or network answer. One without its data, or without the field `has`, was not read: never "off" or empty. @param {string} path @param {string} has @param {boolean} [quiet] */
+  const firewall = async (path, has, quiet) => {
+    const body = await get(path, quiet)
+    if (!body.data || typeof body.data !== 'object' || !Object.hasOwn(body.data, has)) throw report(new ApiError('invalid', { path }), quiet)
+    return { ...body.data, at: body.fetched_at ?? null, stale: !!body.stale }
+  }
+
+  /** An answer that is not wrapped. One without the field `has` was not read. @param {any} body @param {string} has */
+  const bare = (body, has) => { if (!Object.hasOwn(body, has)) throw new ApiError('invalid'); return body }
 
   return {
     getClusterResources: () => data('/cluster/resources'),
@@ -190,6 +204,34 @@ export function createPveAdapter(opts = {}) {
       const body = await get('/cluster/backups')
       return { ...(body.data ?? {}), at: body.fetched_at ?? null, stale: !!body.stale }
     },
+    // FW-01: the firewall (api/app/fwview.py)
+    getFirewall: () => firewall('/firewall', 'cluster'),
+    getFirewallGuests: () => firewall('/firewall/guests', 'guests'),
+    // Who uses the cluster's security groups, aliases and IP sets, and whether each can be changed; and what a rule of a security group may name
+    getFirewallObjects: () => firewall('/firewall/objects', 'writable'),
+    getFirewallChoices: () => firewall('/firewall/choices', 'refs'),
+    // Phase 4: what still reaches each node, as it is and with the firewall on; and the check after the last change, which asks Proxmox nothing. Quiet: it is
+    // asked every few seconds, and says itself when nothing answers
+    getFirewallDoors: () => firewall('/firewall/doors', 'live'),
+    getFirewallWatch: () => firewall('/firewall/watch', 'watch', true),
+    getVmFirewall: async (node, vmid) => firewall(`/vms/${node_(node)}/${vmid_(vmid)}/firewall`, 'state'),
+    // What a rule of this guest may name: { macros, refs, errors }; a list that was not read is null
+    getVmFirewallChoices: async (node, vmid) => firewall(`/vms/${node_(node)}/${vmid_(vmid)}/firewall/choices`, 'refs'),
+    // NET-01: every node's interfaces, what is staged and what each carries (api/app/netview.py)
+    getNetwork: () => firewall('/network', 'nodes'),
+    // Phase 2: a node's staged change, read fresh, and how the last apply went. The watch is quiet: it is asked every 2 s.
+    // Both answer without the usual {data, fetched_at, stale}: nothing of them comes from a cache. The watch has times of the API's clock, so the page needs that clock: the answer's Date.
+    getNetworkStaged: async (node) => bare(await get(`/network/${node_(node)}/staged`), 'digest'),
+    getNetworkWatch: async () => {
+      let at = null
+      const body = bare(await get('/network/watch', true, (res) => { at = Date.parse(res.headers.get('date') ?? '') / 1000 || null }), 'watch')
+      return { ...body, at }
+    },
+    // SDN-01: zones, VNets and what waits; and what an apply would change in one node's files (api/app/sdnview.py)
+    getSdn: () => firewall('/network/sdn', 'zones'),
+    // Phase 2: what is staged in SDN with the dry run of every node, read fresh, and not wrapped, as getNetworkStaged
+    getSdnStaged: async () => bare(await get('/network/sdn/staged'), 'digest'),
+    getSdnDryRun: async (node) => firewall(`/network/sdn/dry-run/${node_(node)}`, 'interfaces'),
     // BKP-03: the copies on the backup servers. Quiet: a backup server that does not answer says nothing about the cluster.
     getBackupCopies: async () => {
       const body = await get('/cluster/backup-copies', true)
@@ -214,6 +256,169 @@ export function createPveAdapter(opts = {}) {
 
 /** @type {FleetReader & import('./types').HardwareReader & { getMeta: () => Promise<any> }} */
 export const pveAdapter = createPveAdapter()
+
+const FW_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{1,63}$/
+/** @param {string} s */
+const fwName_ = (s) => { if (!FW_NAME_RE.test(s)) throw new TypeError('invalid name of a security group, alias or IP set'); return s }
+/** @param {number} p */
+const pos_ = (p) => { if (!Number.isInteger(p) || p < 0 || p > 99999) throw new TypeError('invalid position of a rule'); return String(p) }
+
+/**
+ * One request of a writer. An answer that does not say `ok` is not known to have done anything; `asks`: it only asks, so it may say that it would be refused.
+ * @param {{ fetch?: typeof fetch, base?: string, cluster?: string }} opts
+ */
+const sender = (opts) => (
+  /** @param {string} method @param {string} path @param {any} body @param {boolean} [asks] */
+  async (method, path, body, asks = false) => {
+    let res
+    try {
+      res = await (opts.fetch ?? globalThis.fetch)(`${opts.base ?? apiBase(opts.cluster)}${path}`, {
+        method, credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Overvisor-Intent': '1' }, body: JSON.stringify(body),
+      })
+    } catch {
+      throw new OpsError('Cannot reach overvisor-api', { code: 'network' })
+    }
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) throw new OpsError(messageOf(401, null), { status: 401, code: 'signed_out' })
+    let data = null
+    try { data = await res.json() } catch { /* empty or not JSON */ }
+    if (!res.ok) throw new OpsError(messageOf(res.status, data), { status: res.status, code: data?.error ?? null, body: data })
+    if (asks ? !data || typeof data !== 'object' : data?.ok !== true) throw new OpsError(MESSAGES.invalid, { status: res.status, code: 'invalid_answer' })
+    return data
+  })
+
+/**
+ * FW-01: changing one guest's firewall (api/app/fwwrite.py), and with `cluster` the security groups, aliases and IP sets of the cluster
+ * (api/app/fwcluster.py). `change` sends one write, `check` asks what it would do and changes nothing. Both throw an OpsError with the API's
+ * answer in `body`. `at`: { pos } of a rule, { name } of an alias or IP set, { group } of a security group, and with `pos` of its rule.
+ * @param {{ fetch?: typeof fetch, base?: string, cluster?: string }} [opts]
+ */
+export function createFirewallWriter(opts = {}) {
+  const send = sender(opts)
+  // Every path in full, for both sites: scripts/api-calls.mjs reads them from this source, and the deploy asks the running API for each. A path put together at run time
+  // would not be in that list (src/lib/apicalls.test.js compares it with what is sent).
+  /** One guest's. @param {string} node @param {number} vmid @returns {Record<string, (at: { pos?: any, name?: any }) => [string, string]>} */
+  const ofGuest = (node, vmid) => ({
+    check: () => ['POST', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/check`],
+    options: () => ['PUT', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/options`],
+    rule_add: () => ['POST', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/rules`],
+    rule_edit: (at) => ['PUT', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/rules/${pos_(at.pos)}`],
+    rule_move: (at) => ['POST', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/rules/${pos_(at.pos)}/move`],
+    rule_delete: (at) => ['DELETE', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/rules/${pos_(at.pos)}`],
+    alias_add: () => ['POST', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/aliases`],
+    alias_edit: (at) => ['PUT', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/aliases/${fwName_(at.name)}`],
+    alias_delete: (at) => ['DELETE', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/aliases/${fwName_(at.name)}`],
+    ipset_add: () => ['POST', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/ipsets`],
+    ipset_edit: (at) => ['PUT', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/ipsets/${fwName_(at.name)}`],
+    ipset_delete: (at) => ['DELETE', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/ipsets/${fwName_(at.name)}`],
+    entry_add: (at) => ['POST', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/ipsets/${fwName_(at.name)}/entries`],
+    entry_edit: (at) => ['PUT', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/ipsets/${fwName_(at.name)}/entries`],
+    entry_delete: (at) => ['DELETE', `/vms/${node_(node)}/${vmid_(vmid)}/firewall/ipsets/${fwName_(at.name)}/entries`],
+  })
+  /** The cluster's: its own rules, `policy_in`, its firewall on or off, and its objects. @type {Record<string, (at: { pos?: any, name?: any, group?: any }) => [string, string]>} */
+  const ofCluster = {
+    check: () => ['POST', '/firewall/check'],
+    cluster_options: () => ['PUT', '/firewall/options'],
+    enable: () => ['POST', '/firewall/enable'],
+    cluster_rule_add: () => ['POST', '/firewall/rules'],
+    cluster_rule_edit: (at) => ['PUT', `/firewall/rules/${pos_(at.pos)}`],
+    cluster_rule_move: (at) => ['POST', `/firewall/rules/${pos_(at.pos)}/move`],
+    cluster_rule_delete: (at) => ['DELETE', `/firewall/rules/${pos_(at.pos)}`],
+    group_add: () => ['POST', '/firewall/groups'],
+    group_edit: (at) => ['PUT', `/firewall/groups/${fwName_(at.group)}`],
+    group_delete: (at) => ['DELETE', `/firewall/groups/${fwName_(at.group)}`],
+    rule_add: (at) => ['POST', `/firewall/groups/${fwName_(at.group)}/rules`],
+    rule_edit: (at) => ['PUT', `/firewall/groups/${fwName_(at.group)}/rules/${pos_(at.pos)}`],
+    rule_move: (at) => ['POST', `/firewall/groups/${fwName_(at.group)}/rules/${pos_(at.pos)}/move`],
+    rule_delete: (at) => ['DELETE', `/firewall/groups/${fwName_(at.group)}/rules/${pos_(at.pos)}`],
+    alias_add: () => ['POST', '/firewall/aliases'],
+    alias_edit: (at) => ['PUT', `/firewall/aliases/${fwName_(at.name)}`],
+    alias_delete: (at) => ['DELETE', `/firewall/aliases/${fwName_(at.name)}`],
+    ipset_add: () => ['POST', '/firewall/ipsets'],
+    ipset_edit: (at) => ['PUT', `/firewall/ipsets/${fwName_(at.name)}`],
+    ipset_delete: (at) => ['DELETE', `/firewall/ipsets/${fwName_(at.name)}`],
+    entry_add: (at) => ['POST', `/firewall/ipsets/${fwName_(at.name)}/entries`],
+    entry_edit: (at) => ['PUT', `/firewall/ipsets/${fwName_(at.name)}/entries`],
+    entry_delete: (at) => ['DELETE', `/firewall/ipsets/${fwName_(at.name)}/entries`],
+  }
+  const at_ = (routes) => ({
+    change: async (op, at, body) => send(...routes[op](at), body),
+    check: async (op, at, body) => send(...routes.check(at), { op, ...at, ...body }),
+  })
+  const guest = (node, vmid) => at_(ofGuest(node, vmid))
+  return {
+    /** @param {string} node @param {number} vmid @param {string} op @param {any} at @param {any} body @returns {Promise<{ ok: true, firewall: any }>} */
+    change: async (node, vmid, op, at, body) => guest(node, vmid).change(op, at, body),
+    /** @param {string} node @param {number} vmid @param {string} op @param {any} at @param {any} body
+     * @returns {Promise<{ ok: true, confirm_needed: boolean, inbound_after: { policy_in: string|null, accept_rules: number[], filters_now: boolean, why: string[] } }>} */
+    check: async (node, vmid, op, at, body) => guest(node, vmid).check(op, at, body),
+    /** `change` answers { ok, firewall, objects }; the last two are always null: the page reads them itself; `check` { ok, confirm_needed, guests, closes }: who uses the object,
+     * and whose firewall allows no new inbound connection after the change. What reaches the nodes has `watch` in the first and `doors` in the second (phase 4). */
+    cluster: at_(ofCluster),
+  }
+}
+
+const IFACE_RE = /^[a-z][a-z0-9_]{1,20}(?:[:.][0-9]{1,5})?$/
+/** @param {string} s */
+const iface_ = (s) => { if (typeof s !== 'string' || !IFACE_RE.test(s)) throw new TypeError('invalid name of an interface'); return s }
+
+/**
+ * NET-01 phase 2: changing a node's network (api/app/netwrite.py). `write` only stages, `apply` loads all that is staged on the node. `check` asks what a change
+ * would do, and answers a refusal too. The others throw an OpsError with the API's answer in `body`.
+ * @param {{ fetch?: typeof fetch, base?: string, cluster?: string }} [opts]
+ */
+export function createNetworkWriter(opts = {}) {
+  const send = sender(opts)
+  /** @type {Record<string, (node: string, iface: any) => [string, string]>} */
+  const routes = {
+    create: (node) => ['POST', `/network/${node_(node)}/interfaces`],
+    change: (node, iface) => ['PUT', `/network/${node_(node)}/interfaces/${iface_(iface)}`],
+    delete: (node, iface) => ['DELETE', `/network/${node_(node)}/interfaces/${iface_(iface)}`],
+  }
+  return {
+    /** @param {string} node @param {any} body */
+    check: async (node, body) => send('POST', `/network/${node_(node)}/check`, body, true),
+    /** @param {string} node @param {'create'|'change'|'delete'} op @param {string|null} iface @param {any} body */
+    write: async (node, op, iface, body) => send(...routes[op](node, iface), body),
+    /** Takes away all that is staged on the node, whoever staged it. @param {string} node @param {any} body */
+    throwAway: async (node, body) => send('DELETE', `/network/${node_(node)}/staged`, body),
+    /** @param {string} node @param {any} body */
+    apply: async (node, body) => send('POST', `/network/${node_(node)}/apply`, body),
+    /** Waits no longer for a node that does not answer after its apply. @param {any} body { confirm }: its name */
+    stopWaiting: async (body) => send('POST', '/network/watch/end', body),
+  }
+}
+
+const SDN_RE = /^[a-zA-Z][a-zA-Z0-9]{1,7}$/
+/** @param {string} s */
+const sdnName_ = (s) => { if (typeof s !== 'string' || !SDN_RE.test(s)) throw new TypeError('invalid name of a zone or VNet'); return s }
+const SUBNET_RE = /^[a-zA-Z][a-zA-Z0-9]{1,7}-[0-9a-fA-F:.]{2,45}-[0-9]{1,3}$/
+/** @param {string} s */
+const subnet_ = (s) => { if (typeof s !== 'string' || !SUBNET_RE.test(s)) throw new TypeError('invalid name of a subnet'); return encodeURIComponent(s) }
+
+/**
+ * SDN-01 phase 2: changing zones, VNets and subnets (api/app/sdnwrite.py), as createNetworkWriter: `write` only stages, `apply` loads all that is staged on every node.
+ * @param {{ fetch?: typeof fetch, base?: string, cluster?: string }} [opts]
+ */
+export function createSdnWriter(opts = {}) {
+  const send = sender(opts)
+  /** @type {Record<string, Record<string, (at: { id: any, vnet?: any }) => [string, string]>>} */
+  const routes = {
+    create: { zone: () => ['POST', '/network/sdn/zones'], vnet: () => ['POST', '/network/sdn/vnets'], subnet: (at) => ['POST', `/network/sdn/vnets/${sdnName_(at.vnet)}/subnets`] },
+    change: { zone: (at) => ['PUT', `/network/sdn/zones/${sdnName_(at.id)}`], vnet: (at) => ['PUT', `/network/sdn/vnets/${sdnName_(at.id)}`], subnet: (at) => ['PUT', `/network/sdn/vnets/${sdnName_(at.vnet)}/subnets/${subnet_(at.id)}`] },
+    delete: { zone: (at) => ['DELETE', `/network/sdn/zones/${sdnName_(at.id)}`], vnet: (at) => ['DELETE', `/network/sdn/vnets/${sdnName_(at.id)}`], subnet: (at) => ['DELETE', `/network/sdn/vnets/${sdnName_(at.vnet)}/subnets/${subnet_(at.id)}`] },
+  }
+  return {
+    /** @param {any} body */
+    check: async (body) => send('POST', '/network/sdn/check', body, true),
+    /** @param {'create'|'change'|'delete'} op @param {'zone'|'vnet'|'subnet'} kind @param {{ id: any, vnet?: any }} at @param {any} body */
+    write: async (op, kind, at, body) => send(...routes[op][kind](at), body),
+    /** Proxmox's rollback: takes away all that waits, whoever staged it. @param {any} body */
+    throwAway: async (body) => send('DELETE', '/network/sdn/staged', body),
+    /** @param {any} body */
+    apply: async (body) => send('POST', '/network/sdn/apply', body),
+  }
+}
 
 /** CLU-01: one cluster's reads, whatever cluster is being looked at (quiet: never changes the live label). @param {string} cid */
 export const pveAdapterFor = (cid) => createPveAdapter({ cluster: cid, quiet: true })

@@ -1,0 +1,714 @@
+{
+ "paths": {
+  "/cluster/status": [
+   {
+    "cluster-id": "bgsbcjzdkmhxuqz2phu6",
+    "id": "cluster",
+    "name": "acme-lab",
+    "nodes": 5,
+    "quorate": 1,
+    "type": "cluster",
+    "version": 7
+   },
+   {
+    "id": "node/node5",
+    "ip": "10.20.0.25",
+    "level": "",
+    "local": 0,
+    "name": "node5",
+    "nodeid": 5,
+    "online": 0,
+    "type": "node"
+   },
+   {
+    "id": "node/node4",
+    "ip": "10.20.0.24",
+    "level": "",
+    "local": 0,
+    "name": "node4",
+    "nodeid": 4,
+    "online": 1,
+    "type": "node"
+   },
+   {
+    "id": "node/node3",
+    "ip": "10.20.0.23",
+    "level": "",
+    "local": 0,
+    "name": "node3",
+    "nodeid": 3,
+    "online": 1,
+    "type": "node"
+   },
+   {
+    "id": "node/node2",
+    "ip": "10.20.0.22",
+    "level": "",
+    "local": 1,
+    "name": "node2",
+    "nodeid": 2,
+    "online": 1,
+    "type": "node"
+   },
+   {
+    "id": "node/node1",
+    "ip": "10.20.0.21",
+    "level": "",
+    "local": 0,
+    "name": "node1",
+    "nodeid": 1,
+    "online": 1,
+    "type": "node"
+   }
+  ],
+  "/cluster/config/nodes": [
+   {
+    "name": "node1",
+    "node": "node1",
+    "nodeid": "1",
+    "quorum_votes": "1",
+    "ring0_addr": "10.20.0.21",
+    "ring1_addr": "10.20.32.21"
+   },
+   {
+    "name": "node2",
+    "node": "node2",
+    "nodeid": "2",
+    "quorum_votes": "1",
+    "ring0_addr": "10.20.0.22",
+    "ring1_addr": "10.20.32.22"
+   },
+   {
+    "name": "node3",
+    "node": "node3",
+    "nodeid": "3",
+    "quorum_votes": "1",
+    "ring0_addr": "10.20.0.23",
+    "ring1_addr": "10.20.32.23"
+   },
+   {
+    "name": "node4",
+    "node": "node4",
+    "nodeid": "4",
+    "quorum_votes": "1",
+    "ring0_addr": "10.20.0.24",
+    "ring1_addr": "10.20.32.24"
+   },
+   {
+    "name": "node5",
+    "node": "node5",
+    "nodeid": "5",
+    "quorum_votes": "1",
+    "ring0_addr": "10.20.0.25",
+    "ring1_addr": "10.20.32.25"
+   }
+  ],
+  "/cluster/options": {
+   "keyboard": "en-us",
+   "migration": {
+    "network": "10.20.31.0/24",
+    "type": "insecure"
+   }
+  },
+  "/cluster/sdn/zones": [],
+  "/cluster/sdn/vnets": [],
+  "/nodes/node1/network": [
+   {
+    "active": 1,
+    "address": "10.20.32.21",
+    "altnames": [
+     "enxbc2411055a99"
+    ],
+    "autostart": 1,
+    "cidr": "10.20.32.21/24",
+    "comments": "Second cluster link\n",
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "eno1",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 3,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "altnames": [
+     "enxbc2411c3288e"
+    ],
+    "autostart": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "ens1f0",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "options": [
+     "bond-master bond0"
+    ],
+    "priority": 4,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "altnames": [
+     "enxbc2411ec7deb"
+    ],
+    "autostart": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "ens1f1",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "options": [
+     "bond-master bond0"
+    ],
+    "priority": 5,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "autostart": 1,
+    "bond_miimon": "100",
+    "bond_mode": "802.3ad",
+    "bond_xmit_hash_policy": "layer3+4",
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "priority": 6,
+    "slaves": "ens1f0 ens1f1",
+    "type": "bond"
+   },
+   {
+    "active": 1,
+    "address": "10.20.0.21",
+    "autostart": 1,
+    "bridge_fd": "0",
+    "bridge_ports": "bond0",
+    "bridge_stp": "off",
+    "bridge_vids": "10 20 32 33",
+    "bridge_vlan_aware": 1,
+    "cidr": "10.20.0.21/24",
+    "families": [
+     "inet"
+    ],
+    "gateway": "10.20.0.1",
+    "iface": "vmbr0",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 7,
+    "type": "bridge"
+   },
+   {
+    "active": 1,
+    "address": "10.20.30.21",
+    "autostart": 1,
+    "cidr": "10.20.30.21/24",
+    "comments": "Storage\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.30",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 8,
+    "type": "vlan",
+    "vlan-id": "30",
+    "vlan-raw-device": "bond0"
+   },
+   {
+    "active": 1,
+    "address": "10.20.31.21",
+    "autostart": 1,
+    "cidr": "10.20.31.21/24",
+    "comments": "Migration\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.31",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 9,
+    "type": "vlan",
+    "vlan-id": "31",
+    "vlan-raw-device": "bond0"
+   }
+  ],
+  "/nodes/node2/network": [
+   {
+    "active": 1,
+    "address": "10.20.32.22",
+    "altnames": [
+     "enxbc2411fca08d"
+    ],
+    "autostart": 1,
+    "cidr": "10.20.32.22/24",
+    "comments": "Second cluster link\n",
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "eno1",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 3,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "altnames": [
+     "enxbc241108f225"
+    ],
+    "autostart": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "ens1f0",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "options": [
+     "bond-master bond0"
+    ],
+    "priority": 4,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "altnames": [
+     "enxbc241127bc73"
+    ],
+    "autostart": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "ens1f1",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "options": [
+     "bond-master bond0"
+    ],
+    "priority": 5,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "autostart": 1,
+    "bond_miimon": "100",
+    "bond_mode": "802.3ad",
+    "bond_xmit_hash_policy": "layer3+4",
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "priority": 6,
+    "slaves": "ens1f0 ens1f1",
+    "type": "bond"
+   },
+   {
+    "active": 1,
+    "address": "10.20.0.22",
+    "autostart": 1,
+    "bridge_fd": "0",
+    "bridge_ports": "bond0",
+    "bridge_stp": "off",
+    "bridge_vids": "10 20 32 33",
+    "bridge_vlan_aware": 1,
+    "cidr": "10.20.0.22/24",
+    "families": [
+     "inet"
+    ],
+    "gateway": "10.20.0.1",
+    "iface": "vmbr0",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 7,
+    "type": "bridge"
+   },
+   {
+    "active": 1,
+    "address": "10.20.30.22",
+    "autostart": 1,
+    "cidr": "10.20.30.22/24",
+    "comments": "Storage\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.30",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 8,
+    "type": "vlan",
+    "vlan-id": "30",
+    "vlan-raw-device": "bond0"
+   },
+   {
+    "active": 1,
+    "address": "10.20.31.22",
+    "autostart": 1,
+    "cidr": "10.20.31.22/24",
+    "comments": "Migration\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.31",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 9,
+    "type": "vlan",
+    "vlan-id": "31",
+    "vlan-raw-device": "bond0"
+   }
+  ],
+  "/nodes/node3/network": [
+   {
+    "active": 1,
+    "address": "10.20.32.23",
+    "altnames": [
+     "enxbc241141e65b"
+    ],
+    "autostart": 1,
+    "cidr": "10.20.32.23/24",
+    "comments": "Second cluster link\n",
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "eno1",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 3,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "altnames": [
+     "enxbc2411663872"
+    ],
+    "autostart": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "ens1f0",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "options": [
+     "bond-master bond0"
+    ],
+    "priority": 4,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "altnames": [
+     "enxbc2411da6b93"
+    ],
+    "autostart": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "ens1f1",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "options": [
+     "bond-master bond0"
+    ],
+    "priority": 5,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "autostart": 1,
+    "bond_miimon": "100",
+    "bond_mode": "802.3ad",
+    "bond_xmit_hash_policy": "layer3+4",
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "priority": 6,
+    "slaves": "ens1f0 ens1f1",
+    "type": "bond"
+   },
+   {
+    "active": 1,
+    "address": "10.20.0.23",
+    "autostart": 1,
+    "bridge_fd": "0",
+    "bridge_ports": "bond0",
+    "bridge_stp": "off",
+    "bridge_vids": "10 20 32 33",
+    "bridge_vlan_aware": 1,
+    "cidr": "10.20.0.23/24",
+    "families": [
+     "inet"
+    ],
+    "gateway": "10.20.0.1",
+    "iface": "vmbr0",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 7,
+    "type": "bridge"
+   },
+   {
+    "active": 1,
+    "address": "10.20.30.23",
+    "autostart": 1,
+    "cidr": "10.20.30.23/24",
+    "comments": "Storage\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.30",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 8,
+    "type": "vlan",
+    "vlan-id": "30",
+    "vlan-raw-device": "bond0"
+   },
+   {
+    "active": 1,
+    "address": "10.20.31.23",
+    "autostart": 1,
+    "cidr": "10.20.31.23/24",
+    "comments": "Migration\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.31",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 9,
+    "type": "vlan",
+    "vlan-id": "31",
+    "vlan-raw-device": "bond0"
+   },
+   {
+    "address": "10.20.40.23",
+    "autostart": 1,
+    "cidr": "10.20.40.23/24",
+    "comments": "Backup, from January\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.40",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 10,
+    "type": "vlan",
+    "vlan-id": "40",
+    "vlan-raw-device": "bond0"
+   }
+  ],
+  "/nodes/node4/network": [
+   {
+    "active": 1,
+    "address": "10.20.32.24",
+    "altnames": [
+     "enxbc2411094dc3"
+    ],
+    "autostart": 1,
+    "cidr": "10.20.32.24/24",
+    "comments": "Second cluster link\n",
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "eno1",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 3,
+    "type": "eth"
+   },
+   {
+    "altnames": [
+     "enxbc24118eb021"
+    ],
+    "autostart": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "ens1f0",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "options": [
+     "bond-master bond0"
+    ],
+    "priority": 4,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "altnames": [
+     "enxbc24112707a6"
+    ],
+    "autostart": 1,
+    "exists": 1,
+    "families": [
+     "inet"
+    ],
+    "iface": "ens1f1",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "options": [
+     "bond-master bond0"
+    ],
+    "priority": 5,
+    "type": "eth"
+   },
+   {
+    "active": 1,
+    "autostart": 1,
+    "bond_miimon": "100",
+    "bond_mode": "802.3ad",
+    "bond_xmit_hash_policy": "layer3+4",
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0",
+    "method": "manual",
+    "method6": "manual",
+    "mtu": "9000",
+    "priority": 6,
+    "slaves": "ens1f0 ens1f1",
+    "type": "bond"
+   },
+   {
+    "active": 1,
+    "address": "10.20.0.24",
+    "autostart": 1,
+    "bridge_fd": "0",
+    "bridge_ports": "bond0",
+    "bridge_stp": "off",
+    "bridge_vids": "10 20 32 33",
+    "bridge_vlan_aware": 1,
+    "cidr": "10.20.0.24/24",
+    "families": [
+     "inet"
+    ],
+    "gateway": "10.20.0.1",
+    "iface": "vmbr0",
+    "method": "static",
+    "method6": "manual",
+    "netmask": "24",
+    "priority": 7,
+    "type": "bridge"
+   },
+   {
+    "active": 1,
+    "address": "10.20.30.24",
+    "autostart": 1,
+    "cidr": "10.20.30.24/24",
+    "comments": "Storage\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.30",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 8,
+    "type": "vlan",
+    "vlan-id": "30",
+    "vlan-raw-device": "bond0"
+   },
+   {
+    "active": 1,
+    "address": "10.20.31.24",
+    "autostart": 1,
+    "cidr": "10.20.31.24/24",
+    "comments": "Migration\n",
+    "exists": null,
+    "families": [
+     "inet"
+    ],
+    "iface": "bond0.31",
+    "method": "static",
+    "method6": "manual",
+    "mtu": "9000",
+    "netmask": "24",
+    "priority": 9,
+    "type": "vlan",
+    "vlan-id": "31",
+    "vlan-raw-device": "bond0"
+   },
+   {
+    "active": 1,
+    "autostart": 1,
+    "bridge_fd": "0",
+    "bridge_ports": "",
+    "bridge_stp": "off",
+    "comments": "Only between guests\n",
+    "families": [
+     "inet"
+    ],
+    "iface": "vmbr1",
+    "method": "manual",
+    "method6": "manual",
+    "priority": 10,
+    "type": "bridge"
+   }
+  ]
+ },
+ "changes": {
+  "node3": "--- /etc/network/interfaces\t2026-10-04 16:12:09.000000000 +0000\n+++ /etc/network/interfaces.new\t2026-10-05 07:41:30.000000000 +0000\n@@ -6,6 +6,7 @@\n auto eno1\n iface eno1 inet static\n \taddress 10.20.32.23/24\n+\tmtu 9000\n #Second cluster link\n \n auto ens1f0\n@@ -46,11 +47,10 @@\n \tmtu 9000\n #Migration\n \n-auto vmbr9\n-iface vmbr9 inet manual\n-\tbridge-ports none\n-\tbridge-stp off\n-\tbridge-fd 0\n-#Test, not used\n+auto bond0.40\n+iface bond0.40 inet static\n+\taddress 10.20.40.23/24\n+\tmtu 9000\n+#Backup, from January\n \n source /etc/network/interfaces.d/*\n"
+ }
+}

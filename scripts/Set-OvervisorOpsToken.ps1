@@ -22,7 +22,8 @@
 
     Steps (each one reads first and changes only what differs; a second run changes nothing):
       1. Roles OvervisorOps, OvervisorCluster and OvervisorIsoAdmin, set to exactly the lists in
-         docs/PVE-PRIVILEGES.md.
+         docs/PVE-PRIVILEGES.md. With -NodeConfig also OvervisorNode (Sys.Modify), on /nodes; with -SdnConfig
+         also OvervisorSdn (SDN.Allocate), on /sdn.
       2. User overvisor-ops@pve (no password) and its ACLs; ACL lines for it that are not in the plan are removed.
       3. Token overvisor-ops@pve!console (privsep 1) with the same ACLs. If the token exists and the docker host file does
          too (with -SecretStore OnePassword: and the item holds the same secret, by sha256), nothing is minted. Otherwise the token is (re)minted and the
@@ -34,6 +35,14 @@
          (never the secret).
 
     The secret is never on a command line, never printed and never written anywhere but its two destinations.
+
+    -NodeConfig, off by default: also the role OvervisorNode (Sys.Modify) on /nodes, so that admins can change the network of
+    the nodes (node_config in clusters.json). Whoever stole the ops token could then change more on a node than the network:
+    docs/PVE-PRIVILEGES.md. A later run without -NodeConfig takes it away again, and says so.
+
+    -SdnConfig, off by default: also the role OvervisorSdn (SDN.Allocate) on /sdn, so that admins can change zones, VNets and
+    subnets and apply them on every node (sdn_config in clusters.json). A later run without -SdnConfig takes it away again, and
+    says so. It does not depend on -NodeConfig.
 
     -DryRun runs every read and check against the real hosts and changes nothing; it prints what it would do.
 
@@ -52,6 +61,8 @@
 [CmdletBinding()]
 param(
     [switch]$DryRun,
+    [switch]$NodeConfig,   # also the role OvervisorNode (Sys.Modify) on /nodes; a run without it takes that role away
+    [switch]$SdnConfig,    # also the role OvervisorSdn (SDN.Allocate) on /sdn; a run without it takes that role away
     [switch]$Standalone,   # the host is a standalone node (no cluster-id); only for a new -ClusterId (re-review R6)
     [ValidatePattern('(?-i)^[a-z][a-z0-9-]{1,30}\z')]
     [string]$ClusterId,     # default: -DefaultCluster
@@ -192,6 +203,12 @@ $script:Roles = [ordered]@{
     OvervisorCluster  = @('Sys.Audit', 'Sys.Console', 'Sys.Modify')
     OvervisorIsoAdmin = @('Datastore.Allocate')
 }
+# Only with -NodeConfig (NET-01 phase 2): Invoke-Main puts it into the roles above, or takes it out.
+$script:NodeRole = 'OvervisorNode'
+$script:NodeConfig = $false
+# The same with -SdnConfig (SDN-01 phase 2).
+$script:SdnRole = 'OvervisorSdn'
+$script:SdnConfig = $false
 # Never on this identity, whatever a role says.
 $script:Forbidden = @('Permissions.Modify', 'User.Modify', 'Group.Allocate', 'Realm.Allocate', 'Realm.AllocateUser')
 
@@ -631,6 +648,8 @@ function Get-AclPlan($storage) {
     & $add '/mapping' 'OvervisorOps' 1
     & $add '/nodes' 'OvervisorOps' 1
     & $add '/' 'OvervisorCluster' 0
+    if ($script:NodeConfig) { & $add '/nodes' $script:NodeRole 1 }
+    if ($script:SdnConfig) { & $add '/sdn' $script:SdnRole 1 }
     , $lines.ToArray()
 }
 
@@ -686,6 +705,8 @@ function Set-Acls([string]$Kind, [string]$Subject, $Plan) {
     foreach ($m in $mine) {
         $mp = [string](Get-Prop $m 'path'); $mr = [string](Get-Prop $m 'roleid')
         if (@($Plan | Where-Object { $_.Path -eq $mp -and $_.Role -eq $mr }).Count -eq 0) {
+            if ($mr -ceq $script:NodeRole) { Write-Host "  without -NodeConfig this run takes the role $mr away from $Kind $Subject$(if ($script:DryRun) { ' (dry run: it would)' }): Overvisor cannot change the network of the nodes then" -ForegroundColor Yellow }
+            if ($mr -ceq $script:SdnRole) { Write-Host "  without -SdnConfig this run takes the role $mr away from $Kind $Subject$(if ($script:DryRun) { ' (dry run: it would)' }): Overvisor cannot change SDN then" -ForegroundColor Yellow }
             Step "remove ACL $mp $mr for $Kind $Subject (not in the plan)" {
                 $null = Invoke-Pve -Words @('pveum', 'acl', 'delete', $mp, '--roles', $mr, $flag, $Subject)
             }
@@ -1027,8 +1048,14 @@ function Show-Permissions($Plan, [bool]$TokenExists) {
         foreach ($p in $perm[$path].Keys) { $null = $have.Add($p) }
     }
     $have | ForEach-Object { Write-Host "    $_" }
-    $missing = @($want | Where-Object { -not $have.Contains($_) })
-    $extra = @($have | Where-Object { $_ -notin $want })
+    # What this dry run would give or take away: today the token does not have it yet, or still has it.
+    $turn = if ($script:DryRun) { @('SDN.Allocate') } else { @() }
+    foreach ($p in $turn) {
+        if ($p -in $want -and -not $have.Contains($p)) { Write-Host "  after a real run the token also has: $p" }
+        elseif ($p -notin $want -and $have.Contains($p)) { Write-Host "  after a real run the token does not have any more: $p" }
+    }
+    $missing = @($want | Where-Object { -not $have.Contains($_) -and $_ -notin $turn })
+    $extra = @($have | Where-Object { $_ -notin $want -and $_ -notin $turn })
     $bad = @($have | Where-Object { $_ -in $script:Forbidden -or $_ -like 'Realm.*' })
     $pass = ($missing.Count -eq 0 -and $extra.Count -eq 0 -and $bad.Count -eq 0 -and $accessPaths.Count -eq 0)
     if ($missing) { Write-Host "  missing: $($missing -join ', ')" -ForegroundColor Red }
@@ -1043,6 +1070,8 @@ function Show-Permissions($Plan, [bool]$TokenExists) {
 # The clusters.json keys for this cluster's write token. Never the secret.
 function Show-RegistryFragment {
     $frag = [ordered]@{ ops_token_id = $script:TokenId; ops_token_file = $script:Paths.ContainerFile }
+    if ($script:NodeConfig) { $frag.node_config = $true }
+    if ($script:SdnConfig) { $frag.sdn_config = $true }
     Write-Host ''
     Write-Host "Add to the entry with ""id"": ""$($script:ClusterId)"" in $($script:BaseDir)/clusters.json on the docker host:"
     Write-Host ($frag | ConvertTo-Json)
@@ -1054,7 +1083,7 @@ function Show-RegistryFragment {
 }
 
 function Invoke-Main {
-    param([switch]$DryRun, [string]$ClusterId, [string]$PveHost, [switch]$Standalone)
+    param([switch]$DryRun, [string]$ClusterId, [string]$PveHost, [switch]$Standalone, [switch]$NodeConfig, [switch]$SdnConfig)
     # Every refusal comes before the first call to a host. Set-Site has checked and set this site's settings.
     if (-not $PSBoundParameters.ContainsKey('ClusterId')) { $ClusterId = $script:DefaultCluster }
     if (-not $PSBoundParameters.ContainsKey('ClusterId') -and -not $ClusterId) { throw '-ClusterId is required (a slug: [a-z][a-z0-9-]{1,30}): no -DefaultCluster is set' }
@@ -1068,6 +1097,10 @@ function Invoke-Main {
     $script:ItemTitle = $script:Paths.ItemTitle
     $script:DryRun = [bool]$DryRun
     $script:Standalone = [bool]$Standalone
+    $script:NodeConfig = [bool]$NodeConfig
+    if ($script:NodeConfig) { $script:Roles[$script:NodeRole] = @('Sys.Modify') } else { $script:Roles.Remove($script:NodeRole) }
+    $script:SdnConfig = [bool]$SdnConfig
+    if ($script:SdnConfig) { $script:Roles[$script:SdnRole] = @('SDN.Allocate') } else { $script:Roles.Remove($script:SdnRole) }
     $script:Identity = $null
     $script:IdentityCa = $null
     $script:Records = $null
@@ -1114,7 +1147,7 @@ function Invoke-Main {
 if ($MyInvocation.InvocationName -ne '.') {
     $c = $script:CommandLine
     Set-Site (Get-SiteSettings $c ([string]$c['ConfigFile']))
-    $run = @{ DryRun = [bool]$c['DryRun']; Standalone = [bool]$c['Standalone']; PveHost = [string]$c['PveHost'] }
+    $run = @{ DryRun = [bool]$c['DryRun']; Standalone = [bool]$c['Standalone']; NodeConfig = [bool]$c['NodeConfig']; SdnConfig = [bool]$c['SdnConfig']; PveHost = [string]$c['PveHost'] }
     if ($c.Contains('ClusterId')) { $run.ClusterId = $c['ClusterId'] }
     Invoke-Main @run
 }

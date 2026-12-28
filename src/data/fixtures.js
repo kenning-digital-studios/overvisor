@@ -80,6 +80,27 @@ export const fixturesAdapter = {
     const b = cluFile('backups-acme-lab')
     return give({ ...b.data, at: b.fetched_at, stale: false })
   },
+  // FW-01: what the API answers for the example cluster's firewall (written by scripts/fixtures/firewall.py)
+  getFirewall: async () => give({ ...cluFile('firewall-acme-lab').firewall, at: null, stale: false }),
+  getFirewallGuests: async () => give({ ...cluFile('firewall-acme-lab').guests, at: null, stale: false }),
+  getFirewallObjects: async () => give({ ...cluFile('firewall-acme-lab').objects, at: null, stale: false }),
+  getFirewallDoors: async () => give({ ...cluFile('firewall-acme-lab').doors, at: null, stale: false }),
+  getFirewallWatch: async () => give({ watch: null, at: null, stale: false }),
+  getFirewallChoices: async () => { throw new Error('The example data has no list of what a rule may name') },
+  getVmFirewall: async (node, vmid) => give({ ...cluFile('firewall-acme-lab').vms[vmid], at: null, stale: false }),
+  getVmFirewallChoices: async () => { throw new Error('The example data has no list of what a rule may name') },
+  // NET-01: what the API answers for the example cluster's networks (written by scripts/fixtures/network.py)
+  getNetwork: async () => give({ ...cluFile('network-acme-lab'), at: null, stale: false }),
+  getNetworkStaged: async () => { throw new Error('The example data has no staged change to read again') },
+  getNetworkWatch: async () => give({ watch: null, at: null, stale: false }),
+  // SDN-01: what the API answers for the example cluster's SDN (written by scripts/fixtures/sdn.py)
+  getSdn: async () => give({ ...cluFile('sdn-acme-lab').sdn, at: null, stale: false }),
+  getSdnStaged: async () => { throw new Error('The example data has no staged change to read again') },
+  getSdnDryRun: async (node) => {
+    const d = cluFile('sdn-acme-lab').dry_run[node]
+    if (!d) throw new Error('The node did not answer')
+    return give({ ...d, at: null, stale: false })
+  },
   // BKP-03: an invented backup server for the example cluster's backups
   getBackupCopies: async () => {
     const b = cluFile('backups-acme-lab')

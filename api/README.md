@@ -229,6 +229,433 @@ and in the one with the pending changes. The codes are `privileged`, `feature` (
 - What has no code of its own: an unknown option and a network that cannot be read are `raw_lxc`; a known one in other letters has that
   option's code; a root disk, mount point or unused volume that is missing or cannot be read is `bind_mount`. The text says what it is.
 
+## The firewall (FW-01)
+
+Reads only, with the read token. `app/fwview.py` reads, `app/fwstate.py` decides (pure: configs in, facts out). Any signed-in user. The
+paths are relative to `/api/v1/clusters/{cid}`. What can be changed: a guest's firewall, and the
+cluster's security groups, aliases, IP sets, rules, `policy_in` and `enable`. See the three sections after this one.
+
+| Route | Proxmox call(s) | Cache TTL |
+|---|---|---|
+| `GET /firewall` | `cluster/firewall/options`, `rules`, `groups`, `groups/{g}`, `aliases`, `ipset`, `ipset/{name}`; `cluster/sdn/vnets?pending=1` and per VNet `firewall/rules` (only to see which security groups they name); per online node `firewall/options`, `firewall/rules`, `services/pve-firewall/state`, `services/proxmox-firewall/state`; and the guest reads below (who uses a security group) | 30 s |
+| `GET /firewall/guests` | per guest `config?current=1` (only the NICs are kept), `firewall/options`, `firewall/rules`; at most 6 guest reads at a time, 8 s per guest, 25 s for all of them | 60 s |
+| `GET /vms/{node}/{vmid}/firewall` | the guest's `config?current=1`, `firewall/options`, `rules`, `aliases`, `ipset`, `ipset/{name}`; VMs and containers. It never waits behind the read of all guests. With `firewall_guard` set also the guest's `status/current` and its addresses (guest agent; container: `interfaces`, both through `app/ctstate.py`), `cluster/status` (5 s), and of a container both configs for the policy, for `writable` | 10 s |
+| `GET /vms/{node}/{vmid}/firewall/choices` | `cluster/firewall/macros`, the guest's `firewall/refs` | 60 s |
+| `GET /firewall/objects` | those of `GET /firewall`; per guest `firewall/aliases`, `ipset`, `ipset/{name}`; per online node `apt/versions` (10 min); for `write_blocked` the reads of the lockout guard | 30 s |
+| `GET /firewall/choices` | `cluster/firewall/macros`, `cluster/firewall/refs` | 60 s |
+| `GET /firewall/doors` | those of `GET /firewall/objects`, all asked now; `cluster/status`, `cluster/options`, `cluster/config/totem`, `cluster/config/nodes`, `cluster/firewall/refs`, `storage`; per node `network`; per VNet `firewall/options`; `cluster/status` once from every address in clusters.json | 30 s |
+| `GET /firewall/watch` | none, also while no node answers | none |
+
+Where a node uses nftables, `GET /firewall` and `GET /firewall/guests` also read the guests' IP sets (`state_detail` below).
+
+The first three share their reads, so `fetched_at` is the age of the oldest part. The NIC flags are the ones that are applied (`current=1`): a changed
+flag that is still pending does not filter yet, so it does not count. The configs other pages have cached hold pending values and are not used.
+
+    rule   = { pos, type: in|out|forward|group, action, enable: bool|null, macro, proto, source, dest, sport, dport, iface, icmp_type, log,
+               comment, ipversion, digest, errors: {param: text}|null, active: bool, why: [code] }
+    opts   = { values: {…}, set: [keys that are set in Proxmox], digest }        values: a default nobody verified is null
+    /firewall        { cluster: { options: opts, enabled, rules: [rule + applies: [{node, active, why}]|null] },
+                       nodes:   [{ node, online, options, host_enabled, backend: iptables|nftables|null, services: {pve_firewall,
+                                   proxmox_firewall}|null, state: active|off|cluster_off|service_down|unknown, rules: [rule] }],
+                       groups:  [{ group, comment, digest, rules, used_by: [{level: cluster|node|guest|vnet, node, vmid, vnet, pos,
+                                   active: bool|null}], used_by_partial: bool }],
+                       aliases: [{ name, cidr, comment, ipversion, digest }],
+                       ipsets:  [{ name, comment, digest, entries: [{cidr, nomatch: bool|null, comment, errors: {param: text}|null}] }], errors }
+    /firewall/guests { guests: [{ vmid, name, node, type, status, template, enabled, nics: [{key, bridge, firewall}], rules, rules_on,
+                       state: active|off|cluster_off|nic_off|service_down|unknown, verified }], errors }      rules: how many
+    /vms/…/firewall  { kind, options, enabled, nics, rules: [rule], aliases, ipsets, groups: [names used], state, verified,
+                       cluster_enabled, node_backend, errors, writable: bool, write_blocked: {check, reason, fix}|null }
+                       (here each IP set also has entries_digest)
+    …/firewall/choices { macros: [{macro, descr}]|null, refs: [{type: alias|ipset, scope: dc|guest|sdn, name, ref, comment}]|null, errors }
+    /firewall/objects { writable: bool, write_blocked, groups: [{group} + use], aliases: [{name} + use], ipsets: [{name, entries_digest} + use], errors }
+                       use = { uses: { rules: [{level: builtin|cluster|node|vnet, node, vnet, pos, via: [{kind, name}]}],
+                                       guests: [{vmid, node, name}], partial: bool }, write_blocked: {check, reason, fix}|null }
+    /firewall/choices as the guest's
+    errors           [{ scope, node, vmid, error: not_permitted|unreachable|timeout|pve_error }]
+
+- **Never "off" for something that could not be read.** Whatever was not read is `null` (also a whole list: `[]` means that there is
+  nothing), its `state` is `unknown` and `errors` has a row. A partial answer is 200. Only without the cluster's own options, or when their
+  `enable` makes no sense, the answer is a 5xx.
+- `scope` names the part: `nodes`, `guests` (the lists themselves), `cluster.rules`, `cluster.groups`, `cluster.groups/<name>`,
+  `cluster.aliases`, `cluster.ipsets`, `cluster.ipsets/<name>`, `cluster.vnets`, `cluster.vnets/<name>`; `node` (offline: nothing of it was asked), `node.options`, `node.rules`,
+  `node.services/pve-firewall` or `…/proxmox-firewall`; `guest` (its node is offline), `guest.config`, `.options`, `.rules`, `.aliases`,
+  `.ipsets`, `.ipsets/<name>`.
+- `why` holds every certain reason, in this order: `rule_off`, `rule_error`, `cluster_off`, `node_off`, `guest_off`, `nic_off`,
+  `group_unused`, `needs_nftables`, `service_down`, `group_missing`, `group_refs_off`. `unknown` stands alone: nothing certain speaks against the rule, but not everything
+  could be read.
+- **A value that is there and is not what it should be is `null`, never the default.** An option that decides (`enable`, `nftables`) then makes its
+  level `unknown`; of the cluster's `enable` it makes a 502. A rule's `enable` of `null` makes the rule `unknown` and `rules_on` `null`. A NIC line
+  that is no text makes `nics` `null` and gives a row `guest.config`.
+- A cluster rule is active when it is active on one node, a group's rule when one reference is. If neither is, `why` collects the
+  reasons of the places. `applies` is `null` when the list of nodes was not read.
+- A group's rule: `group_unused` when no rule names the group; `group_refs_off` when rules name it and every one is off or has an error; else only
+  the reasons of the naming rules that are on.
+- `used_by_partial`: something that can name a group (the cluster's rules, a node, a guest, a VNet) was not read. The group is then never "unused".
+- A VNet's rules count for `used_by` only. What a VNet's firewall does was not checked: its reference has `active: null`, and a group that
+  only a VNet uses is `unknown`. The rules themselves are not in any answer.
+- A guest's `state` comes from the cluster, its options, its NICs and its node's service. Rules that were not read are `rules: null` with a row in
+  `errors`; they do not change the state.
+- After 25 s the read of all guests ends. Guests not read by then say `timeout`; the answer is kept for its 60 s like any other.
+- A node with `nftables: 1` whose `proxmox-firewall` unit is `not-found` counts as **iptables**: without that program Proxmox ignores the option.
+- `group_missing`: the rule names a security group that does not exist. It does nothing, and Proxmox does not mark it. When the list of
+  groups could not be read, such a rule is `unknown`.
+- An IP set entry with `errors` is one that Proxmox skips.
+- `state` with the cluster firewall off is `cluster_off`, also for a guest or node that is switched off itself; `enabled` and
+  `host_enabled` say that.
+- **`state_detail`** is there only when an online node uses nftables and a file it reads has a fault that Proxmox marks (`errors` on a rule or an IP set entry) or a rule
+  that names a missing group: "this node's firewall cannot apply its files: …" with the first five and a count. Such a node keeps what it applied last, so its `state` and
+  that of its guests is `unknown`, whatever else is known; but a guest whose own firewall is off is `off`, without `state_detail`: no version of its files filters it. Its files: the cluster's, its own, its VNets' and its guests'. A guest's own answer
+  (`/vms/…/firewall`) does not read the node's other guests, so a fault in one of their files shows in the two lists only.
+- `services` holds Proxmox's own words for the service's state (`running`, `dead`, `failed`, …). `verified` is false for a guest on an nftables node:
+  what that backend does with guests was not checked.
+
+### Changing a guest's firewall (FW-01 phase 2)
+
+`app/fwwrite.py` (routes), `app/fwguard.py` (the lockout guard and the inbound verdict, pure), `app/fwnames.py` (what the names in rules stand for, pure), the `fw_*` functions of `app/pve_ops.py` (one per
+Proxmox call). VMs and containers; admin only, ops token, through `write_gate`, audited. Paths below `/vms/{node}/{vmid}/firewall`; a DELETE
+has a body. `api/tests/test_fw02_contract.py` holds an example answer per route and status.
+
+| Route | Body | Proxmox call |
+|---|---|---|
+| `PUT /options` | `digest`, `set: {enable, policy_in, policy_out, dhcp, macfilter, ndp, radv}`, `unset: [names]`, `confirm?` | `PUT …/firewall/options` |
+| `POST /rules` | `digest`, `rule`, `confirm?` | `POST …/rules`; the new rule is rule 0 |
+| `PUT /rules/{pos}` | `digest`, `rule` (the whole rule), `confirm?` | `PUT …/rules/{pos}` |
+| `POST /rules/{pos}/move` | `digest`, `to`: the position it has afterwards, `confirm?` | `PUT …/rules/{pos}` with `moveto` |
+| `DELETE /rules/{pos}` | `digest`, `confirm?` | `DELETE …/rules/{pos}` |
+| `POST /aliases` | `digest`, `name`, `cidr`, `comment?`, `confirm?` | `POST …/aliases` |
+| `PUT`, `DELETE /aliases/{name}` | `digest`; `cidr`, `comment?`, `rename?`, `confirm?`; or `confirm`: its name | the same on `…/aliases/{name}` |
+| `POST /ipsets` | `digest`, `name`, `comment?` | `POST …/ipset` |
+| `PUT /ipsets/{name}` | `digest`, `comment?`, `rename?`, `confirm?` | `POST …/ipset` with `rename` |
+| `DELETE /ipsets/{name}` | `digest`, `confirm`: its name | `DELETE …/ipset/{name}`, never with `force` |
+| `POST`, `PUT`, `DELETE /ipsets/{name}/entries` | `digest`, `cidr`, `confirm?`; not for DELETE `nomatch?`, `comment?` | `POST …/ipset/{name}`; the others on `…/ipset/{name}/{cidr}` |
+| `POST /check` | `op`, that route's body and `pos` or `name` from its path | none; not audited; 120 a minute |
+
+`op`: `options`, `rule_add`, `rule_edit`, `rule_move`, `rule_delete`, `alias_add`, `alias_edit`, `alias_delete`, `ipset_add`, `ipset_edit`, `ipset_delete`,
+`entry_add`, `entry_edit`, `entry_delete`. A write answers `{ok, firewall}`: the guest's fresh `GET`, or `null` when it was saved and could not be read
+back. A new rule that is equal in every field to rule 0 is refused, 400 `invalid`: "the same rule is rule 0 already". `check` answers `{ok, confirm_needed, was_closed, inbound_after: {policy_in, accept_rules: [pos], closed_by: {pos, group}|null, filters_now, why, unfiltered_nics: [key]|null}}` or the refusal of the write.
+
+- **`digest`** is that of the list the change is about: options, rules, aliases, IP sets, or `entries_digest`. `null` where an empty list was seen. It
+  is compared with a fresh read (409 `changed`) and sent along where Proxmox takes one.
+- **A PUT replaces the whole object:** a field that is left out or null is removed. Only a rule's `icmp_type` stays; it cannot be set here.
+- **`confirm` is the guest's name** when, after the change, its firewall is on and nothing opens it for a new inbound connection, unless it surely accepted
+  none before either (`was_closed`, from the same fresh read; false when that cannot be told). The rules are taken in
+  Proxmox's order, a group's rules in the place of the rule that names it. An inbound ACCEPT opens when it is on, has no error and is not for a NIC
+  the guest does not have; the first inbound DROP or REJECT without any condition (macro, protocol, source, destination, port, ICMP type,
+  interface) ends that, also for a policy of ACCEPT. `accept_rules` are the rules that open; `closed_by` is the rule that ends it when nothing
+  opens before it (`group`: the security group it is in, or null), and null when only the policy closes the guest. A source or destination is no
+  condition when its addresses, networks and ranges together are all of IPv4 or all of IPv6 (`0.0.0.0/0`, `::/0`, `0.0.0.0-255.255.255.255`,
+  `0.0.0.0/1,128.0.0.0/1`), nor is an interface when it is the guest's only NIC. What stays a condition: see Limits.
+  **Names count as what they stand for** (`app/fwnames.py`), before the change and after it: an alias is its address, an IP set what its entries match (the narrowest entry decides, `nomatch` takes out).
+  So the name is also asked for when an alias, an entry or a new name of an IP set closes the guest; an alias that stands for `0.0.0.0/0` is every address; a rule whose IP set is empty opens nothing and is not in
+  `accept_rules`. When an inbound rule that is on names an object of the cluster, the cluster's aliases and those IP sets are read for it; when that fails the answer is 502 and nothing is sent.
+- **The lockout guard** (409 `lockout_guard` with `check`, `reason`, `fix`): `guard_not_set` (no `firewall_guard.console_sources` in `clusters.json`),
+  `cluster_not_whole` (not quorate, a node is offline in `cluster/status` or `cluster/resources`, or that could not be read; also when the answers contradict themselves: `nodes` is not the
+  number of node rows, a node comes twice, a node or a guest of `cluster/resources` is on a node without a row, or a node of `cluster/status` is not in `cluster/resources`; `reason` names the count, the guest or the node, and `fix` says what to do about it), `console_guest` (a running guest with an address in it, or with the address this API connects from), `console_guest_unknown` (a running guest whose
+  addresses could not be read, or this API's own address is not known because an endpoint is given by name; also a container whose addresses were not read for any reason, see below), `backend_unverified` (its node uses nftables, or that is not known, or a fault in one of its files keeps that node from loading any change, `app/fwload.py`). There is no way around it. While a node is
+  down no guest's firewall can be changed here. `write_blocked` is the same answer, up to 10 s old, or `writes_not_configured`.
+- **A container that Overvisor does not manage** (the policy under "Containers") is read only: 409 `not_managed` with `blocks`, as for every other change to a container; `write_blocked.check` is `not_managed` on
+  the page. A config that cannot be read counts as not managed, with `blocks: []`. The guard's own refusals about Overvisor and the cluster come first, the node's backend after it. In the audit's result line `guard` is `not_managed`.
+  The last check before a call (`lxcpolicy.check_call`) has the firewall's calls for a container with their parameters.
+- **`firewall_guard.console_guest`** in `clusters.json` (optional) states where Overvisor runs: a guest's number, or `"outside"` (on no guest of this cluster). With it:
+  a statement that cannot be right refuses every write of the cluster, `console_guest_missing`: a number that no guest of a fresh list has, or a guest that is stopped, is a template, is a VM whose `qmpstatus` is not
+  `running` (paused), or whose status could not be read (`status/current` of that guest is read for every write, but for a container that is silent, see below); the stated guest itself is refused, `console_guest`; a running VM whose addresses cannot be read passes, but not a
+  container. That is the only thing it loosens: `console_sources` is still required, an address of
+  Overvisor on another guest is still `console_guest` (also when it stands in an answer that is otherwise garbage), and so do all other checks still hold.
+- **A container that is silent** cannot be told, with `console_guest` or without. Silent means that its `status/current` or its addresses did not answer within 5 s, or that it is not asked: `app/ctstate.py` asks a
+  container that was silent once not again until the cluster's task list shows no running task for it (at the earliest after 10 s; after 60 s when that list cannot be read), however long the task runs and also when Proxmox would answer again. Until then its
+  firewall is refused, `console_guest_unknown`, and when it is the container that `console_guest` names, **every** firewall of the cluster, `console_guest_missing`. `reason` names the task when it is known, else it says that Proxmox gives no answer. An error, an
+  answer that cannot be read and one without an address (only loopback or link-local) are no silence, but refuse a container that is not stopped just the same, `console_guest_unknown`: it needs no guest agent to be asked. The guard uses nothing that was sent to Proxmox before the request: it waits for a read of the container that is open already, then sends its own.
+- **400 `invalid`** has `errors: {field: text}`; the text never repeats a value. Names (group, macro, reference, NIC) are checked against fresh reads.
+- **`ipfilter` is shown and not changed:** the option, and the IP sets `ipfilter-net<n>`, which limit the addresses that NIC may send from as soon as they
+  exist. Creating one, renaming to or from such a name, deleting one and changing its entries are 400 `invalid`. Its comment can be changed. The same for a guest's alias that an entry of such a set names: no other address, no
+  new name, no deletion. Nor does an alias get a name that such an entry uses, as a new one or by renaming: a bare `office` there means the cluster's alias until the guest has its own.
+- **409**: `changed`; `locked`; `moved`; `in_use` (also for a new alias or IP set, or a new name of one, that a rule of the guest, or for an alias an entry of its IP sets, names without a scope while it is the cluster's, or for an IP set SDN's: it would mean the guest's from then on) with `used_by: [{rule}|{ipset, cidr}]` (delete or rename; also an alias's address of the other IP version while a rule names the alias, then with those rules only: Proxmox leaves out a rule that mixes IPv4 and IPv6); `not_empty`; `confirm_needed` with
+  `was_closed` and `inbound_after` (nothing inbound would be accepted: `confirm` is the guest's name); `confirm_mismatch` (deleting an alias or IP set).
+- **504 `write_uncertain`**: the write may be saved. The connection broke after it was sent, or Proxmox answered 502, 503, 504 or 595 to 599 (then with
+  `upstream_status`; on these routes only): no digest is looked at, so it is never `changed`. Also when Proxmox answered 500, or another status that is no 4xx, in
+  other words than those of a stale digest, and the digest read again is not the one from before the write or cannot be read; `detail` then has Proxmox's
+  words. With the digest from before it is 502 `pve_refused`: nothing was saved. The next `GET` reads the guest's firewall afresh.
+- The audit's attempt line has the guard's standing answer as `params.guard` (up to 10 s old). The result line has `guard`: the fresh verdict on which the change
+  was made or refused, `passes` or the check's name, also when something later refused or failed; `not reached` when it ended before that. Beside it `basis`: `stated` when `console_guest` decided whether Overvisor runs on
+  this guest, `addresses` when the guest's status and addresses did; not there when that question was not what decided.
+- A write, and a `check` that answers `changed`, drop the API's copy of the guest's firewall: the next `GET` reads it again.
+- **`unfiltered_nics`**: the guest's NICs without `firewall=1`, `null` when the NICs could not be read. The firewall does not filter them, so everything still arrives there. The 409
+  `confirm_needed` names them. They do not change when the name is asked for. With `cluster_off`, `nic_off` or `unknown` in `why` its words begin "Once its firewall filters": until then everything may arrive.
+- Proxmox applies a saved change within about 10 seconds, so the page shows the new rules before they filter.
+- **Limits.** Writes of one guest wait for each other in the memory of one API process; the image starts one (`Dockerfile`, `--workers 1`). With two,
+  Proxmox's digest still refuses the second edit, move or deletion, but both could add their rule, alias, set or entry.
+  **The guest's name is not asked for** because of a DROP or REJECT that has a condition, also when the condition matches everything in practice: ports (`1:65535`), a protocol, a macro, an
+  ICMP type, an IP set of SDN (its entries are not read), addresses that leave out even one, or an interface when the guest has more than one NIC. Nor because of several
+  such rules that only together close the guest, like one per NIC.
+  **A new rule can be added twice** when Proxmox saves it only after this API has stopped waiting (30 s, `write_uncertain`), the firewall was read again before
+  that, and the person adds it once more: Proxmox has no digest for adding a rule. The same when the browser page is reloaded while the write is under way,
+  which forgets that it is. The two rules stand one above the other and do what one does. Every other change is refused by its digest or its name.
+  **Nobody is asked when something else closes the guest**: a NIC that is removed, or a security group that is changed in Proxmox. The next change does not ask either: the guest is closed already.
+  **Reads of one key can run beside each other**: each `invalidate` that a reader follows starts a new one, and the forgotten one runs to its end. The limits on writes and checks bound how many.
+
+### Changing the cluster's security groups, aliases and IP sets (FW-01 phase 3)
+
+`app/fwcluster.py` (routes, plans), `app/fwuse.py` (who uses an object, pure), `app/fwguard.py`. The path of a write is phase 2's, from `app/fwwrite.py`: the same gate, audit,
+digests, refusals and `check`. Paths below `/firewall`; `api/tests/test_fw03_contract.py` holds an example answer per route and refusal.
+
+| Route | Body | Proxmox call, below `cluster/firewall` |
+|---|---|---|
+| `POST /groups` | `digest`, `name`, `comment?` | `POST groups` |
+| `PUT /groups/{group}` | `digest`, `comment?` | `POST groups` with `rename`: the same name. A group cannot be renamed here |
+| `DELETE /groups/{group}` | `digest`, `confirm`: its name | `DELETE groups/{group}` |
+| `POST /groups/{group}/rules`; `PUT`, `DELETE …/{pos}`; `POST …/{pos}/move` | as for a guest | the same on `groups/{group}` |
+| `/aliases`, `/ipsets`, `/ipsets/{name}/entries` | as for a guest | the same on `aliases`, `ipset` |
+| `POST /check` | `op`, that route's body and `group`, `pos` or `name` from its path | none; shares the 120 a minute with the guests' `check` |
+
+`op`: `group_add`, `group_edit`, `group_delete` and a guest's without `options`. A write answers `{ok, firewall, objects}`, the last two always `null`: it does not wait for the page's
+data, and the page asks for it itself. A change that reaches the nodes also has `watch` (the next section). `check` answers `{ok, confirm_needed, guests: [{vmid, node, name}], closes: [the same]}`: who uses the object, and who accepts nothing new any more.
+
+- **What reaches a node** is judged by phase 4 (the next section) and refused without `firewall_guard.admin_sources`. An object reaches a node when a rule of the cluster or of a node names it, directly, through a security group or through an IP set; whether the
+  rule is on does not matter. `management`, `blacklist` and `local_network` always do, for every kind of object, and so does an alias inside one of these IP sets.
+- **The lockout guard** (409 `lockout_guard`), in this order: `guard_not_set`, `cluster_not_whole`, `console_guest_missing`, `writes_not_configured` as for a guest, but `console_guest_unknown` when `console_guest` names a container that is silent; `backend_unverified` (a node uses
+  nftables or that is not known, or the installed `pve-firewall` is not 6.0.x or `proxmox-firewall` not 1.2.x. The installed one is `OldVersion` in `apt/versions`; an update that waits, `Version`, changes nothing; or a fault, like the port `08080`, keeps a node from loading any change of its firewall, `app/fwload.py`: with `admin_sources` a change that
+  repairs it is let through); `usage_unknown` (some rule or IP set of the cluster, a node, a VNet or a guest could
+  not be read, or a node in Proxmox's list has a name that makes no sense, whatever the object); `reaches_vnet`; `console_guest`, `console_guest_unknown` for each guest that uses the object. No way around it. All of it is read afresh for every write and `check`.
+- **Names** are compared without regard to case. A bare name in a guest's rule or IP set is the guest's own object when it has one; in a security group's rule it is always the cluster's.
+- **A security group's rule** is `in` or `out` and has no interface. A rule that has one in Proxmox can be moved and deleted, not edited: without the interface it would match more.
+- **`confirm` is the object's name**, for every deletion and when the change closes a guest that may have accepted something: 409 `confirm_needed` with `closes`. The names in the rules count as what they stand for, as for a guest.
+- **409** `in_use` (also for a new IP set that a rule names without a scope while it is one of SDN's: Proxmox takes the cluster's first) has `used_by: [{level: cluster, rule}|{level: node, node, rule}|{group, rule}|{ipset, cidr}|{vmid, node, name, rule}|{vmid, node, name, ipset, cidr}]`; `not_empty` of a group `rules`: how many.
+- A write of the cluster's objects waits for every write of a guest that is under way, and the other way round.
+- **Limits.** What Proxmox or another program changes between these reads and the write is not seen. A guest or VNet that the read token may not see is not in Proxmox's lists, so its use is not
+  known and not reported (`docs/PVE-PRIVILEGES.md`). What counts as closing a guest has the limits named above.
+
+### Changing what reaches the nodes (FW-01 phase 4)
+
+`app/fwdoors.py` (plans, the judgement), `app/fweval.py` (the evaluator, pure), `app/fwaround.py` (its facts), `app/fwwatch.py` (the second check and the way back); the routes are in
+`app/fwcluster.py`, and the path of a write is that of phases 2 and 3. `api/tests/test_fw04_contract.py` holds an example answer per route, refusal and state.
+
+| Route, below `/firewall` | Body |
+|---|---|
+| `POST /rules`; `PUT`, `DELETE /rules/{pos}`; `POST /rules/{pos}/move` | as for a security group, without `confirm`. `iface` is refused: it would have to exist on every node. A `forward` rule can be moved and deleted, not edited |
+| `PUT /options` | `digest`, `policy_in`: `ACCEPT`, `DROP`, `REJECT`, or `null` for not set |
+| `POST /enable` | `digest`, `enable`, `confirm`: the cluster's name |
+| `POST /check` | `op`: also `cluster_rule_add`, `cluster_rule_edit`, `cluster_rule_move`, `cluster_rule_delete`, `cluster_options`, `enable` |
+
+- **A change is sent only when every check of the evaluator says `pass` for every node** on the configuration after it. `blocked` and `unknown` are both 409 `lockout_guard`, with `node`, `check`,
+  `link`, `verdict`, `by` and `doors` (every row that is not `pass`). There is no force. The same for phase 3's objects when a rule of the cluster or of a node, or Proxmox itself, uses them.
+- **While a door is shut already**, only a change that opens all of them is let through, and turning the firewall off. That needs nothing but the digest and the typed name.
+- **More refusals** (`check`): `guard_not_set` without `admin_sources`; `endpoint_unclear`: an address in clusters.json is a name, or no node has it; `endpoint_silent`: one does not answer
+  (not while the cluster's firewall is off and stays off: then nothing is checked afterwards);
+  `ha_moving` (turning on); `no_way_back`: what the change replaces holds a value that Overvisor does not send. 409 `watch_running`: the change before this one is still being checked. 409 `busy`: the network of a node was applied and it is not known yet that the node answers ("Changing the network of the nodes"); turning the firewall off is let through. 500
+  `state_failed`: the way back could not be written to the state volume, so nothing was sent.
+- **The facts are read for every change**, in one go, never from a page's cache. What is missing or contradicts itself is left out, and the evaluator says `unknown`.
+- **The audit** has a line `checked` between `attempt` and `result`, written before the call: how many checks passed.
+- **The second check.** After a saved change every address in clusters.json is asked for `cluster/status` every 3 s for 30 s. Each must answer, be quorate and see the same nodes online. After two
+  failures in a row the exact opposite is sent, once, with the digest of the list as it is then, and only while the list is exactly what the change made of it. The answer of the change says
+  `watch: {state: running, …}`; `GET /firewall/watch` says how it goes on, with the steps for a console when Overvisor cannot do it. Turning the firewall off is not checked: it closes no door.
+- **It survives a restart.** `firewall-watch-<cid>.json` on the state volume is written before the change is sent. After more than 10 minutes without the API nothing is taken back.
+- **Limits.** Not seen: a static route on a node, what changes between the reads and the write, and whether the admins reach SSH after the change (the second check asks port 8006 from Overvisor only).
+
+## Node networks and SDN (NET-01, SDN-01)
+
+What is read, with the read token, by any signed-in user. What changes a node's network, and what changes SDN, is in the next two sections. `app/netview.py` and `app/sdnview.py` read; `app/netstate.py`, `app/netdiff.py`, `app/netcarry.py`
+and `app/sdnstate.py` are pure. The answers are described, key by key, in `tests/test_net01_contract.py` and `tests/test_sdn01_contract.py`.
+
+| Route | Proxmox call(s) | Cache TTL |
+|---|---|---|
+| `GET /network` | per online node `nodes/{node}/network?type=include_sdn`; `cluster/status`, `cluster/resources`, `cluster/config/nodes`, `cluster/options`, `storage`, `cluster/sdn/zones` and `vnets` (`pending=1`); the guest reads of `GET /firewall/guests` | 30 s |
+| `GET /network/sdn` | those that it needs of `GET /network`; per VNet `subnets` (`pending=1`, and `running=1` where that leaves a question); for a zone with an error `nodes/{node}/sdn/zones/{zone}/content`; `cluster/sdn/controllers`, `fabrics/all`, `route-maps/entries`, `prefix-lists`, only to count what waits | 30 s |
+| `GET /network/sdn/dry-run/{node}` | `cluster/sdn/dry-run?node=`, only when somebody asks for it | 5 s |
+
+- **A waiting value is never given as the running one**, nor the other way round. What could not be read is `null` or `unknown` and has a row in `errors`.
+- **Secrets** are cut out of interfaces files, comments, aliases and FRR's configuration, and the place is marked `<redacted>`. Of a line that runs a command only the command's name is left.
+- **Not known:** routes, what a command in the file does, interfaces that stand only in `interfaces.d`, further portals of an iSCSI target.
+
+## Changing the network of the nodes (NET-01)
+
+`GET /network` reads every node's interfaces and says what each one carries (`app/netview.py` reads, `app/netstate.py`, `app/netcarry.py` and `app/netdiff.py` decide; read token, any signed-in
+user, 30 s). Everything below changes something, or prepares a change. This is the contract.
+
+**Off by default.** It needs `"node_config": true` in the cluster's entry of clusters.json, and the role OvervisorNode (Sys.Modify on `/nodes`) for the ops token:
+`scripts/overvisor-token.sh ops --node-config` with the usual options. Without the key every route that writes answers 403 `node_config_off`; without the role Proxmox's 403 is shown as 403
+`node_privilege`. Admins only. That holds for every route below but two: `GET /network/{node}/staged` answers any admin without the key too, and `GET /network/watch` everybody.
+
+Proxmox has two steps. A change is **staged** in a second file; **applying** puts everything that is staged on the node in force, whoever staged it. There is no way back from an apply: a node that is
+cut off is repaired on its own console.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /network/{node}/check` | `{digest, op: create\|change\|delete, iface?, type?, values?}` | `{ok, refused, warnings, before, after, name}`; sends nothing |
+| `POST /network/{node}/interfaces` | `{digest, type, iface?, values}` | `{ok, digest, staged: [interface]}` |
+| `PUT /network/{node}/interfaces/{iface}` | `{digest, values}` | the same |
+| `DELETE /network/{node}/interfaces/{iface}` | `{digest}` | the same |
+| `GET /network/{node}/staged` | | `{digest, text, interfaces, refused, warnings, recovery: [{text, command, lines}], silent_ways, nothing}`, for admins |
+| `DELETE /network/{node}/staged` | `{digest, confirm}` | `{ok}`; throws away everything that is staged, also what somebody else staged |
+| `POST /network/{node}/apply` | `{digest, confirm, silent_ways?}` | `{ok, watch}` |
+| `GET /network/watch` | | `{watch: null \| {kind, node, nodes, silent, state, started, since, by, detail, recovery}}`, for a viewer too (`kind: sdn`: see "Changing SDN"). `state`: `running`, `applied`, `no_answer`, `failed`, `ended`. Beside `watch: null` there is `blocked: text` when the record of the last apply cannot be read, and only then |
+| `POST /network/watch/end` | `{confirm}` | `{ok, watch}`; stops waiting for a node that does not answer. Only in the state `no_answer`, else 409 `not_waiting`. `confirm` is the name of that node. The state is `ended` then |
+
+- `digest` is `edit.digest` of the node in `GET /network`: SHA-256 over Proxmox's raw answer, with a key of this process, because a viewer sees it and must not be able to try out what was cut out of the
+  text. After a restart an old one is `changed`. `confirm` is the node's name. `active`, `exists` and `altnames` are not in it: Proxmox's web API gives them as they were when it last read the file, so they
+  change by themselves. For the same reason nothing is allowed because an interface is said to be down. An interface that is said to be up and is not is not judged, and comes up with the apply.
+- `values` are complete. Only for something new may `mtu`, `comment`, `cidr`, `cidr6`, `vids`, `hash` and `primary` be left out. Unknown fields and wrong values are 422 `invalid` with `errors: {field: text}`.
+- `before` and `after` of `check` have the keys of `values`. `before` is `{}` for something new, `after` is `{}` for a deletion, and both are `{}` when the refusal is `read_only` or `exists` and nothing else was judged.
+- `refused` and `warnings` are lists of `{code, text}`. The guard (`app/netguard.py`, pure) looks at what runs, what is staged and what would be staged afterwards, and says no when it cannot tell:
+
+| Code | Refused because |
+|---|---|
+| `carries` | the interface, or one below or above it, carries management, corosync (also the way to the quorum device), storage (also one that is disabled or for other nodes), backup, SDN or something unknown; or it has a line that Overvisor does not know; or its subnet holds the gateway or another node's address, or overlaps `console_sources` or `admin_sources`; or it has an address, and `firewall_guard` does not name both of these. A line that Overvisor does not know counts also for the interface that it names, or in whose subnet an address in it is. **Apply:** the same for an interface that nobody changes and that the apply would only bring up. A network card that belongs to nothing: see `no_use` |
+| `console_guest` | the guest that Overvisor runs on is on it (`firewall_guard.console_guest`). Also when that guest is not in the cluster, is a template or does not run, for then nobody knows where Overvisor is. Also when its way out goes, see `guests_cut_off` |
+| `member_busy` | a new port or slave has an address, a gateway or a VLAN on it, belongs to another interface, or carries anything. A bridge takes cards, bonds and VLANs (`vmbr1` on `bond0.20`), but no VLAN that stands on the bridge itself; a bond takes cards only. Also for a new VLAN on a card that becomes a port or slave with the same apply: apply one of them first |
+| `address_taken`, `address_pulls` | a new address is taken, or its subnet holds an address that the node needs or overlaps another subnet of the node. Another node's address is needed unless its interface carries nothing, or only migrations: then only the same address is refused, and so is that of a container. The nodes' DNS servers (`nodes/{node}/dns`) are needed too, but one that is in a subnet of this interface already, in what runs and in what is staged, refuses only its own address. Also when `firewall_guard` does not name both `console_sources` and `admin_sources` |
+| `in_use` | something to be deleted is used by an interface, a guest, a template or an SDN zone; or an SDN zone uses the name of something new already, and the apply would bring that zone up too |
+| `tagged_guests` | "VLAN aware" of a bridge goes on or off while a running guest on it has a VLAN: the guest would stay in its old helper bridge, or land in the untagged network. With the guests' names. Stopped guests do not count |
+| `mtu` | larger than below it, or smaller than above it; no MTU counts as 1500 |
+| `read_only`, `exists` | the interface has a setting that Overvisor does not change; the name is taken, or a guest runs on a bridge of that name that Proxmox does not list, or another VLAN has the same number on the same card |
+| `rewrites` | Proxmox would also change other interfaces, which the text names, because it writes the whole file anew. Not for what is staged already |
+| `partial`, `node_offline`, `no_quorum` | something could not be read, or the cluster is not whole. **Apply:** also when no address in clusters.json is one of a node, or when the node answers by none of them now, for then nobody could be asked afterwards |
+| `not_understood`, `hidden` | apply only: the difference has a line that no change of an interface explains, also an `auto` line of an interface that Proxmox does not list; or a secret |
+| `ha`, `moving`, `sdn_waits`, `nothing`, `busy` | apply only: an HA resource that is not stopped, disabled or ignored is on the node, HA moves one anywhere, or the node's HA service is still `active` (its watchdog is on); a migration runs in the cluster, or another reload on the node; something of SDN is staged; nothing is staged; the firewall's check still runs. `busy` also in `check` |
+
+| Code | Warning |
+|---|---|
+| `guests` | guests are on it; with their names. They keep their network while it changes (tried), so the text does not say that they lose it |
+| `guests_cut_off` | guests on it lose, or may lose, their way out of the node for good: a port of their bridge goes, what the bridge stands on changes, another VLAN takes the number of theirs, or "VLAN aware" or `vids` changes and does not let their VLAN through. A VLAN that the bridge does not let through now either is not lost by a change of something else. With their names |
+| `console_guest_unknown` | there are guests on it, and `console_guest` does not say on which one Overvisor runs |
+| `migration` | it carries migrations; or no interface of the node has an address in the migration network yet |
+| `comes_up` | an interface that is down now and that the apply brings up too |
+| `other_nodes` | the subnet of the new address has an address of another node in it that carries nothing important |
+| `no_use` | a card, VLAN or bond is up, and Proxmox knows no use of it. An address that somebody set by hand is not seen. **For a card this is the refusal `carries` (or `member_busy`), also when it is said to be down,** unless every address of management, corosync, storage and backup of this node is found on a listed interface: the node's own addresses on it, a server in its subnet or behind its gateway. A server given by name, any iSCSI storage, and a storage for which Proxmox names no server (Ceph on the nodes themselves: `rbd` or `cephfs` without `monhost`) refuse; the text says which |
+| `autostart_off` | it does not start with the node any more, and guests or other interfaces use it; with their names |
+| `way_silent` | `staged` only: one of the ways by which Overvisor asks the node after an apply does not answer now already. The text names it. It is left out afterwards, else the node would be said to be cut off by the apply, and `detail` of the watch names it. See `silent_ways` |
+| `loop` | a second card, bond or VLAN goes into a bridge: two ways into the same network make a loop, and Overvisor cannot see where a card is plugged in |
+
+- **`silent_ways: [text]`** of `staged` are the ways behind the warnings `way_silent`, `[]` when all answer. **The apply sends back the list of the very answer that the person saw**, unchanged. It asks all ways once more: when one is silent
+  that is not in the list, nothing is applied and the answer is 409 `changed`, whose text names the way. A body without `silent_ways` counts as `[]`. A way that answers again is no reason to refuse.
+- `recovery`: in `lines` a line with `+` or `-` in front is changed, and a line that begins with two spaces only shows the place. The step's text says it: "The lines without a sign show the place." What came up with the apply
+  although nobody changed it has a step of its own after `ifreload -a`: "eno5.50 came up too: take it down.", `ifdown eno5.50`.
+- What a check or a write reads, fresh each time: the reads of `GET /network`, `cluster/config/qdevice`, and `nodes/{node}/dns` of each node; `staged` and `apply` also `nodes/{node}/status` by each address in clusters.json, `cluster/ha/status/current`, `cluster/tasks` and what waits in SDN. Throwing away reads the node's network only. `check` and `staged` have a budget of their own: 120 a minute for each person, then 429.
+- The menus come from `edit` in `GET /network`: of a node `{can, code, why, digest}`, of an interface `{can, code, why, delete, delete_code, delete_why}`; the codes are under "Changing SDN". They come from the page's own reads. They do not know the guard's addresses, `console_guest`, the quorum device and storages that are off, so they may say yes where `check` says no.
+- Every write and every 409 makes the API forget its copy of `GET /network`: the next read has the present digest.
+- Status codes: 409 `changed` (somebody else was quicker), `refused` (with the list), `busy` (an apply is being watched, or the record of the last one cannot be read: the text names the file), `not_waiting`, `confirm_mismatch`; 502 `staged_differs` with `differs` (something else was staged at the
+  same moment; nothing is taken back); 504 `write_uncertain` (no answer; it is not sent again); 500 `state_failed` (the record of the apply, or that it is not waited for, could not be written: nothing was sent); 503 `writes_not_configured` (no ops token).
+
+**After an apply** `app/netwatch.py` asks the node itself (`nodes/{node}/status`), through another node and by its own address, over a new connection each time. `applied`: both answered three times in a row
+after the end of the task was read (10 seconds after the call when it is not known) and nothing is staged any more; a task that says "OK" is not enough. `no_answer`: 60 seconds without that; it is asked on until it
+answers, or until an admin ends it (`ended`: nobody is asked any more, and the recovery steps stay). `failed`: the task failed and the node answers, or the change is still staged, or the task still runs after 10 minutes, or the node is not in the cluster any more. While it is `running` or
+`no_answer` no node of the cluster takes a change of its network, and the cluster's firewall takes none either (409 `busy`), but it can be turned off. The record is `net-watch-{cluster}.json` in the state directory, written before the call, and survives a restart. A day after it has ended `watch` is `null` again, and the next apply replaces it at once: the recovery steps go with it.
+
+## Changing SDN (SDN-01)
+
+Zones of type Simple, VLAN, QinQ and VXLAN, their VNets and subnets. This is the contract. `app/sdnwrite.py` has the routes, `app/sdnguard.py` (pure) says no, `app/sdnwatch.py`
+looks afterwards whether every node answers.
+
+**Off by default.** It needs `"sdn_config": true` in the cluster's entry of clusters.json, and the role OvervisorSdn (SDN.Allocate on `/sdn`) for the ops token: `scripts/overvisor-token.sh ops --sdn-config` with the usual
+options. Without the key every route that writes, and `check`, answers 403 `sdn_config_off`; without the role Proxmox's 403 is shown as 403 `sdn_privilege` with `command`. It does not depend on `node_config`. Admins only.
+
+Proxmox has two steps here too. A change is **staged** for the whole cluster; **applying** puts everything that is staged in force, whoever staged it, and **every node loads its network again, all at the same time**. There is no way
+back from an apply. A rollback throws away what is staged and undoes nothing that was applied.
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /network/sdn` | | as before, and `edit: {can, code, why, digest, lock_left, lock_command}`; in each zone and VNet `edit: {can, code, why, delete, delete_code, delete_why}` (the codes: below); in each subnet such an `edit` too and, beside it, `id`: its name for the path ("office-10.20.50.0-24") |
+| `POST /network/sdn/check` | `{digest, op: create\|change\|delete, kind: zone\|vnet\|subnet, id?, vnet?, type?, values?}` | `{ok, refused, warnings, before, after, keeps, id}`; writes nothing |
+| `POST /network/sdn/zones` | `{digest, id, type, values}` | `{ok, digest}` |
+| `POST /network/sdn/vnets` | `{digest, id, values}` | the same |
+| `POST /network/sdn/vnets/{vnet}/subnets` | `{digest, values}` | the same |
+| `PUT /network/sdn/zones/{id}`, `/network/sdn/vnets/{id}`, `/network/sdn/vnets/{vnet}/subnets/{id}` | `{digest, values}` | the same |
+| `DELETE`, the same three | `{digest}` | the same |
+| `GET /network/sdn/staged` | | `{digest, objects, nodes, refused, warnings, recovery, silent_ways, nothing}`, for admins, read now |
+| `DELETE /network/sdn/staged` | `{digest, confirm}` | `{ok}`; the rollback: throws away everything that waits in SDN, also what somebody else staged |
+| `POST /network/sdn/apply` | `{digest, confirm, silent_ways?}` | `{ok, watch}` |
+| `GET /network/watch`, `POST /network/watch/end` | | see below: one watch per cluster, for a node's network and for SDN |
+
+- `digest` is `edit.digest` of `GET /network/sdn`: over Proxmox's lists of zones, VNets, subnets, controllers, fabrics, route maps and prefix lists with what waits, with a key of this process. `null` when one of them could not be read; then
+  nothing can be changed. `confirm` is the **cluster's id**. A write's answer has the new digest.
+- **`lock_left: text` and `lock_command: text`** stand together in **every** answer of a write, `ok: true` or an error of any status, after which Overvisor could not release Proxmox's lock: nobody can change SDN then, in Proxmox neither. They say nothing about
+  whether the write was made. `lock_command` is the line for a node's console. Overvisor tries again every 30 seconds, before its next write, at the end of the watch and when it starts. In `GET /network/sdn` they are in `edit`, `null` while no lock is
+  left; also for a lock of which Overvisor got no answer and so does not know whether it holds it (the text says which). While Overvisor holds one, `edit.can` is false with the code `locked`; while it does not know, `can` stays true, for the next write finds out.
+- **`code` stands beside each `why`**, in `edit` of `GET /network/sdn` and of `GET /network`, `delete_code` beside `delete_why`; `null` when the text is. Show the text, decide by the code:
+
+  | `code` | |
+  |---|---|
+  | `off` | `sdn_config` or `node_config` is not set for this cluster |
+  | `writes_not_configured` | the ops token is not installed |
+  | `busy` | an apply is being watched, or the record of the last one cannot be read |
+  | `locked` | SDN only: Overvisor still holds Proxmox's lock; with `lock_left` |
+  | `node_offline`, `no_quorum`, `partial` | a node is offline, the cluster is not quorate, something could not be read |
+  | `read_only` | this object is not changed here, or it waits to be deleted |
+  | `in_use`, `carries` and the other codes of `refused` | this object: as in `check` |
+
+  Whether the ops token has the role is not known here: only a write says it (403 `sdn_privilege`, `node_privilege`).
+
+**Values.** Complete, closed shapes; an unknown field or a wrong value is 422 `invalid` with `errors: {field: text}`. Only for something new may a field that can be `null` or `false` be left out.
+
+| | Fields |
+|---|---|
+| zone, each type | `nodes: [name]\|null` (null: all; never empty), `mtu: 1280 to 65520\|null` |
+| `simple` | nothing more |
+| `vlan` | `bridge` |
+| `qinq` | `bridge`, `tag` 2 to 4094, `vlan_protocol: "802.1q"\|"802.1ad"\|null` |
+| `vxlan` | `peers: [address]`, at least two |
+| VNet | `zone`, `tag: int\|null` (VLAN, QinQ: 1 to 4094, required; VXLAN: 1 to 16777215, required; Simple: null), `alias: str\|null` (1 to 256 of letters, digits, `_`, space and `()*+,-./:;<=>?@[]^`), `vlanaware`, `isolate_ports` |
+| subnet | `cidr` (a network, at least /8 or /16, at most /30 or /126), `gateway: address in it\|null`, `snat` (only with a gateway, only in a Simple zone) |
+
+- The id of a zone or VNet: 2 to 8 letters and digits, a letter first; another one is 422 with `errors: {id}`, in `check` as in the write. That of a subnet is made by Overvisor, `<zone>-<net>-<prefix>`; `check` answers it as `id`, and a create does not send it. Id, type, a VNet's `zone` and a subnet's `cidr` never change:
+  they are sent as they are, else 422.
+- `before` and `after` have the keys of `values`; `{}` for something that is not there on that side. `before` is what is staged now, else what runs. Both are `{}` when nothing but the request itself was judged (`read_only`, `exists`).
+- `keeps`: Proxmox's names of the settings of this object that Overvisor does not know or change (`dhcp`, `dns`, `vxlan-port`). They are not sent and stay as they are.
+- `staged`: `objects: [{kind, id, vnet, state: new|changed|deleted, before, after, also}]` (`before` is what runs; `also: [name]`: Proxmox's names of the settings that wait on this object and that Overvisor does not show, such as `dhcp` or
+  `dhcp-range`, usually `[]`, and always for an object that is deleted, for they go with it. `before` and `after` can be the same then). **For a zone `before` and `after` also have `type`** (`simple`, `vlan`, `qinq`, `vxlan`, or another word of Proxmox;
+  `unknown` when it cannot be told): somebody may have deleted a zone in Proxmox and made it again with another type, which is `changed`. In `check` they do not have it, for Overvisor does not change it; `nodes: [{node, read, interfaces, changes, not_shown}]`, every node. `read: false`: its dry run could not be read, so `interfaces` is `null` and `changes` is only what Overvisor itself expects there; `refused` has a `partial` then. `interfaces` is the text of Proxmox's dry run with its secrets cut out,
+  or null. **Proxmox's dry run leaves out subnets that wait**: what an apply would write for them stands in `not_shown: [text]`, and `changes` is true for them too. `recovery: [{node, steps: [{text, command, lines}]}]`, for each node with `changes`;
+  the lines as for a node's network, in the words of this node's own dry run. A line of which only the node knows the value, while its dry run could not be read, ends with `…`. With `nothing: true` all lists are empty, and only then. `silent_ways`: as for the network of a node.
+
+`refused` and `warnings` are lists of `{code, text}`. The guard judges every node on which the zone is, in what runs, in what is staged and in what would be staged then:
+
+| Code | Refused because |
+|---|---|
+| `tag_taken` | the VLAN of the VNet, or the outer one of a QinQ zone, is in use on a node: an interface has the name that Proxmox would use (`vmbr0.30`, `vmbr0v30`, `eno1.30`), or a VLAN with this number is on the bridge or on what it stands on, or a running guest on a bridge that is not VLAN aware has this tag, or another VNet or QinQ zone has it on the same bridge. Also VLAN 1 on a VLAN-aware bridge, a number that another VNet of the same QinQ zone has (the outer number is asked for with each new or changed VNet too, for an empty zone writes nothing on a node and its first VNet brings the number there), and the number of another VXLAN VNet. **A node whose management is on `vmbr0.30` would lose it to the VNet.** Also when a name would be longer than Linux takes |
+| `bridge_protocol` | a QinQ zone with a `vlan_protocol` on a VLAN-aware bridge: Proxmox then changes the protocol of the **whole** bridge, and every other VLAN on it stops working. Leave it null. Also when such a zone, made in Proxmox, would go from a node: its last VNet is deleted or moved, or its nodes, bridge or protocol change. The protocol of the bridge would change back |
+| `address_taken`, `address_pulls` | the gateway of a subnet in a Simple zone becomes an address of every node of the zone. It is taken, or its subnet holds an address that a node needs, or overlaps another subnet of a node or of SDN. The nodes' DNS servers are needed addresses too, but one that is in a subnet of this VNet already refuses only its own address. Also when `firewall_guard` does not name both `console_sources` and `admin_sources` |
+| `carries` | the way to management, corosync, a storage or a backup server is over this VNet, or would change; or what the VNet carries is not known. The second is not asked of a VNet that does not run yet. Nor is it a refusal that a zone names a bridge that the node does not have, when the bridge or the nodes of such a zone are changed, or when it, its VNets or their subnets are deleted, and no guest and no interface of a node uses them. When only the nodes of such a zone change, those on the nodes that keep it do not count. And such a zone is no reason to refuse a change of a VNet or a subnet in a Simple zone, which has no bridge |
+| `no_bridge` | a node of the zone does not list the bridge, or it is no Linux bridge |
+| `in_use` | a zone with VNets, a VNet with subnets; a VNet that a guest or template has a network card on, or whose zone leaves the node of such a guest, or that somebody has moved in Proxmox to a zone that is not on that node; a VNet that goes, or leaves a node, while an interface of that node stands on it (a VLAN `staff.5`, a bridge with that port; with the guests on it); a firewall rule, an alias or an IP set names the VNet or its subnet, or the VNet has firewall rules of its own |
+| `tagged_guests` | "VLAN aware" of a VNet goes on or off while a running guest on it has a VLAN |
+| `mtu` | larger than the bridge's on a node; VXLAN: larger than the smallest network card's minus 50 |
+| `exists` | the name is taken, or a VNet has one that belongs to a network card, a bridge or Linux (`vmbr0`, `eno1`; `vlan30` and `br10` are free when no node has such an interface; a zone may have any), or something of this name still runs and waits to be deleted |
+| `read_only` | an EVPN zone and what is in it; an object that waits to be deleted; a VXLAN zone on a fabric; a QinQ VNet without a tag; a value that Overvisor cannot read; a zone with a setting of which Overvisor does not know what it does on a node (a VRF of its own, static routes, a multicast address), and what is in it |
+| `not_possible` | Proxmox does not take it: a VLAN-aware VNet with subnets |
+| `console_guest` | the guest that Overvisor runs on is on the VNet, or on a bridge that gets a VLAN with its number; or `firewall_guard.console_guest` names one that cannot be it |
+| `partial`, `node_offline`, `no_quorum` | something could not be read, or the cluster is not whole. **Apply:** also when a node answers by none of the addresses in clusters.json now |
+| `not_offered` | apply and rollback: controllers, fabrics, route maps or prefix lists wait, or something of an EVPN zone. Apply also when there is an EVPN zone at all, and when a setting of DHCP, DNS or IPAM waits (`dhcp`, `dhcp-range`, `dhcp-dns-server`, `dns`, `reversedns`, `dnszone`, `dnszoneprefix`, `ipam`): the text names object and setting. Those of an object that is deleted go with it and do not count |
+| `node_staged` | apply only: a node has a staged change of its own network, which would go along |
+| `not_understood`, `hidden` | apply only: a node's dry run has a line that what waits does not explain, or lacks one that it should have; or a line with a secret. Two cases have a text of their own, one row in place of the lines: the dry run says that nothing changes, though something should (the file was repaired by hand); and a zone's missing bridge has come, so that Proxmox writes the zone with this apply. Both say to apply in Proxmox |
+| `ha`, `moving`, `nothing`, `busy` | apply only (`busy` also in `check`): as for the network of a node, for every node with a difference |
+
+| Code | Warning |
+|---|---|
+| `guests` | guests are on the VNet, or on a bridge of a node that stands on it, whose network changes; with their names. Not for another alias, nor when only the nodes of the zone change |
+| `forwarding` | the nodes named here get the gateway's address and forward traffic for the subnet from then on, with SNAT when it is on; or they have the address already and only SNAT starts |
+| `snat_off` | SNAT of a subnet that runs is turned off: "SNAT for 10.20.50.0/24 stops: its guests may lose their way out." |
+| `not_a_peer` | nodes of a VXLAN zone that have none of its peers' addresses. They get the tunnel too, with the address by which they reach the peers, but the peers do not know them |
+| `zone_error` | a zone has an error now and is not touched |
+| `not_in_dry_run` | what the apply writes and Proxmox's dry run does not show; one row for all nodes with the same number of lines |
+| `also_waits` | `staged` only: a setting waits that Overvisor does not show and that is none of DHCP, DNS and IPAM; with object and setting |
+| `has_already` | `staged` only: what waits only takes lines away and the file of this node does not have them any more, so nothing changes in it (`changes: false`, no `recovery`): as after the way back by hand, when the change was undone in Proxmox too |
+| `way_silent` | `staged` only: as for the network of a node, for each of the nodes; with `silent_ways` |
+| `console_guest_unknown`, `migration`, `comes_up`, `other_nodes` | as for the network of a node |
+
+**The lock.** Each write takes Proxmox's lock on SDN, reads everything again under it, compares, judges, writes, reads what was saved and releases the lock, also after an error. Its token is in `sdn-lock-{cluster}.json` in the state directory before it is used.
+Overvisor never sends `force`. Status codes beside those of a node's network (409 `changed`, `refused`, `busy`, `confirm_mismatch`; 502 `staged_differs` with `differs`; 504 `write_uncertain`; 500 `state_failed`):
+
+| Status, `error` | |
+|---|---|
+| 409 `locked` | somebody else holds the lock; `detail` has Proxmox's words, without the place in Proxmox's code. Or Overvisor holds one of an earlier write that it still cannot release: then `lock_left`, `lock_command` and the same as `command`. When it may be a lock of Overvisor's own whose token was lost, `command` has the line for a node's console: `pvesh delete /cluster/sdn/lock --force 1` |
+| 504 `lock_unknown` | no answer came to the request for the lock: nothing was changed, but the lock may be held now. With `command` |
+
+**The watch.** `GET /network/watch` answers `{watch: null | {kind: node|sdn, node, nodes, silent, state, started, since, by, detail, recovery}}`. For `kind: sdn` `node` is null, `nodes` are all nodes of the cluster, `silent` those that did not answer
+in the last round, and `recovery` is `[{node, steps}]`; for `kind: node` `nodes` has that one node and `recovery` is the list of steps, as before. SDN is `applied` when every node has answered three rounds in a row after the tasks have ended
+(`reloadnetworkall`, and `srvreload` of each node), nothing waits any more, no node's dry run has a difference, and every zone is good on every node where it runs. Up to 90 seconds are given for that; then `failed` names node and reason ("missing vmbr9"). A task that is in no list is waited for as long;
+`detail` of `applied` names the nodes whose loading nobody saw end, and the ways that were silent before the apply and so were not asked. A zone
+that had an error before and was not touched does not count, but `applied` names it with its nodes ("The zone zbad still has an error on node3, as before") and then does not say that every zone runs. Zones with the same reason are named together.
+When a node had not answered and then answers without what was applied, as after a repair by hand, `failed` begins with "Every node answers again. node3 does not have what was applied: undo it in Proxmox (step 6)", with the number of the last step in its `recovery`. `POST /network/watch/end` takes the cluster's id as `confirm` for `kind: sdn`. While it is `running` or `no_answer` no network of a node and nothing of SDN is changed, and of the cluster's firewall nothing but turning it off.
+
 ## Write routes (ACT-01)
 
 Admin only. Each one: checks the request (below), re-reads what it guards from Proxmox with the read token, writes the
@@ -667,7 +1094,7 @@ The same check refuses every path with an empty, `.` or `..` segment.
 ## Audit log
 
 `OVERVISOR_AUDIT_DIR/audit-YYYY-MM.jsonl` (UTC month; on the Docker host: `/var/lib/overvisor/audit`, owner 10098, 0750),
-and the same lines on stdout (logger `overvisor.audit`). Two lines per write: `attempt` before Proxmox is called,
+and the same lines on stdout (logger `overvisor.audit`). Two lines per write (three when it reaches the nodes' firewall, see there): `attempt` before Proxmox is called,
 then the result (the same fields plus `result`: status, and `upid` or `error`), linked by `id`:
 
 ```json
@@ -704,7 +1131,7 @@ Status codes:
 | 500 | `audit_failed` | The audit line could not be written; Proxmox was not called. |
 | 502 | `pve_refused` | Proxmox refused a write (its message in `detail`). |
 | 503 | `writes_not_configured` | No ops token file. |
-| 504 | `write_uncertain` | A write was sent and no answer came back; it was not repeated. For the create of a container `detail` also names its node and ID. |
+| 504 | `write_uncertain` (+ `upstream_status`) | A write was sent and no answer came back, or for a guest's firewall (FW-01, with the status) one that does not say whether it was saved; it was not repeated. For the create of a container `detail` also names its node and ID. |
 | 504 | `container_no_answer` | Proxmox did not answer for the config of this container within 5 s, and nothing usable is cached. The cluster is not down. |
 | 502 | `pve_unauthorized` (+ `upstream_status`) | Proxmox answered 401 or 403: the token is wrong or revoked. |
 | 502 | `pve_error` | Any other 4xx from Proxmox. |
@@ -731,7 +1158,7 @@ Status codes:
 | `PVE_OPS_TOKEN_ID` | `overvisor-ops@pve!console` | The write token. Must differ from `PVE_TOKEN_ID`. |
 | `PVE_OPS_TOKEN_FILE` | `/run/secrets/pve_ops_token` | Its secret. Missing or unreadable at start: the API starts, writes answer 503, `/me` says `writes: false`. Read again before every write. |
 | `OVERVISOR_AUDIT_DIR` | `/var/lib/overvisor-api/audit` | Where the audit files go. |
-| `OVERVISOR_STATE_DIR` | `/var/lib/overvisor-api/state` | PROV-01: saved SSH public keys and jobs. |
+| `OVERVISOR_STATE_DIR` | `/var/lib/overvisor-api/state` | PROV-01: saved SSH public keys and jobs. FW-01: `firewall-watch-<cid>.json`. |
 | `OVERVISOR_SITE_FILE` | `/etc/overvisor/site.json` | GEN-01: tags, time zone, `source_url` and the rest of this deployment's policy ([docs/CONFIG.md](../docs/CONFIG.md)). Required. |
 | `OVERVISOR_CLUSTERS_FILE` | `/etc/overvisor/clusters.json` | CLU-01: the cluster registry. Absent or empty: one cluster from the `PVE_*` variables. |
 | `OVERVISOR_CLUSTER_ID`, `OVERVISOR_CLUSTER_NAME` | (required without a registry), the id | That cluster's id, in every URL and audit line, and its name. |
@@ -748,7 +1175,8 @@ secret.
   they go straight to the caller. When every healthy endpoint fails, the penalised ones are tried last, oldest
   penalty first. Each skip is logged to stderr with its reason.
 - **Cache.** Per-route TTLs (table above). One fetch per key at a time (single-flight): callers waiting on the same
-  key share it, and a caller that disconnects does not cancel it. If the cluster is unreachable, the last value is
+  key share it, and a caller that disconnects does not cancel it. What a write drops is forgotten also while it is being fetched: that fetch ends for
+  those who waited already, is not stored, and who asks after the write gets a new one. If the cluster is unreachable, the last value is
   served with `"stale": true` for up to 60 s after it expired. After that the route answers 503. A 401 or 403 is
   never hidden behind stale data.
 - **Access log.** One JSON line per request on stdout. Fields: time, user and oid (from the verified ID token), auth

@@ -383,15 +383,16 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
 
     @app.exception_handler(PveWriteRefused)
     async def _pve_refused(_r, e: PveWriteRefused):
-        body = {"error": "pve_refused", "upstream_status": e.status, "detail": e.message}
+        body = {"error": "pve_refused", "upstream_status": e.status, "detail": e.message, **e.more}
         if e.errors:
             body["errors"] = e.errors
         return JSONResponse(body, status_code=502)
 
     @app.exception_handler(PveWriteUncertain)
     async def _uncertain(_r, e: PveWriteUncertain):
-        return JSONResponse({"error": "write_uncertain", "detail": "The request reached Proxmox but no answer came "
-                             "back. It was not sent again: check the task list before retrying." + (f" {e.note}" if e.note else "")}, status_code=504)
+        detail = e.detail or "The request reached Proxmox but no answer came back. It was not sent again: check the task list before retrying."
+        return JSONResponse({"error": "write_uncertain", **({} if e.status is None else {"upstream_status": e.status}),
+                             "detail": detail + (f" {e.note}" if e.note else ""), **e.more}, status_code=504)
 
     @app.exception_handler(AuditError)
     async def _audit(_r, _e):
@@ -476,40 +477,42 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         return cfg
 
     async def audited(request: Request, who: Identity, target: dict, params: dict | None,
-                      run: Callable[[AuditRecord], Awaitable[tuple[int, dict]]], *, vmid: int | None = None):
+                      run: Callable[[AuditRecord], Awaitable[tuple[int, dict]]], *, vmid: int | None = None,
+                      extra: dict | None = None):
+        """extra: more for the result line, whatever its status; `run` may fill it (FW-01: the lockout guard's verdict)."""
         route = getattr(request.scope.get("route"), "path", request.url.path)
         record = ctx.auditor.begin(user=who.user, oid=who.oid, route=route, method=request.method, target=target,
                                    params=params)  # raises AuditError → 500, before anything reaches Proxmox
         try:
             status, body = await run(record)
         except WriteRefused as e:
-            record.finish(e.status, error=f"{e.error}: {e.detail}")
+            record.finish(e.status, error=f"{e.error}: {e.detail}", extra=extra)
             # LXC-01: a conflict says that what the page showed is old, so what it reads next must be fresh. Only this one: another refusal
             # says nothing about the guest's entries, and clearing also drops the lists that everyone's pages share.
             if e.error == "conflict" and request.method != "GET":
                 invalidate_guest(vmid)
             raise
         except PveWriteRefused as e:
-            record.finish(502, error=f"Proxmox {e.status}: {e.message}")
+            record.finish(502, error=f"Proxmox {e.status}: {e.message}", extra=extra)
             raise
-        except PveWriteUncertain:
-            record.finish(504, error="sent, no answer")
+        except PveWriteUncertain as e:
+            record.finish(504, error="sent, no answer" if e.status is None else f"Proxmox {e.status}: outcome not known", extra=extra)
             raise
         except PveUnauthorized as e:
-            record.finish(502, error=f"Proxmox {e.status}: token refused")
+            record.finish(502, error=f"Proxmox {e.status}: token refused", extra=extra)
             raise
         except (PveUnreachable, PveHttpError) as e:
-            record.finish(503 if isinstance(e, PveUnreachable) else 502, error=type(e).__name__)
+            record.finish(503 if isinstance(e, PveUnreachable) else 502, error=type(e).__name__, extra=extra)
             raise
         except Exception as e:
-            record.finish(500, error=type(e).__name__)
+            record.finish(500, error=type(e).__name__, extra=extra)
             raise
         upid = body.get("upid") if isinstance(body, dict) else None
         if upid:
             ctx.upid_users[upid] = who.shown
             if "storage" in target and upid.split(":")[5] == "download":
                 ctx.download_to[upid] = target["storage"]
-        record.finish(status, upid=upid)
+        record.finish(status, upid=upid, extra=extra)
         if request.method != "GET":
             invalidate_guest(vmid)
         return JSONResponse(body, status_code=status)

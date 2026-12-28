@@ -1,0 +1,2635 @@
+{
+ "one zone": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a zone that does not work": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "error",
+       "reason": "missing vmbr0"
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": [
+      {
+       "node": "lab-a",
+       "reason": "missing vmbr0"
+      }
+     ]
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "its reason is not read": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "error",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "sdn.content/office",
+     "node": "lab-a",
+     "vmid": null,
+     "error": "unreachable"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "zones, not permitted": {
+  "sdn": {
+   "zones": null,
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": "not_permitted",
+   "errors": [
+    {
+     "scope": "sdn.zones",
+     "node": null,
+     "vmid": null,
+     "error": "not_permitted"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "zones, no sense": {
+  "sdn": {
+   "zones": null,
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": "pve_error",
+   "errors": [
+    {
+     "scope": "sdn.zones",
+     "node": null,
+     "vmid": null,
+     "error": "pve_error"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "VNets": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": null
+    }
+   ],
+   "vnets": null,
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "sdn.vnets",
+     "node": null,
+     "vmid": null,
+     "error": "not_permitted"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "subnets": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": null,
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "sdn.subnets/staff",
+     "node": null,
+     "vmid": null,
+     "error": "pve_error"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "the others": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "sdn.controllers",
+     "node": null,
+     "vmid": null,
+     "error": "not_permitted"
+    },
+    {
+     "scope": "sdn.fabrics",
+     "node": null,
+     "vmid": null,
+     "error": "pve_error"
+    },
+    {
+     "scope": "sdn.route-maps",
+     "node": null,
+     "vmid": null,
+     "error": "pve_error"
+    },
+    {
+     "scope": "sdn.prefix-lists",
+     "node": null,
+     "vmid": null,
+     "error": "not_permitted"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "an older Proxmox without route maps": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "every other kind waits": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [
+    {
+     "kind": "controllers",
+     "count": 1
+    },
+    {
+     "kind": "fabrics",
+     "count": 2
+    },
+    {
+     "kind": "route-maps",
+     "count": 1
+    },
+    {
+     "kind": "prefix-lists",
+     "count": 1
+    }
+   ],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a node's network": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "network",
+     "node": "lab-b",
+     "vmid": null,
+     "error": "unreachable"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a guest": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "guest.config",
+     "node": "lab-a",
+     "vmid": 201,
+     "error": "not_permitted"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "the resources": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "unknown",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": null,
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "cluster.resources",
+     "node": null,
+     "vmid": null,
+     "error": "not_permitted"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "no state of the zone": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "unknown",
+       "reason": "Proxmox reports no state"
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "every setting of a zone changes": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": "changed",
+     "running": {
+      "bridge": "vmbr0",
+      "tag": 200,
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": {
+      "type": "evpn",
+      "bridge": "vmbr1",
+      "tag": 300,
+      "vlan_protocol": "802.1ad",
+      "peers": [
+       "10.20.0.31",
+       "10.20.0.32"
+      ],
+      "controller": "evpn1",
+      "vrf_vxlan": 4000,
+      "exitnodes": [
+       "lab-a",
+       "lab-b"
+      ],
+      "mtu": 1450,
+      "nodes": [
+       "lab-b"
+      ],
+      "ipam": "pve",
+      "dns": "ns1",
+      "reversedns": "ns1",
+      "dnszone": "acme.example",
+      "dhcp": "dnsmasq",
+      "other": [
+       "vxlan-port"
+      ]
+     },
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "every setting is taken away": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": "changed",
+     "running": {
+      "bridge": "vmbr1",
+      "tag": 300,
+      "vlan_protocol": "802.1ad",
+      "peers": [
+       "10.20.0.31",
+       "10.20.0.32"
+      ],
+      "controller": "evpn1",
+      "vrf_vxlan": 4000,
+      "exitnodes": [
+       "lab-a",
+       "lab-b"
+      ],
+      "mtu": 1450,
+      "nodes": [
+       "lab-b"
+      ],
+      "ipam": "pve",
+      "dns": "ns1",
+      "reversedns": "ns1",
+      "dnszone": "acme.example",
+      "dhcp": "dnsmasq",
+      "other": [
+       "vxlan-port"
+      ]
+     },
+     "pending": {
+      "type": "evpn",
+      "bridge": null,
+      "tag": null,
+      "vlan_protocol": null,
+      "peers": null,
+      "controller": null,
+      "vrf_vxlan": null,
+      "exitnodes": null,
+      "mtu": null,
+      "nodes": null,
+      "ipam": null,
+      "dns": null,
+      "reversedns": null,
+      "dnszone": null,
+      "dhcp": null,
+      "other_removed": [
+       "vxlan-port"
+      ]
+     },
+     "nodes": [
+      {
+       "node": "lab-b",
+       "state": "unknown",
+       "reason": "bridge vmbr1 is not listed"
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a kind that is not known, and values that make no sense": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "newkind",
+     "state": null,
+     "running": {
+      "mtu": "unknown",
+      "other": [
+       "fabric"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      },
+      {
+       "node": "lab-b",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a state that is not known": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": "unknown",
+     "running": {
+      "bridge": "vmbr0"
+     },
+     "pending": {
+      "bridge": "vmbr1"
+     },
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      },
+      {
+       "node": "lab-b",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a VNet changes its zone": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "branch",
+     "type": "qinq",
+     "state": "new",
+     "running": null,
+     "pending": {
+      "bridge": "vmbr0",
+      "tag": 5
+     },
+     "nodes": [],
+     "vnets": 0
+    },
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": "Staff",
+     "tag": 10,
+     "vlanaware": true,
+     "isolate_ports": null,
+     "state": "changed",
+     "running": {
+      "zone": "office",
+      "alias": "Staff",
+      "tag": 10,
+      "vlanaware": true
+     },
+     "pending": {
+      "zone": "branch",
+      "alias": "Everybody",
+      "vlanaware": null,
+      "isolate_ports": true
+     },
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "subnets of every state": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [
+      {
+       "cidr": "10.20.50.0/24",
+       "gateway": "10.20.50.1",
+       "snat": true,
+       "dhcp_range": [
+        "10.20.50.10-10.20.50.19",
+        "10.20.50.30-10.20.50.39"
+       ],
+       "dnszoneprefix": "lab",
+       "state": null,
+       "running": {
+        "gateway": "10.20.50.1",
+        "snat": true,
+        "dhcp_range": [
+         "10.20.50.10-10.20.50.19",
+         "10.20.50.30-10.20.50.39"
+        ],
+        "dnszoneprefix": "lab"
+       },
+       "pending": null
+      },
+      {
+       "cidr": "10.20.51.0/24",
+       "gateway": "10.20.51.1",
+       "snat": null,
+       "dhcp_range": null,
+       "dnszoneprefix": null,
+       "state": "changed",
+       "running": {
+        "gateway": "10.20.51.1"
+       },
+       "pending": {
+        "gateway": null,
+        "dhcp_range": [
+         "10.20.51.10-10.20.51.19"
+        ]
+       }
+      },
+      {
+       "cidr": "10.20.52.0/24",
+       "gateway": null,
+       "snat": null,
+       "dhcp_range": null,
+       "dnszoneprefix": null,
+       "state": "new",
+       "running": null,
+       "pending": {
+        "gateway": "10.20.52.1",
+        "other": [
+         "dhcp-dns-server"
+        ]
+       }
+      },
+      {
+       "cidr": "fd00:53::/64",
+       "gateway": "fd00:53::1",
+       "snat": null,
+       "dhcp_range": null,
+       "dnszoneprefix": null,
+       "state": "deleted",
+       "running": {
+        "gateway": "fd00:53::1"
+       },
+       "pending": null
+      }
+     ],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a node that is offline": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0"
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      },
+      {
+       "node": "lab-b",
+       "state": "offline",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": false
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "node",
+     "node": "lab-b",
+     "vmid": null,
+     "error": "unreachable"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "many VNets and guests": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 9
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "net1",
+     "zone": "office",
+     "alias": "A long name for a network that has one, with everything in it",
+     "tag": 101,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "alias": "A long name for a network that has one, with everything in it",
+      "tag": 101
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    },
+    {
+     "vnet": "net2",
+     "zone": "office",
+     "alias": "A long name for a network that has one, with everything in it",
+     "tag": 102,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "alias": "A long name for a network that has one, with everything in it",
+      "tag": 102
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    },
+    {
+     "vnet": "net3",
+     "zone": "office",
+     "alias": "A long name for a network that has one, with everything in it",
+     "tag": 103,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "alias": "A long name for a network that has one, with everything in it",
+      "tag": 103
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    },
+    {
+     "vnet": "net4",
+     "zone": "office",
+     "alias": "A long name for a network that has one, with everything in it",
+     "tag": 104,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "alias": "A long name for a network that has one, with everything in it",
+      "tag": 104
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    },
+    {
+     "vnet": "net5",
+     "zone": "office",
+     "alias": "A long name for a network that has one, with everything in it",
+     "tag": 105,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "alias": "A long name for a network that has one, with everything in it",
+      "tag": 105
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    },
+    {
+     "vnet": "net6",
+     "zone": "office",
+     "alias": "A long name for a network that has one, with everything in it",
+     "tag": 106,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "alias": "A long name for a network that has one, with everything in it",
+      "tag": 106
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    },
+    {
+     "vnet": "net7",
+     "zone": "office",
+     "alias": "A long name for a network that has one, with everything in it",
+     "tag": 107,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "alias": "A long name for a network that has one, with everything in it",
+      "tag": 107
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    },
+    {
+     "vnet": "net8",
+     "zone": "office",
+     "alias": "A long name for a network that has one, with everything in it",
+     "tag": 108,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "alias": "A long name for a network that has one, with everything in it",
+      "tag": 108
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [],
+     "problems": []
+    },
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      },
+      {
+       "vmid": 202,
+       "name": "build2",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      },
+      {
+       "vmid": 203,
+       "name": "db1",
+       "node": "lab-b",
+       "type": "qemu",
+       "status": "running"
+      },
+      {
+       "vmid": 204,
+       "name": "old1",
+       "node": "lab-b",
+       "type": "qemu",
+       "status": "stopped"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "zone made again as another type, a node's network not read": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": "changed",
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": {
+      "type": "vxlan",
+      "bridge": null,
+      "peers": [
+       "10.20.0.31",
+       "10.20.0.32"
+      ]
+     },
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": [
+    {
+     "scope": "network",
+     "node": "lab-b",
+     "vmid": null,
+     "error": "unreachable"
+    }
+   ]
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a subnet made again in another VNet, and an alias with a secret": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 2
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": "Guests, password: <redacted>",
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": "changed",
+     "running": {
+      "zone": "office",
+      "alias": "Guests, password: <redacted>",
+      "tag": 10
+     },
+     "pending": {
+      "alias": "Guests, password: <redacted>"
+     },
+     "subnets": [
+      {
+       "cidr": "10.20.60.0/24",
+       "gateway": "10.20.60.1",
+       "snat": null,
+       "dhcp_range": null,
+       "dnszoneprefix": null,
+       "state": "deleted",
+       "running": {
+        "gateway": "10.20.60.1"
+       },
+       "pending": null
+      }
+     ],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    },
+    {
+     "vnet": "voice",
+     "zone": "office",
+     "alias": null,
+     "tag": 20,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 20
+     },
+     "pending": null,
+     "subnets": [
+      {
+       "cidr": "10.20.60.0/24",
+       "gateway": null,
+       "snat": null,
+       "dhcp_range": null,
+       "dnszoneprefix": null,
+       "state": "new",
+       "running": null,
+       "pending": {
+        "gateway": "10.20.60.254"
+       }
+      }
+     ],
+     "guests": [],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a bridge that is not listed": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": null,
+     "running": {
+      "bridge": "vmbr9",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": null,
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "unknown",
+       "reason": "bridge vmbr9 is not listed"
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   },
+   "lab-b": {
+    "interfaces": null,
+    "frr": null,
+    "hidden": {
+     "interfaces": [],
+     "frr": []
+    }
+   }
+  }
+ },
+ "a dry run with secrets": {
+  "sdn": {
+   "zones": [
+    {
+     "zone": "office",
+     "type": "vlan",
+     "state": "changed",
+     "running": {
+      "bridge": "vmbr0",
+      "nodes": [
+       "lab-a"
+      ]
+     },
+     "pending": {
+      "mtu": 9000
+     },
+     "nodes": [
+      {
+       "node": "lab-a",
+       "state": "ok",
+       "reason": null
+      }
+     ],
+     "vnets": 1
+    }
+   ],
+   "vnets": [
+    {
+     "vnet": "staff",
+     "zone": "office",
+     "alias": null,
+     "tag": 10,
+     "vlanaware": null,
+     "isolate_ports": null,
+     "state": null,
+     "running": {
+      "zone": "office",
+      "tag": 10
+     },
+     "pending": null,
+     "subnets": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "name": "runner1",
+       "node": "lab-a",
+       "type": "qemu",
+       "status": "running"
+      }
+     ],
+     "problems": []
+    }
+   ],
+   "other_pending": [],
+   "staged_nodes": [],
+   "nodes": [
+    {
+     "node": "lab-a",
+     "online": true
+    },
+    {
+     "node": "lab-b",
+     "online": true
+    }
+   ],
+   "error": null,
+   "errors": []
+  },
+  "dry_run": {
+   "lab-a": {
+    "interfaces": "--- /etc/network/interfaces\t2026-10-04 16:12:09.000000000 +0000\n+++ /etc/network/interfaces.new\t2026-10-05 07:41:30.000000000 +0000\n@@ -2,6 +2,6 @@\n iface lo inet loopback\n \n iface staff\n-\tmtu 1500\n+\tmtu 9000\n \n source /etc/network/interfaces.d/*\n",
+    "frr": "--- /etc/frr/frr.conf\n+++ /etc/frr/frr.conf.new\n@@ -1,2 +1,3 @@\n frr defaults datacenter\n+router bgp 65000\n- neighbor 10.20.0.32 password <redacted>\n+ neighbor 10.20.0.32 password <redacted>\n",
+    "hidden": {
+     "interfaces": [],
+     "frr": [
+      5,
+      6
+     ]
+    }
+   },
+   "lab-b": {
+    "interfaces": "--- /etc/network/interfaces\t2026-10-04 16:12:09.000000000 +0000\n+++ /etc/network/interfaces.new\t2026-10-05 07:41:30.000000000 +0000\n@@ -2,6 +2,6 @@\n iface lo inet loopback\n \n iface staff\n-\tmtu 1500\n+\tmtu 9000\n \n source /etc/network/interfaces.d/*\n",
+    "frr": "--- /etc/frr/frr.conf\n+++ /etc/frr/frr.conf.new\n@@ -1,2 +1,3 @@\n frr defaults datacenter\n+router bgp 65000\n- neighbor 10.20.0.32 password <redacted>\n+ neighbor 10.20.0.32 password <redacted>\n",
+    "hidden": {
+     "interfaces": [],
+     "frr": [
+      5,
+      6
+     ]
+    }
+   }
+  }
+ }
+}

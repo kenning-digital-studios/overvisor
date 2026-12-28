@@ -10,6 +10,9 @@ import { useWriteGate } from './Gated'
 import { muted } from './ui'
 
 const PAGES = [
+  { key: 'pnetwork', title: 'Network', sub: 'Page · firewall: levels, rules, security groups, aliases, IP sets', to: '/network', terms: ['network', 'firewall', 'security groups', 'ip sets'] },
+  { key: 'pnodenetworks', title: 'Node networks', sub: 'Page · interfaces of every node and what each carries', to: '/network/nodes', terms: ['node networks', 'interfaces', 'bridges', 'bonds', 'vlans', 'mtu', 'corosync'] },
+  { key: 'psdn', title: 'SDN', sub: 'Page · zones, VNets and subnets, and what waits to be applied', to: '/network/sdn', terms: ['sdn', 'zones', 'vnets', 'subnets', 'vxlan', 'evpn'] },
   { key: 'pbackups', title: 'Backups', sub: 'Page · last backups, backup jobs, deleted guests', to: '/backups', terms: ['backups', 'backup jobs', 'deleted guests'] },
   { key: 'pnodes', title: 'Nodes', sub: 'Page · nodes, maintenance mode', to: '/nodes', terms: ['nodes', 'maintenance'] },
   { key: 'pha', title: 'HA', sub: 'Page · HA resources, rules, arm and disarm', to: '/ha', terms: ['ha', 'high availability', 'rules'] },

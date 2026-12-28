@@ -1,0 +1,25 @@
+{
+ "paths": {
+  "/cluster/sdn/zones": [],
+  "/cluster/sdn/vnets": [],
+  "/cluster/sdn/controllers": [],
+  "/cluster/sdn/fabrics/all": {
+   "fabrics": [],
+   "nodes": []
+  },
+  "/cluster/sdn/route-maps/entries": [],
+  "/cluster/sdn/prefix-lists": []
+ },
+ "resources": [],
+ "nets": {},
+ "dry_run": {
+  "lab-a": {
+   "frr-diff": null,
+   "interfaces-diff": null
+  },
+  "lab-b": {
+   "frr-diff": null,
+   "interfaces-diff": null
+  }
+ }
+}

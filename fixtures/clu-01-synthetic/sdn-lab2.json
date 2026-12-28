@@ -1,0 +1,38 @@
+{
+ "sdn": {
+  "zones": [],
+  "vnets": [],
+  "other_pending": [],
+  "staged_nodes": [],
+  "nodes": [
+   {
+    "node": "lab-a",
+    "online": true
+   },
+   {
+    "node": "lab-b",
+    "online": true
+   }
+  ],
+  "error": null,
+  "errors": []
+ },
+ "dry_run": {
+  "lab-a": {
+   "interfaces": null,
+   "frr": null,
+   "hidden": {
+    "interfaces": [],
+    "frr": []
+   }
+  },
+  "lab-b": {
+   "interfaces": null,
+   "frr": null,
+   "hidden": {
+    "interfaces": [],
+    "frr": []
+   }
+  }
+ }
+}

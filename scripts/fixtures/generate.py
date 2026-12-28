@@ -40,6 +40,10 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+import firewall
+import network
+import sdn
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "fixtures" / "acme-lab"
 
@@ -346,33 +350,6 @@ def storage_cfg() -> list[dict]:
         dict(content="rootdir,images", storage="local-lvm", thinpool="data", type="lvmthin", vgname="pve"),
     ]
     return [dict(sorted({**r, "digest": d}.items())) for r in rows]
-
-
-def network(node: str) -> list[dict]:
-    def nic(i: int) -> str:
-        return "enx" + mac(f"{node} nic {i}").replace(":", "").lower()
-    manual = {"families": ["inet"], "method": "manual", "method6": "manual"}
-
-    def vlan(tag: int, prio: int) -> dict:
-        a = ip(node, str(tag))
-        return {"active": 1, "address": a, "autostart": 1, "cidr": f"{a}/24", "exists": None, "families": ["inet"], "iface": f"bond0.{tag}",
-                "method": "static", "method6": "manual", "mtu": "9000", "netmask": "24", "priority": prio, "type": "vlan", "vlan-id": str(tag),
-                "vlan-raw-device": "bond0"}
-    rows = [
-        {"active": 1, "altnames": [nic(1)], "autostart": 1, "exists": 1, "iface": "ens1f0", "mtu": "9000", "options": ["bond-master bond0"],
-         "priority": 5, "type": "eth", **manual},
-        vlan(30, 8),
-        {"active": 1, "altnames": [nic(0)], "exists": 1, "iface": "eno1", "priority": 3, "type": "eth", **manual},
-        {"active": 1, "address": ip(node), "autostart": 1, "bridge_fd": "0", "bridge_ports": "eno1", "bridge_stp": "off", "bridge_vids": "10 20 32 33",
-         "bridge_vlan_aware": 1, "cidr": f"{ip(node)}/24", "families": ["inet"], "gateway": "10.20.0.1", "iface": "vmbr0", "method": "static",
-         "method6": "manual", "netmask": "24", "priority": 4, "type": "bridge"},
-        {"active": 1, "autostart": 1, "bond_miimon": "100", "bond_mode": "802.3ad", "bond_xmit_hash_policy": "layer3+4", "iface": "bond0", "mtu": "9000",
-         "priority": 7, "slaves": "ens1f0 ens1f1", "type": "bond", **manual},
-        {"active": 1, "altnames": [nic(2)], "autostart": 1, "exists": 1, "iface": "ens1f1", "mtu": "9000", "options": ["bond-master bond0"],
-         "priority": 6, "type": "eth", **manual},
-        vlan(31, 9),
-    ]
-    return [dict(sorted(r.items())) for r in rows]
 
 
 def node_status(node: str, at: int) -> dict:
@@ -827,7 +804,7 @@ def files() -> dict[str, str]:
            "apt-repositories-node1": json.dumps(apt_repositories(), separators=(",", ":")) + "\n",
            "metrics": json.dumps(metrics(), separators=(",", ":")) + "\n"}
     for n in NODES:
-        out |= {f"network_{n}": pretty(network(n)), f"nodestatus_{n}": pretty(node_status(n, T0800)), f"storage_{n}": pretty(node_storage(n))}
+        out |= {f"network_{n}": pretty(network.interfaces(n)), f"nodestatus_{n}": pretty(node_status(n, T0800)), f"storage_{n}": pretty(node_storage(n))}
     for vmid in (218, 214, 290):
         g = next(g for g in guests if g["vmid"] == vmid)
         out |= {f"vm{vmid}_config": pretty(vm_config(vmid)), f"vm{vmid}_status": pretty(guest_status(g, T0800)),
@@ -839,6 +816,9 @@ def files() -> dict[str, str]:
             out |= {f"{name}_interfaces": pretty(ct_interfaces(c))}
         if c["pending"]:  # {"set": …, "delete": …}: the mocks make lxc/{vmid}/pending and the config without current=1 of it
             out |= {f"{name}_pending": pretty(c["pending"])}
+    out |= firewall.files(cluster_resources(T0800), mac, digest, {c["vmid"]: ct_config(c) for c in containers})  # FW-01
+    out |= network.files(cluster_status())  # NET-01
+    out |= sdn.files(mac, json.loads(out["firewall"])["nets"])  # SDN-01
     return {f"{k}.json": v for k, v in out.items()}
 
 

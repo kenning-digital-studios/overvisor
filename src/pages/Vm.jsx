@@ -17,6 +17,7 @@ import ActionBar from '../components/ActionBar'
 import ActionDialog from '../components/ActionDialog'
 import { AlertBadge } from '../components/Alerts'
 import Console from '../components/Console'
+import GuestFirewall from '../components/fw/GuestFirewall'
 import { CtBlocks, CtChips, CtFacts, CtResources, CtRootDisk, CtUnreadable } from '../components/ct/CtFacts'
 import { CtBackupForm, CtCloneForm, CtConvertForm, CtDeleteForm, CtRollbackForm } from '../components/ct/CtForms'
 import { CtChanged } from '../components/ct/CtEditForms'
@@ -75,6 +76,7 @@ const TABS = [
   { id: 'hardware', label: 'Hardware', path: 'hardware' },
   { id: 'snapshots', label: 'Snapshots', path: 'snapshots' },
   { id: 'backups', label: 'Backups', path: 'backups' },
+  { id: 'firewall', label: 'Firewall', path: 'firewall' },
   { id: 'activity', label: 'Activity', path: 'activity' },
 ]
 
@@ -791,6 +793,8 @@ export default function Vm() {
           <VmBackups key={vmid} vm={vm} fleet={data} ctWhy={restoreWhy} />
         </div>
       ) : <NotInData>The example data have no backup list.</NotInData>)}
+
+      {tab === 'firewall' && <GuestFirewall vm={vm} />}
 
       {tab === 'activity' && <VmActivity key={vmid} vmid={vmid} word={word} />}
 

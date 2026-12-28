@@ -22,12 +22,18 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
 - High availability: resources, rules, balancing and maintenance mode.
 - One page for backups: guests that are late, never backed up or in no backup job, the jobs and their last runs, and the
   backups kept of deleted guests.
+- One page for the Proxmox firewall: which rules really filter, why the others do not, and what still reaches each node. Change the firewall of a
+  guest or of the cluster (rules, security groups, aliases, IP sets), with a guard against locking yourself out.
+- The network of every node: each interface, what it carries (management, corosync, storage, guests), and changes that are staged in
+  Proxmox but not applied. If you turn it on, admins can change Linux VLANs, bridges and bonds, with a guard against cutting off a node and the steps for its console.
+- SDN: zones, VNets and subnets, whether they work on every node, and which guests use them. If you turn it on, admins can change them (Simple, VLAN, QinQ and VXLAN) and apply that on all nodes, with a guard against a
+  VLAN or an address that a node needs itself. EVPN, fabrics and controllers stay read only.
 - An optional service, `tierguard`, can hold back the least important guests when a node fails and the others are full. It
   does so only when you switch it to `--enforce`; by default it only logs what it would do.
 
-**What it does not do.** It does not replace the Proxmox UI. It does not manage Proxmox users, permissions, networks,
-firewalls or Ceph. The containers it creates are unprivileged and made from a template, never privileged ones. The reason is in
-[`docs/SECURITY.md`](docs/SECURITY.md).
+**What it does not do.** It does not replace the Proxmox UI. It does not manage Proxmox users, permissions,
+Ceph or the firewall rules of a single node, and of SDN it does not change EVPN, fabrics, controllers, external IPAM or DNS. The containers it creates are unprivileged and made from a template, never privileged ones.
+The reason is in [`docs/SECURITY.md`](docs/SECURITY.md).
 
 It is made for Proxmox VE 9.3. What has been tried:
 
@@ -40,6 +46,9 @@ It is made for Proxmox VE 9.3. What has been tried:
   Proxmox's task logs differ from what we expect, a job's last run shows as "Unknown".
 - **Containers:** on a test cluster of two nodes with Alpine Linux templates, on LVM-thin and directory storage: every action above, from the
   page. Not tried yet: the console through nginx, and ZFS, Btrfs and Ceph storage.
+- **The firewall, the networks of nodes and SDN:** on a test cluster of three nodes with one container, through the API; the changes of node networks and SDN from
+  the page too. A node was cut off on purpose several times and repaired with the steps that the page shows. Not tried yet: virtual machines on
+  the changed networks, bonds of more than one real card, clusters with many nodes, and browsers other than Chromium.
 
 Please open an issue if something differs for you.
 
@@ -85,7 +94,8 @@ another product: [`docs/BRAND.md`](docs/BRAND.md).
 If you change Overvisor and let others use it over a network, you must offer them your source code (section 13 of the
 licence). Set `source_url` in `site.json` to where it is; the console shows the link in its footer.
 
-Parts of the failover and balancing logic are derived from Proxmox's pve-ha-manager. [`NOTICE`](NOTICE) says which, and
+Parts of the failover and balancing logic are derived from Proxmox's pve-ha-manager, the check of backup copies from proxmox-backup, and the check of
+firewall rules from pve-firewall and proxmox-firewall. [`NOTICE`](NOTICE) says which, and
 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) lists all other software it uses.
 
 Proxmox is a registered trademark of Proxmox Server Solutions GmbH. This project is not affiliated with or endorsed by

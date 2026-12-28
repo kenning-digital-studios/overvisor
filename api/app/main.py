@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -28,15 +29,15 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from starlette.routing import BaseRoute, Match
 
-from . import backupcopies, balsettings, clusterview, ips, ops01, prov, writes
+from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, ips, netview, netwatch, netreads, netwrite, ops01, prov, sdnview, sdnwatch, sdnwrite, writes
 from .audit import Auditor, legacy_cluster
-from .state import entry_fingerprint, read_cluster_ids, write_cluster_ids
+from .state import StateStore, entry_fingerprint, read_cluster_ids, write_cluster_ids
 from .clusters import ClusterEntry, from_settings, load_registry
 from .auth import AuthError, Discovery, KeyCache, OidcVerifier, Verifier, end_session_url, fetch_jwks_from, oidc_key
 from .cache import Cache, Result
 from .config import ConfigError, EmailList, Settings, load_settings, read_ops_token, read_token, tls_context
 from .ctstate import CtStates
-from .pve import CallStats, PveClient, PveError, PveHttpError, PveNoAnswer, PveUnauthorized, PveUnreachable, current_stats
+from .pve import CallStats, PveClient, PveError, PveHttpError, PveNoAnswer, PveUnauthorized, PveUnreachable, current_stats, single
 from .pve_ops import PveOpsClient
 from .hardware import BRIDGE_RE, ISO_VOLID_RE, sanitize_pending
 from .redact import redact
@@ -64,6 +65,10 @@ TTL = {
     "version": 60,  # not in the work order: /version for /meta
     # VM-01: the hardware forms' choice lists
     "isos": 30, "capabilities": 300, "bridges": 60, "mappings": 60,
+    # FW-01: the cluster's and the nodes' firewall; every guest's
+    "firewall": 30, "firewall_guests": 60, "firewall_choices": 60, "firewall_versions": 600,
+    "network": 30,  # NET-01: every node's interfaces, and what the cluster says that uses them
+    "sdn_dry_run": 5,  # SDN-01: asked for by a click, so nearly always read now
 }
 # VM-01: apidoc pve-storage-content values a storage list can be filtered by.
 STORAGE_CONTENT = ("images", "rootdir", "iso", "vztmpl", "backup", "snippets", "import")
@@ -367,6 +372,12 @@ def create_app(
         t.add_done_callback(_reap)
         return t
 
+    for rt in runtimes.values():
+        if rt.app is not None:
+            rt.app.state.fw_watch.k.spawn = spawn
+            rt.app.state.net_watch.k.spawn = spawn
+            rt.app.state.sdn_lock.k.spawn = spawn
+
     async def identify(rt: ClusterRuntime) -> None:
         """Read Proxmox's cluster-id (cluster/status) and mark a second entry for the same cluster as duplicate.
         Never raises (re-review R4): any failure is logged by type and holds the next try for IDENTIFY_RETRY s."""
@@ -536,6 +547,11 @@ def create_app(
                 view = getattr(getattr(rt.app, "state", None), "view", None) if rt.app is not None else None
                 if view is not None and view.sample is not None:
                     spawn(sample_loop(view, settings.balance_sample_seconds))
+        for rt in runtimes.values():  # FW-01: the check after a change of the firewall that was going on when the API stopped
+            if rt.app is not None and rt.ops is not None:
+                rt.app.state.fw_watch.resume()
+                rt.app.state.net_watch.resume()  # NET-01: the same for a node whose network was applied
+                spawn(rt.app.state.sdn_lock.resume())  # SDN-01: a lock of Proxmox that could not be released
         yield
         # Re-review R4: every background task (identity checks, slow summaries) is cancelled and awaited before the
         # clients it may be using are closed.
@@ -552,6 +568,8 @@ def create_app(
             if rt.ops is not None:
                 await rt.ops.aclose()
             if rt.app is not None:
+                for probe in rt.app.state.fw_probes.values():
+                    await probe.aclose()
                 http = getattr(rt.app.state.ops01, "extra", {}).get("alerts_http")
                 if http is not None:
                     await http.aclose()
@@ -713,7 +731,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
 
     @app.exception_handler(PveUnreachable)
     async def _unreach(_r, _e):
-        return JSONResponse({"error": "cluster_unreachable"}, status_code=503)
+        return JSONResponse({"error": "cluster_unreachable", **_e.more}, status_code=503)
 
     @app.exception_handler(PveNoAnswer)
     async def _no_answer(_r, e: PveNoAnswer):  # LXC-01: 504, because the UI shows every 503 as the whole cluster
@@ -721,11 +739,11 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
 
     @app.exception_handler(PveUnauthorized)
     async def _unauth(_r, e: PveUnauthorized):
-        return JSONResponse({"error": "pve_unauthorized", "upstream_status": e.status}, status_code=502)
+        return JSONResponse({"error": "pve_unauthorized", "upstream_status": e.status, **e.more}, status_code=502)
 
     @app.exception_handler(PveHttpError)
     async def _pveerr(_r, e: PveHttpError):
-        return JSONResponse({"error": "pve_error", "upstream_status": e.status}, status_code=502)
+        return JSONResponse({"error": "pve_error", "upstream_status": e.status, **e.more}, status_code=502)
 
     # ---- helpers ----
 
@@ -946,6 +964,34 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     ips.register(app, ips.Kit(client=client, cache=cache, check_node=check_node, check_vmid=check_vmid,
                               guest_kind=guest_kind, resources=resources, envelope=envelope, wall=wall,
                               bad_request=BadRequest, ct_states=ct_states))
+    # FW-01: the firewall as configured, and whether it filters (app/fwview.py), read token only. The guard says which guests
+    # Overvisor may change (app/fwguard.py); the changes themselves are registered below, after the write path.
+    fw_guard = fwwrite.Guard(client=client, endpoints=settings.endpoints,
+                             sources=entry.firewall_guard.console_sources if entry.firewall_guard else (),
+                             console_guest=entry.firewall_guard.console_guest if entry.firewall_guard else None,
+                             admins=entry.firewall_guard.admin_sources if entry.firewall_guard else (), ct_states=ct_states,
+                             no_writes=None if ops is not None else ops_reason or "Writes not configured: the ops token is not installed")
+    fw_view = fwview.register(app, fwview.Kit(client=client, cached=cached, check_node=check_node, check_vmid=check_vmid,
+                                              guest_kind=guest_kind, resources=resources, guard=fw_guard, clock=clock,
+                                              status=lambda: cached("status", "status", lambda: client.get("/cluster/status"))))
+    # NET-01: every node's interfaces and what each carries (app/netview.py), read token only.
+    # The digests that a change is compared by are of this process: a page from before a restart is told that it is old.
+    net_key = secrets.token_bytes(32)
+
+    def no_change(off: str, on: bool) -> tuple[str, str] | None:
+        """(code, text): why neither a node's network nor SDN can be changed in this cluster now. off: what to say when the setting `on` is not set."""
+        return ("off", off) if not on else ("writes_not_configured", ops_reason or "Writes not configured: the ops token is not installed") if ops is None else \
+            ("busy", app.state.net_watch.why()) if app.state.net_watch.busy else None
+
+    def net_off() -> tuple[str, str] | None:
+        return no_change(netwrite.OFF, entry.node_config)
+    net_view = netview.register(app, netview.Kit(off=net_off, key=net_key, client=client, cached=cached, resources=resources, guests=fw_view.guests, endpoints=entry.endpoints,
+                                                 status=lambda: cached("status", "status", lambda: client.get("/cluster/status")),
+                                                 storage=lambda fetch: cached("storage_cfg", "storage", fetch)))
+    # SDN-01: zones, VNets and subnets, what waits, and the dry run (app/sdnview.py), read token only.
+    def sdn_off() -> tuple[str, str] | None:
+        return no_change(sdnwrite.OFF, entry.sdn_config)
+    sdnview.register(app, sdnview.Kit(client=client, cached=cached, check_node=check_node, net=net_view, key=net_key, off=sdn_off, lock=lambda: app.state.sdn_lock.edit(), held=lambda: app.state.sdn_lock.stands()))
 
     @app.get("/api/v1/live")
     async def live():
@@ -1032,6 +1078,31 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
         check_node=check_node, check_vmid=check_vmid, wall=wall, clock=clock, upid_users=auditor.users_by_upid(),
         cluster_id=entry.id, ct_states=ct_states, jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
     helpers = writes.register(app, wctx)
+    # FW-01 phase 2: changing a guest's firewall (app/fwwrite.py)
+    fw_kit = fwwrite.Kit(client=client, helpers=helpers, guard=fw_guard, view=fw_view)
+    fw_shared = fwwrite.register(app, fw_kit)
+    # phase 3: the cluster's security groups, aliases and IP sets (app/fwcluster.py)
+    # and phase 4: what reaches the nodes. After such a change every address in clusters.json is asked by itself, not the first one that answers
+    app.state.fw_probes = {e: single(client, e) for e in client.endpoints} if ops is not None else {}
+    app.state.fw_watch = fwwatch.Watch(fwwatch.Kit(
+        cluster=entry.id, probes=app.state.fw_probes, ops=ops, auditor=auditor, store=StateStore(settings.state_dir, wall=wall), wall=wall, turn=lambda: fw_shared.turns.take(None),
+        changed=lambda: cache.invalidate(lambda key: key.startswith(("fw:", "vm:fw:", "vm:fwchoices:")))))
+    fwcluster.register(app, fw_kit, fw_shared, app.state.fw_watch, lambda: app.state.net_watch.why() if app.state.net_watch.busy else None)
+    # NET-01 phase 2: changing the network of a node (app/netwrite.py), and asking afterwards whether it still answers (app/netwatch.py), over the same connections
+    app.state.net_watch = netwatch.Watch(netwatch.Kit(
+        cluster=entry.id, probes=app.state.fw_probes, store=StateStore(settings.state_dir, wall=wall), wall=wall, changed=lambda: cache.invalidate(lambda key: key.startswith("network:")),
+        file=f"{settings.state_dir}/net-watch-{entry.id}.json", sdn=sdnwatch.run))
+    guard_ = entry.firewall_guard
+    net_reader = netreads.Reader(
+        client=client, endpoints=entry.endpoints, sources=guard_.console_sources if guard_ else (), admins=guard_.admin_sources if guard_ else (),
+        console_guest=guard_.console_guest if guard_ else None, own=lambda: fwwrite.own_addresses(entry.endpoints), probes=app.state.fw_probes, firewall_busy=lambda: app.state.fw_watch.busy, key=net_key)
+    look_gate = netreads.look_gate(helpers)
+    # SDN-01 phase 2: changing zones, VNets and subnets (app/sdnwrite.py). Before the routes of a node, which would take "sdn" for a node's name
+    app.state.sdn_lock = sdnwrite.register(app, sdnwrite.Kit(
+        net=net_reader, helpers=helpers, on=entry.sdn_config, watch=app.state.net_watch, look_gate=look_gate, store=StateStore(settings.state_dir, wall=wall), auditor=auditor, cluster=entry.id,
+        firewall=fw_view.everything))
+    app.state.net_watch.k.free = app.state.sdn_lock.again
+    netwrite.register(app, netwrite.Kit(net=net_reader, helpers=helpers, on=entry.node_config, watch=app.state.net_watch, look_gate=look_gate, sdn_on=entry.sdn_config))
     app.state.prov = prov.register(app, wctx, helpers)  # PROV-01: create, template, deploy, jobs, saved SSH keys
 
     # OPS-01: console, nodes, HA, storage content, restore, activity, alerts (app/ops01.py)

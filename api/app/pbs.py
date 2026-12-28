@@ -162,7 +162,7 @@ class PbsReader:
         if key in self._failed:
             err = self._failed[key][1]
             raise type(err)(str(err))
-        self._cache.invalidate(lambda k: self._cache.peek(k).expires <= self._clock())  # nobody asks for an old mark again
+        self._cache.drop_expired()  # nobody asks for an old mark again
 
         async def fetch():
             return understand(await self.client.get(path, ns))

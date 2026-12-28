@@ -242,7 +242,7 @@ test('phone width: every tab of the menu is in sight, and from 640 px the menu i
   for (const width of [320, 390, 639]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/c/acme-lab')
-    await expect(nav.getByRole('link')).toHaveCount(7)
+    await expect(nav.getByRole('link')).toHaveCount(8)
     for (const link of await nav.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 })
     expect(await nav.evaluate((el) => el.scrollWidth - el.clientWidth), `${width}`).toBeLessThanOrEqual(0)
     if (width === 390) expect(await tops()).toBe(2)

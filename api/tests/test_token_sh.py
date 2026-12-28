@@ -289,6 +289,49 @@ def test_default_cluster_uses_the_single_file_mounts(world):
     assert not any("token" in c[-1] and re.search("token (add|remove)", c[-1]) for c in world.calls())
 
 
+def test_the_role_for_nodes_only_when_asked_for(world):
+    """NET-01 phase 2: Sys.Modify on /nodes, off by default, and gone again after a run without the option."""
+    out = world.run("ops")
+    assert "OvervisorNode" not in out and "OvervisorNode" not in world.state["roles"] and "node_config" not in out
+    assert "would: ACL /nodes OvervisorNode" in world.run("ops", "--node-config", "--dry-run") and "OvervisorNode" not in world.state["roles"]
+    out = world.run("ops", "--node-config")
+    s = world.state
+    assert s["roles"]["OvervisorNode"] == "Sys.Modify" and "PASS" in out and '"node_config": true' in out
+    assert "mint token" not in out  # the token stays, and so does the running API
+    mine = [a for a in s["acls"] if a["roleid"] == "OvervisorNode"]
+    assert {(a["path"], a["type"], a["propagate"]) for a in mine} == {("/nodes", "user", 1), ("/nodes", "token", 1)} and len(mine) == 2
+    assert {(a["path"], a["roleid"]) for a in s["acls"]} >= {("/nodes", "OvervisorOps"), ("/", "OvervisorCluster")}
+    out = world.run("ops", "--node-config")
+    assert "Nothing to change." in out and world.changed() == []
+    out = world.run("ops")
+    assert "without --node-config this run takes the role OvervisorNode away" in out
+    assert "remove ACL /nodes OvervisorNode" in out and not [a for a in world.state["acls"] if a["roleid"] == "OvervisorNode"]
+
+
+def test_the_role_for_sdn_only_when_asked_for(world):
+    """SDN-01 phase 2: SDN.Allocate on /sdn and nothing else, off by default, independent of --node-config, and gone again after a run without the option."""
+    out = world.run("ops")
+    assert "OvervisorSdn" not in out and "OvervisorSdn" not in world.state["roles"] and "sdn_config" not in out
+    assert "would: ACL /sdn OvervisorSdn" in world.run("ops", "--sdn-config", "--dry-run") and "OvervisorSdn" not in world.state["roles"]
+    out = world.run("ops", "--sdn-config")
+    s = world.state
+    assert s["roles"]["OvervisorSdn"] == "SDN.Allocate" and "OvervisorNode" not in s["roles"] and "PASS" in out and '"sdn_config": true' in out and "node_config" not in out and "mint token" not in out
+    mine = [a for a in s["acls"] if a["roleid"] == "OvervisorSdn"]
+    assert {(a["path"], a["type"], a["propagate"]) for a in mine} == {("/sdn", "user", 1), ("/sdn", "token", 1)} and len(mine) == 2
+    out = world.run("ops", "--sdn-config")
+    assert "Nothing to change." in out and world.changed() == []
+    dry = world.run("ops", "--dry-run")
+    assert "does not have any more: SDN.Allocate" in dry and "PASS" in dry and world.changed() == []
+    out = world.run("ops", "--node-config")
+    assert "without --sdn-config this run takes the role OvervisorSdn away" in out and '"node_config": true' in out
+    assert "remove ACL /sdn OvervisorSdn" in out and not [a for a in world.state["acls"] if a["roleid"] == "OvervisorSdn"]
+
+
+def test_the_options_for_nodes_and_sdn_are_for_ops_only(world):
+    assert "is for ops" in world.run("read", "--node-config", ok=False) and "is for ops" in world.run("read", "--sdn-config", ok=False)
+    assert world.calls() == []
+
+
 def test_too_much_privilege_fails(world):
     world.set(extra="VM.Allocate")
     out = world.run("read", ok=False)

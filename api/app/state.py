@@ -74,6 +74,47 @@ class StateStore:
             log.warning("state file %s unreadable (%s); starting empty", name, type(e).__name__)
             return default
 
+    # ---- the change of a firewall that is being checked (FW-01 phase 4, app/fwwatch.py) ----
+
+    def firewall_watch(self, cluster: str) -> dict | None:
+        got = self._read(f"firewall-watch-{cluster}.json", None)
+        return got if isinstance(got, dict) else None
+
+    def save_firewall_watch(self, cluster: str, record: dict) -> None:
+        self._write(f"firewall-watch-{cluster}.json", record)
+
+    # ---- the network of a node that was applied and is being watched (NET-01 phase 2, app/netwatch.py) ----
+
+    def net_watch(self, cluster: str) -> dict | None:
+        """None: there is no file. One that cannot be read is an error: a node may not answer, and forgetting that would free the other nodes for a change."""
+        try:
+            got = json.loads((self.dir / f"net-watch-{cluster}.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as e:
+            raise StateError(f"net-watch-{cluster}.json cannot be read ({type(e).__name__})") from None
+        if not isinstance(got, dict):
+            raise StateError(f"net-watch-{cluster}.json is no record")
+        return got
+
+    def save_net_watch(self, cluster: str, record: dict) -> None:
+        self._write(f"net-watch-{cluster}.json", record)
+
+    def sdn_lock(self, cluster: str) -> dict | None:
+        """Proxmox's lock on SDN that Overvisor holds, or may hold (app/sdnwrite.py): {token: str | null, since}. A file that cannot be read counts as one whose token is lost."""
+        try:
+            got = json.loads((self.dir / f"sdn-lock-{cluster}.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            return {"token": None, "since": 0}
+        if got == {}:
+            return None
+        return got if isinstance(got, dict) and isinstance(got.get("token", 0), (str, type(None))) and isinstance(got.get("since"), (int, float)) else {"token": None, "since": 0}
+
+    def save_sdn_lock(self, cluster: str, record: dict | None) -> None:
+        self._write(f"sdn-lock-{cluster}.json", record or {})
+
     # ---- SSH keys ----
 
     @staticmethod

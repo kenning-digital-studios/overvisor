@@ -30,6 +30,13 @@
 #   --standalone          the Proxmox host is a standalone node (no cluster)
 #   --default-cluster ID  the cluster on the compose file's single-file mounts (<base-dir>/pve/token …), if there is one
 #   --default-cluster-uuid UUID   its cluster-id (/cluster/status), known before its record exists
+#   --node-config         ops only, off by default: also the role OvervisorNode (Sys.Modify) on /nodes, so that admins can
+#                         change the network of the nodes (node_config in clusters.json). Whoever stole the ops token
+#                         could then change more on a node than the network: docs/PVE-PRIVILEGES.md. A later run without
+#                         this option takes it away again
+#   --sdn-config          ops only, off by default: also the role OvervisorSdn (SDN.Allocate) on /sdn, so that admins can
+#                         change zones, VNets and subnets and apply them on every node (sdn_config in clusters.json).
+#                         A later run without this option takes it away again. It does not depend on --node-config
 #   --force               read only: remint the default cluster's read token (the running API's token file goes stale)
 #
 # options of pbs:
@@ -56,12 +63,13 @@ usage() { printf 'overvisor-token.sh: %s (see --help)\n' "$*" >&2; exit 2; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 
 KIND="" CLUSTER_ID="" PVE_HOST="" APP_HOST="" DRY_RUN=0 STANDALONE=0 STORE=file VAULT="" BASE=/etc/overvisor
-APP_DIR=/opt/overvisor DEFAULT_CLUSTER="" DEFAULT_UUID="" FORCE=0
+APP_DIR=/opt/overvisor DEFAULT_CLUSTER="" DEFAULT_UUID="" FORCE=0 NODE_CONFIG=0 SDN_CONFIG=0
 SERVER_ID="" PBS_HOST="" STORES=() ROTATE=0 REMOVE=0
 case "${1:-}" in read|ops|pbs) KIND=$1; shift ;; -h|--help) ;; *) usage "say read, ops or pbs first" ;; esac
 while [ $# -gt 0 ]; do
   case "$KIND:$1" in
     pbs:--cluster-id|pbs:--pve-host|pbs:--standalone|pbs:--force|pbs:--default-cluster|pbs:--default-cluster-uuid) usage "$1 is not for pbs" ;;
+    read:--node-config|pbs:--node-config|read:--sdn-config|pbs:--sdn-config) usage "$1 is for ops" ;;
     read:--server-id|read:--pbs-host|read:--datastore|read:--rotate|read:--remove) usage "$1 is for pbs" ;;
     ops:--server-id|ops:--pbs-host|ops:--datastore|ops:--rotate|ops:--remove) usage "$1 is for pbs" ;;
   esac
@@ -69,6 +77,8 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1; shift ;;
     --standalone) STANDALONE=1; shift ;;
     --force) FORCE=1; shift ;;
+    --node-config) NODE_CONFIG=1; shift ;;
+    --sdn-config) SDN_CONFIG=1; shift ;;
     --rotate) ROTATE=1; shift ;;
     --remove) REMOVE=1; shift ;;
     -h|--help) sed -n '3,/^set -euo/{/^set -euo/d;p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -152,6 +162,9 @@ declare -A ROLES=(
   [OvervisorCluster]="Sys.Audit Sys.Console Sys.Modify"
   [OvervisorIsoAdmin]="Datastore.Allocate"
 )
+# NET-01 and SDN-01, phase 2: only when they were asked for
+if [ $NODE_CONFIG = 1 ]; then ROLE_NAMES+=(OvervisorNode); ROLES[OvervisorNode]="Sys.Modify"; fi
+if [ $SDN_CONFIG = 1 ]; then ROLE_NAMES+=(OvervisorSdn); ROLES[OvervisorSdn]="SDN.Allocate"; fi
 
 # ---- running things -------------------------------------------------------------------------------------------------
 quote() {  # one word for a remote POSIX shell
@@ -532,6 +545,8 @@ for n in sorted(used): print("/storage/%s OvervisorOps 1" % n)
 for n in sorted(iso): print("/storage/%s OvervisorIsoAdmin 1" % n)' <<< "$storages")" || die "$PVE_HOST: unexpected storage list"
   while read -r line; do [ -z "$line" ] || PLAN+=("$line"); done <<< "$storages"
   PLAN+=("/sdn/zones/localnetwork OvervisorOps 1" "/mapping OvervisorOps 1" "/nodes OvervisorOps 1" "/ OvervisorCluster 0")
+  [ $NODE_CONFIG = 0 ] || PLAN+=("/nodes OvervisorNode 1")
+  [ $SDN_CONFIG = 0 ] || PLAN+=("/sdn OvervisorSdn 1")
 }
 
 # No pipe into grep -q here: grep stops at its match, printf then ends with SIGPIPE, and under pipefail a line of the plan
@@ -558,6 +573,8 @@ set_acls() {  # set_acls user|token <subject> <exists>: exactly the plan
   while read -r path role prop; do
     [ -n "$path" ] || continue
     ! in_plan "$path" "$role" || continue
+    [ "$role" != OvervisorNode ] || echo "  without --node-config this run takes the role $role away from $kind $subject: Overvisor cannot change the network of the nodes then"
+    [ "$role" != OvervisorSdn ] || echo "  without --sdn-config this run takes the role $role away from $kind $subject: Overvisor cannot change SDN then"
     step "remove ACL $path $role for $kind $subject (not in the plan)" pve pveum acl delete "$path" --roles "$role" "$flag" "$subject"
   done <<< "$mine"
 }
@@ -716,15 +733,18 @@ if kind == "read":
     for p in sorted({"Mapping.Audit", "VM.GuestAgent.Audit"} - have):
         print("  WARNING: the read token lacks %s (docs/PVE-PRIVILEGES.md)" % p)
 else:
-    m = sorted(want - have)
-    x = sorted(have - want)
+    # what this dry run would give or take away: today the token does not have it yet, or still has it
+    turn = {"SDN.Allocate"} if a[2] == "1" else set()
+    for p in sorted((want ^ have) & turn): print("  after a real run the token %s: %s" % ("also has" if p in want else "does not have any more", p))
+    m = sorted(want - have - turn)
+    x = sorted(have - want - turn)
     if x: bad.append("not expected: " + ", ".join(x))
     acc = sorted(k for k, v in d.items() if v and (k == "/access" or k.startswith("/access/")))
     if acc: bad.append("privileges on /access: " + ", ".join(acc))
 if m: bad.append("missing: " + ", ".join(m))
 for b in bad: print("  " + b)
 print("  FAIL" if bad else "  PASS: %d privileges" % len(have))
-sys.exit(1 if bad else 0)' "$KIND" "$want" <<< "$perm"
+sys.exit(1 if bad else 0)' "$KIND" "$want" "$DRY_RUN" <<< "$perm"
 }
 
 # ---- cluster-id records -----------------------------------------------------------------------------------------------
@@ -755,7 +775,7 @@ show_entry() {
   echo
   if [ "$KIND" = ops ]; then
     echo "Add to the entry with \"id\": \"$CLUSTER_ID\" in $BASE/clusters.json on the docker host:"
-    printf '  "ops_token_id": "%s",\n  "ops_token_file": "%s"\n' "$TOKEN_ID" "$CONTAINER_FILE"
+    printf '  "ops_token_id": "%s",\n  "ops_token_file": "%s"%s\n' "$TOKEN_ID" "$CONTAINER_FILE" "$([ $NODE_CONFIG = 0 ] || printf ',\n  "node_config": true')$([ $SDN_CONFIG = 0 ] || printf ',\n  "sdn_config": true')"
     return
   fi
   echo "Add this entry to $BASE/clusters.json on the docker host (fill in \"site\"):"

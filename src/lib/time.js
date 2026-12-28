@@ -13,6 +13,7 @@ function formats() {
         timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
       }),
       clock: new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+      seconds: new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }),
       zone: new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'short' }),
       short: new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'short', day: 'numeric' }),
       day: new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', day: 'numeric' }),
@@ -33,6 +34,9 @@ export function formatTimestamp(epochSec) {
 
 /** epoch seconds -> "08:00" */
 export const formatClock = (epochSec) => formats().clock.format(toDate(epochSec))
+
+/** epoch seconds -> "14:02:11 UTC"; with its date when that is more than half a day before `now` */
+export const formatSince = (epochSec, now) => (epochSec == null || !Number.isFinite(epochSec) ? '—' : now != null && now - epochSec > 43_200 ? formatTimestamp(epochSec) : formats().seconds.format(toDate(epochSec)))
 
 /** epoch seconds -> "Sat 12" */
 export const formatDay = (epochSec) => formats().day.format(toDate(epochSec))

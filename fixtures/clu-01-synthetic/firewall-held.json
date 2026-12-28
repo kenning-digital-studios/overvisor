@@ -1,0 +1,4111 @@
+{
+ "firewall": {
+  "cluster": {
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "policy_forward": "ACCEPT",
+     "ebtables": null,
+     "log_ratelimit": null
+    },
+    "set": [
+     "enable",
+     "policy_forward",
+     "policy_in"
+    ],
+    "digest": "e3efe01e5b46efd35bfd728e8fe891d38a21428d"
+   },
+   "enabled": true,
+   "rules": [
+    {
+     "pos": 0,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "SSH",
+     "proto": null,
+     "source": "+dc/management",
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": "Administrators",
+     "ipversion": null,
+     "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb",
+     "errors": null,
+     "active": true,
+     "why": [],
+     "applies": [
+      {
+       "node": "node1",
+       "active": false,
+       "why": [
+        "unknown"
+       ]
+      },
+      {
+       "node": "node2",
+       "active": true,
+       "why": []
+      },
+      {
+       "node": "node3",
+       "active": false,
+       "why": [
+        "unknown"
+       ]
+      },
+      {
+       "node": "node4",
+       "active": true,
+       "why": []
+      },
+      {
+       "node": "node5",
+       "active": false,
+       "why": [
+        "node_off"
+       ]
+      }
+     ]
+    },
+    {
+     "pos": 1,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": null,
+     "proto": "tcp",
+     "source": "dc/office",
+     "dest": null,
+     "sport": null,
+     "dport": "8006",
+     "iface": null,
+     "icmp_type": null,
+     "log": "nolog",
+     "comment": "Web interface",
+     "ipversion": 4,
+     "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb",
+     "errors": null,
+     "active": true,
+     "why": [],
+     "applies": [
+      {
+       "node": "node1",
+       "active": false,
+       "why": [
+        "unknown"
+       ]
+      },
+      {
+       "node": "node2",
+       "active": true,
+       "why": []
+      },
+      {
+       "node": "node3",
+       "active": false,
+       "why": [
+        "unknown"
+       ]
+      },
+      {
+       "node": "node4",
+       "active": true,
+       "why": []
+      },
+      {
+       "node": "node5",
+       "active": false,
+       "why": [
+        "node_off"
+       ]
+      }
+     ]
+    },
+    {
+     "pos": 2,
+     "type": "forward",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": null,
+     "proto": null,
+     "source": "10.20.0.0/24",
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": "Between the guest networks",
+     "ipversion": 4,
+     "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb",
+     "errors": null,
+     "active": true,
+     "why": [],
+     "applies": [
+      {
+       "node": "node1",
+       "active": false,
+       "why": [
+        "needs_nftables"
+       ]
+      },
+      {
+       "node": "node2",
+       "active": true,
+       "why": []
+      },
+      {
+       "node": "node3",
+       "active": false,
+       "why": [
+        "needs_nftables"
+       ]
+      },
+      {
+       "node": "node4",
+       "active": false,
+       "why": [
+        "needs_nftables"
+       ]
+      },
+      {
+       "node": "node5",
+       "active": false,
+       "why": [
+        "node_off",
+        "needs_nftables"
+       ]
+      }
+     ]
+    },
+    {
+     "pos": 3,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": false,
+     "macro": null,
+     "proto": "udp",
+     "source": "dc/monitoring",
+     "dest": null,
+     "sport": null,
+     "dport": "161",
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": "SNMP, not used any more",
+     "ipversion": 4,
+     "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb",
+     "errors": null,
+     "active": false,
+     "why": [
+      "rule_off"
+     ],
+     "applies": [
+      {
+       "node": "node1",
+       "active": false,
+       "why": [
+        "rule_off"
+       ]
+      },
+      {
+       "node": "node2",
+       "active": false,
+       "why": [
+        "rule_off"
+       ]
+      },
+      {
+       "node": "node3",
+       "active": false,
+       "why": [
+        "rule_off"
+       ]
+      },
+      {
+       "node": "node4",
+       "active": false,
+       "why": [
+        "rule_off"
+       ]
+      },
+      {
+       "node": "node5",
+       "active": false,
+       "why": [
+        "rule_off",
+        "node_off"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "nodes": [
+   {
+    "node": "node1",
+    "online": true,
+    "options": {
+     "values": {
+      "enable": true,
+      "nftables": false,
+      "log_level_in": null,
+      "log_level_out": null,
+      "log_level_forward": null,
+      "ndp": null,
+      "nosmurfs": null,
+      "smurf_log_level": null,
+      "tcpflags": null,
+      "tcp_flags_log_level": null,
+      "protection_synflood": null,
+      "protection_synflood_rate": null,
+      "protection_synflood_burst": null,
+      "log_nf_conntrack": null,
+      "nf_conntrack_allow_invalid": null,
+      "nf_conntrack_helpers": null,
+      "nf_conntrack_max": null,
+      "nf_conntrack_tcp_timeout_established": null,
+      "nf_conntrack_tcp_timeout_syn_recv": null
+     },
+     "set": [],
+     "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+    },
+    "host_enabled": true,
+    "backend": "iptables",
+    "services": {
+     "pve_firewall": "running",
+     "proxmox_firewall": "running"
+    },
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9",
+    "faults": [
+     {
+      "level": "group",
+      "name": "webservers",
+      "kind": "rule",
+      "pos": 2,
+      "ipset": null,
+      "of": null,
+      "reason": "has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9"
+     }
+    ],
+    "rules": [
+     {
+      "pos": 0,
+      "type": "in",
+      "action": "ACCEPT",
+      "enable": true,
+      "macro": "Ping",
+      "proto": null,
+      "source": "dc/office",
+      "dest": null,
+      "sport": null,
+      "dport": null,
+      "iface": null,
+      "icmp_type": null,
+      "log": null,
+      "comment": null,
+      "ipversion": 4,
+      "digest": "e3ae15a3c2bebf8752587e0911d4b00c2787aea9",
+      "errors": null,
+      "active": false,
+      "why": [
+       "unknown"
+      ]
+     }
+    ]
+   },
+   {
+    "node": "node2",
+    "online": true,
+    "options": {
+     "values": {
+      "enable": true,
+      "nftables": true,
+      "log_level_in": null,
+      "log_level_out": null,
+      "log_level_forward": null,
+      "ndp": null,
+      "nosmurfs": null,
+      "smurf_log_level": null,
+      "tcpflags": null,
+      "tcp_flags_log_level": null,
+      "protection_synflood": null,
+      "protection_synflood_rate": null,
+      "protection_synflood_burst": null,
+      "log_nf_conntrack": null,
+      "nf_conntrack_allow_invalid": null,
+      "nf_conntrack_helpers": null,
+      "nf_conntrack_max": null,
+      "nf_conntrack_tcp_timeout_established": null,
+      "nf_conntrack_tcp_timeout_syn_recv": null
+     },
+     "set": [
+      "nftables"
+     ],
+     "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+    },
+    "host_enabled": true,
+    "backend": "nftables",
+    "services": {
+     "pve_firewall": "running",
+     "proxmox_firewall": "running"
+    },
+    "state": "active",
+    "rules": []
+   },
+   {
+    "node": "node3",
+    "online": true,
+    "options": {
+     "values": {
+      "enable": true,
+      "nftables": false,
+      "log_level_in": null,
+      "log_level_out": null,
+      "log_level_forward": null,
+      "ndp": null,
+      "nosmurfs": null,
+      "smurf_log_level": null,
+      "tcpflags": null,
+      "tcp_flags_log_level": null,
+      "protection_synflood": null,
+      "protection_synflood_rate": null,
+      "protection_synflood_burst": null,
+      "log_nf_conntrack": null,
+      "nf_conntrack_allow_invalid": null,
+      "nf_conntrack_helpers": null,
+      "nf_conntrack_max": null,
+      "nf_conntrack_tcp_timeout_established": null,
+      "nf_conntrack_tcp_timeout_syn_recv": null
+     },
+     "set": [],
+     "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+    },
+    "host_enabled": true,
+    "backend": "iptables",
+    "services": {
+     "pve_firewall": "running",
+     "proxmox_firewall": "running"
+    },
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two)",
+    "faults": [
+     {
+      "level": "node",
+      "name": "node3",
+      "kind": "rule",
+      "pos": 0,
+      "ipset": null,
+      "of": null,
+      "reason": "has more than 15 ports, which iptables refuses (a range counts as two)"
+     }
+    ],
+    "rules": [
+     {
+      "pos": 0,
+      "type": "in",
+      "action": "ACCEPT",
+      "enable": true,
+      "macro": null,
+      "proto": "tcp",
+      "source": "dc/monitoring",
+      "dest": null,
+      "sport": null,
+      "dport": "80,443,8000,8001,8002,8003,8004,8005,8006,8007,8008,8009,8010,8011,8012,ssh",
+      "iface": "vmbr0",
+      "icmp_type": null,
+      "log": null,
+      "comment": "Node exporter",
+      "ipversion": 4,
+      "digest": "733a83a2f9c053349c4d6d8e5d1e003555e4c99f",
+      "errors": null,
+      "active": false,
+      "why": [
+       "unknown"
+      ]
+     }
+    ]
+   },
+   {
+    "node": "node4",
+    "online": true,
+    "options": {
+     "values": {
+      "enable": true,
+      "nftables": false,
+      "log_level_in": "info",
+      "log_level_out": null,
+      "log_level_forward": null,
+      "ndp": null,
+      "nosmurfs": null,
+      "smurf_log_level": null,
+      "tcpflags": null,
+      "tcp_flags_log_level": null,
+      "protection_synflood": null,
+      "protection_synflood_rate": null,
+      "protection_synflood_burst": null,
+      "log_nf_conntrack": null,
+      "nf_conntrack_allow_invalid": null,
+      "nf_conntrack_helpers": null,
+      "nf_conntrack_max": null,
+      "nf_conntrack_tcp_timeout_established": null,
+      "nf_conntrack_tcp_timeout_syn_recv": null
+     },
+     "set": [
+      "log_level_in"
+     ],
+     "digest": "6ce3d73a0cab47b1ea2ec5bf61317cc41c1aeaf3"
+    },
+    "host_enabled": true,
+    "backend": "iptables",
+    "services": {
+     "pve_firewall": "running",
+     "proxmox_firewall": "running"
+    },
+    "state": "active",
+    "rules": []
+   },
+   {
+    "node": "node5",
+    "online": true,
+    "options": {
+     "values": {
+      "enable": false,
+      "nftables": false,
+      "log_level_in": null,
+      "log_level_out": null,
+      "log_level_forward": null,
+      "ndp": null,
+      "nosmurfs": null,
+      "smurf_log_level": null,
+      "tcpflags": null,
+      "tcp_flags_log_level": null,
+      "protection_synflood": null,
+      "protection_synflood_rate": null,
+      "protection_synflood_burst": null,
+      "log_nf_conntrack": null,
+      "nf_conntrack_allow_invalid": null,
+      "nf_conntrack_helpers": null,
+      "nf_conntrack_max": null,
+      "nf_conntrack_tcp_timeout_established": null,
+      "nf_conntrack_tcp_timeout_syn_recv": null
+     },
+     "set": [
+      "enable"
+     ],
+     "digest": "1b1557d0e0f5aa6333946973afcb6b36fe8d9053"
+    },
+    "host_enabled": false,
+    "backend": "iptables",
+    "services": {
+     "pve_firewall": "running",
+     "proxmox_firewall": "running"
+    },
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9",
+    "faults": [
+     {
+      "level": "group",
+      "name": "webservers",
+      "kind": "rule",
+      "pos": 2,
+      "ipset": null,
+      "of": null,
+      "reason": "has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9"
+     }
+    ],
+    "rules": [
+     {
+      "pos": 0,
+      "type": "in",
+      "action": "DROP",
+      "enable": true,
+      "macro": null,
+      "proto": "tcp",
+      "source": null,
+      "dest": null,
+      "sport": null,
+      "dport": "111",
+      "iface": null,
+      "icmp_type": null,
+      "log": null,
+      "comment": "No portmapper",
+      "ipversion": null,
+      "digest": "4ddc0e307760c419add5e5d99a00d84757d854b0",
+      "errors": null,
+      "active": false,
+      "why": [
+       "node_off"
+      ]
+     }
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "group": "backup-clients",
+    "comment": "For the backup network",
+    "digest": "c41989e8e16d6f15c7fa7cdb38dc7749a086597c",
+    "rules": [
+     {
+      "pos": 0,
+      "type": "out",
+      "action": "ACCEPT",
+      "enable": true,
+      "macro": null,
+      "proto": "tcp",
+      "source": null,
+      "dest": "10.20.30.34",
+      "sport": null,
+      "dport": "8007",
+      "iface": null,
+      "icmp_type": null,
+      "log": null,
+      "comment": null,
+      "ipversion": 4,
+      "digest": "1d7687d98e77660c3af4948d9b920d05c7b1080c",
+      "errors": null,
+      "active": false,
+      "why": [
+       "group_unused"
+      ]
+     }
+    ],
+    "used_by": [],
+    "used_by_partial": false
+   },
+   {
+    "group": "spare",
+    "comment": "Not used",
+    "digest": "c41989e8e16d6f15c7fa7cdb38dc7749a086597c",
+    "rules": [],
+    "used_by": [],
+    "used_by_partial": false
+   },
+   {
+    "group": "webservers",
+    "comment": "HTTP and HTTPS from everywhere",
+    "digest": "c41989e8e16d6f15c7fa7cdb38dc7749a086597c",
+    "rules": [
+     {
+      "pos": 0,
+      "type": "in",
+      "action": "ACCEPT",
+      "enable": true,
+      "macro": "HTTP",
+      "proto": null,
+      "source": null,
+      "dest": null,
+      "sport": null,
+      "dport": null,
+      "iface": null,
+      "icmp_type": null,
+      "log": null,
+      "comment": null,
+      "ipversion": null,
+      "digest": "819e1c896f4d79fafaae755daa4cc5ba84331147",
+      "errors": null,
+      "active": false,
+      "why": [
+       "unknown"
+      ]
+     },
+     {
+      "pos": 1,
+      "type": "in",
+      "action": "ACCEPT",
+      "enable": true,
+      "macro": "HTTPS",
+      "proto": null,
+      "source": null,
+      "dest": null,
+      "sport": null,
+      "dport": null,
+      "iface": null,
+      "icmp_type": null,
+      "log": null,
+      "comment": null,
+      "ipversion": null,
+      "digest": "819e1c896f4d79fafaae755daa4cc5ba84331147",
+      "errors": null,
+      "active": false,
+      "why": [
+       "unknown"
+      ]
+     },
+     {
+      "pos": 2,
+      "type": "in",
+      "action": "ACCEPT",
+      "enable": true,
+      "macro": null,
+      "proto": "tcp",
+      "source": null,
+      "dest": null,
+      "sport": null,
+      "dport": "08080",
+      "iface": null,
+      "icmp_type": null,
+      "log": null,
+      "comment": "Test port",
+      "ipversion": null,
+      "digest": "819e1c896f4d79fafaae755daa4cc5ba84331147",
+      "errors": null,
+      "active": false,
+      "why": [
+       "unknown"
+      ]
+     }
+    ],
+    "used_by": [
+     {
+      "level": "guest",
+      "node": "node1",
+      "vmid": 251,
+      "vnet": null,
+      "pos": 0,
+      "active": null
+     },
+     {
+      "level": "guest",
+      "node": "node5",
+      "vmid": 252,
+      "vnet": null,
+      "pos": 0,
+      "active": null
+     }
+    ],
+    "used_by_partial": false
+   }
+  ],
+  "aliases": [
+   {
+    "name": "monitoring",
+    "cidr": "10.20.0.70",
+    "comment": null,
+    "ipversion": 4,
+    "digest": "bb8fe21b2b9c60213b1116399bb1dc2fd00ee5f7"
+   },
+   {
+    "name": "office",
+    "cidr": "10.20.9.0/24",
+    "comment": "Head office",
+    "ipversion": 4,
+    "digest": "bb8fe21b2b9c60213b1116399bb1dc2fd00ee5f7"
+   },
+   {
+    "name": "partners",
+    "cidr": "10.20.4.0/24",
+    "comment": null,
+    "ipversion": 4,
+    "digest": "bb8fe21b2b9c60213b1116399bb1dc2fd00ee5f7"
+   },
+   {
+    "name": "spare",
+    "cidr": "10.20.0.81",
+    "comment": null,
+    "ipversion": 4,
+    "digest": "bb8fe21b2b9c60213b1116399bb1dc2fd00ee5f7"
+   }
+  ],
+  "ipsets": [
+   {
+    "name": "blacklist",
+    "comment": "Dropped before every rule",
+    "digest": "ec023ce1351f586d51183a48ae76c4764bcfa367",
+    "entries": [
+     {
+      "cidr": "192.0.2.0/24",
+      "nomatch": false,
+      "comment": null,
+      "errors": null
+     }
+    ]
+   },
+   {
+    "name": "management",
+    "comment": "Who may reach the nodes",
+    "digest": "ec023ce1351f586d51183a48ae76c4764bcfa367",
+    "entries": [
+     {
+      "cidr": "10.20.9.0/24",
+      "nomatch": false,
+      "comment": "Head office",
+      "errors": null
+     },
+     {
+      "cidr": "10.20.0.0/24",
+      "nomatch": false,
+      "comment": null,
+      "errors": null
+     },
+     {
+      "cidr": "10.20.0.99",
+      "nomatch": true,
+      "comment": "The kiosk",
+      "errors": null
+     }
+    ]
+   },
+   {
+    "name": "printers",
+    "comment": "Not used yet",
+    "digest": "ec023ce1351f586d51183a48ae76c4764bcfa367",
+    "entries": []
+   },
+   {
+    "name": "suppliers",
+    "comment": "Suppliers",
+    "digest": "ec023ce1351f586d51183a48ae76c4764bcfa367",
+    "entries": [
+     {
+      "cidr": "10.20.0.68",
+      "nomatch": false,
+      "comment": null,
+      "errors": null
+     },
+     {
+      "cidr": "10.20.5.0/24",
+      "nomatch": false,
+      "comment": "Second",
+      "errors": null
+     },
+     {
+      "cidr": "2001:db8::68",
+      "nomatch": true,
+      "comment": null,
+      "errors": null
+     },
+     {
+      "cidr": "dc/partners",
+      "nomatch": false,
+      "comment": null,
+      "errors": null
+     }
+    ]
+   }
+  ],
+  "errors": []
+ },
+ "objects": {
+  "writable": false,
+  "write_blocked": {
+   "check": "backend_unverified",
+   "reason": "node2 uses the nftables firewall. What that does with a change of the cluster's firewall was not checked.",
+   "fix": "Change it in Proxmox."
+  },
+  "groups": [
+   {
+    "group": "backup-clients",
+    "uses": {
+     "rules": [],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   },
+   {
+    "group": "spare",
+    "uses": {
+     "rules": [],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   },
+   {
+    "group": "webservers",
+    "uses": {
+     "rules": [],
+     "guests": [
+      {
+       "vmid": 251,
+       "node": "node1",
+       "name": "web1"
+      },
+      {
+       "vmid": 252,
+       "node": "node5",
+       "name": "web2"
+      }
+     ],
+     "partial": false
+    },
+    "write_blocked": null
+   }
+  ],
+  "aliases": [
+   {
+    "name": "monitoring",
+    "uses": {
+     "rules": [
+      {
+       "level": "cluster",
+       "node": null,
+       "vnet": null,
+       "pos": 3,
+       "via": []
+      },
+      {
+       "level": "node",
+       "node": "node3",
+       "vnet": null,
+       "pos": 0,
+       "via": []
+      }
+     ],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   },
+   {
+    "name": "office",
+    "uses": {
+     "rules": [
+      {
+       "level": "cluster",
+       "node": null,
+       "vnet": null,
+       "pos": 1,
+       "via": []
+      },
+      {
+       "level": "node",
+       "node": "node1",
+       "vnet": null,
+       "pos": 0,
+       "via": []
+      }
+     ],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   },
+   {
+    "name": "partners",
+    "uses": {
+     "rules": [],
+     "guests": [
+      {
+       "vmid": 251,
+       "node": "node1",
+       "name": "web1"
+      }
+     ],
+     "partial": false
+    },
+    "write_blocked": null
+   },
+   {
+    "name": "spare",
+    "uses": {
+     "rules": [],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   }
+  ],
+  "ipsets": [
+   {
+    "name": "blacklist",
+    "entries_digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    "uses": {
+     "rules": [
+      {
+       "level": "builtin",
+       "node": null,
+       "vnet": null,
+       "pos": null,
+       "via": []
+      }
+     ],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   },
+   {
+    "name": "management",
+    "entries_digest": "44130fcdb7179bda85943394d4a65e774e930407",
+    "uses": {
+     "rules": [
+      {
+       "level": "builtin",
+       "node": null,
+       "vnet": null,
+       "pos": null,
+       "via": []
+      },
+      {
+       "level": "cluster",
+       "node": null,
+       "vnet": null,
+       "pos": 0,
+       "via": []
+      }
+     ],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   },
+   {
+    "name": "printers",
+    "entries_digest": null,
+    "uses": {
+     "rules": [],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   },
+   {
+    "name": "suppliers",
+    "entries_digest": "1ada1a26cf17d05eda4698598947529e4ebf529a",
+    "uses": {
+     "rules": [],
+     "guests": [
+      {
+       "vmid": 251,
+       "node": "node1",
+       "name": "web1"
+      }
+     ],
+     "partial": false
+    },
+    "write_blocked": null
+   }
+  ],
+  "errors": []
+ },
+ "doors": {
+  "name": "acme-lab",
+  "enabled": true,
+  "digest": "e3efe01e5b46efd35bfd728e8fe891d38a21428d",
+  "writable": false,
+  "write_blocked": {
+   "check": "backend_unverified",
+   "reason": "node2 uses the nftables firewall. What that does with a change of the cluster's firewall was not checked.",
+   "fix": "Change it in Proxmox."
+  },
+  "live": [
+   {
+    "node": "node1",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "peers_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "peers_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "peers_migration",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "served",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "outbound",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "node2",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.console_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node2",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node2",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node2",
+    "check": "peers_web",
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "management"
+    },
+    "detail": "Let through by Proxmox's own rule for the IP set management."
+   },
+   {
+    "node": "node2",
+    "check": "peers_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "management"
+    },
+    "detail": "Let through by Proxmox's own rule for the IP set management."
+   },
+   {
+    "node": "node2",
+    "check": "peers_migration",
+    "verdict": "pass",
+    "by": null,
+    "detail": "Migrations are encrypted and go through SSH."
+   },
+   {
+    "node": "node2",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "corosync"
+    },
+    "detail": "Let through by Proxmox's own rule for corosync, the cluster's policy_out ACCEPT."
+   },
+   {
+    "node": "node2",
+    "check": "served",
+    "verdict": "pass",
+    "by": null,
+    "detail": "No storage in Proxmox's list is on an address of node2."
+   },
+   {
+    "node": "node2",
+    "check": "outbound",
+    "verdict": "pass",
+    "by": {
+     "level": "policy",
+     "policy": "policy_out"
+    },
+    "detail": "Let through by the cluster's policy_out ACCEPT."
+   },
+   {
+    "node": "node2",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "node3",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "peers_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "peers_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "peers_migration",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "served",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "outbound",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "node4",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.console_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node4",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node4",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node4",
+    "check": "peers_web",
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "management"
+    },
+    "detail": "Let through by Proxmox's own rule for the IP set management."
+   },
+   {
+    "node": "node4",
+    "check": "peers_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "cluster",
+     "pos": 0
+    },
+    "detail": "Let through by rule 0 of the cluster."
+   },
+   {
+    "node": "node4",
+    "check": "peers_migration",
+    "verdict": "pass",
+    "by": null,
+    "detail": "Migrations are encrypted and go through SSH."
+   },
+   {
+    "node": "node4",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "corosync"
+    },
+    "detail": "Let through by Proxmox's own rule for corosync."
+   },
+   {
+    "node": "node4",
+    "check": "served",
+    "verdict": "pass",
+    "by": null,
+    "detail": "No storage in Proxmox's list is on an address of node4."
+   },
+   {
+    "node": "node4",
+    "check": "outbound",
+    "verdict": "pass",
+    "by": {
+     "level": "policy",
+     "policy": "policy_out"
+    },
+    "detail": "Let through by the cluster's policy_out ACCEPT."
+   },
+   {
+    "node": "node4",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "node5",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "peers_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "peers_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "peers_migration",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "served",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "outbound",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   }
+  ],
+  "on": [
+   {
+    "node": "node1",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "peers_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "peers_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "peers_migration",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "served",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "outbound",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node1 has."
+   },
+   {
+    "node": "node1",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "node2",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.console_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node2",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node2",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node2",
+    "check": "peers_web",
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "management"
+    },
+    "detail": "Let through by Proxmox's own rule for the IP set management."
+   },
+   {
+    "node": "node2",
+    "check": "peers_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "management"
+    },
+    "detail": "Let through by Proxmox's own rule for the IP set management."
+   },
+   {
+    "node": "node2",
+    "check": "peers_migration",
+    "verdict": "pass",
+    "by": null,
+    "detail": "Migrations are encrypted and go through SSH."
+   },
+   {
+    "node": "node2",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "corosync"
+    },
+    "detail": "Let through by Proxmox's own rule for corosync, the cluster's policy_out ACCEPT."
+   },
+   {
+    "node": "node2",
+    "check": "served",
+    "verdict": "pass",
+    "by": null,
+    "detail": "No storage in Proxmox's list is on an address of node2."
+   },
+   {
+    "node": "node2",
+    "check": "outbound",
+    "verdict": "pass",
+    "by": {
+     "level": "policy",
+     "policy": "policy_out"
+    },
+    "detail": "Let through by the cluster's policy_out ACCEPT."
+   },
+   {
+    "node": "node2",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "node3",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "peers_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "peers_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "peers_migration",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "served",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "outbound",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two). Until that is repaired nobody can say which rules node3 has."
+   },
+   {
+    "node": "node3",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "node4",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.console_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node4",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node4",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "node4",
+    "check": "peers_web",
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "management"
+    },
+    "detail": "Let through by Proxmox's own rule for the IP set management."
+   },
+   {
+    "node": "node4",
+    "check": "peers_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "cluster",
+     "pos": 0
+    },
+    "detail": "Let through by rule 0 of the cluster."
+   },
+   {
+    "node": "node4",
+    "check": "peers_migration",
+    "verdict": "pass",
+    "by": null,
+    "detail": "Migrations are encrypted and go through SSH."
+   },
+   {
+    "node": "node4",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "corosync"
+    },
+    "detail": "Let through by Proxmox's own rule for corosync."
+   },
+   {
+    "node": "node4",
+    "check": "served",
+    "verdict": "pass",
+    "by": null,
+    "detail": "No storage in Proxmox's list is on an address of node4."
+   },
+   {
+    "node": "node4",
+    "check": "outbound",
+    "verdict": "pass",
+    "by": {
+     "level": "policy",
+     "policy": "policy_out"
+    },
+    "detail": "Let through by the cluster's policy_out ACCEPT."
+   },
+   {
+    "node": "node4",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "node5",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "peers_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "peers_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "peers_migration",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "served",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "outbound",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "This node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9. Until that is repaired nobody can say which rules node5 has."
+   },
+   {
+    "node": "node5",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   }
+  ],
+  "watch": null,
+  "errors": [],
+  "starts": {
+   "guests": [
+    {
+     "vmid": 224,
+     "node": "node1",
+     "name": "files1"
+    },
+    {
+     "vmid": 227,
+     "node": "node2",
+     "name": "cms1"
+    },
+    {
+     "vmid": 248,
+     "node": "node3",
+     "name": "stock1"
+    },
+    {
+     "vmid": 251,
+     "node": "node1",
+     "name": "web1"
+    },
+    {
+     "vmid": 252,
+     "node": "node5",
+     "name": "web2"
+    },
+    {
+     "vmid": 265,
+     "node": "node1",
+     "name": "queue1"
+    }
+   ],
+   "closes": [
+    {
+     "vmid": 265,
+     "node": "node1",
+     "name": "queue1"
+    }
+   ]
+  }
+ },
+ "guests": {
+  "guests": [
+   {
+    "vmid": 205,
+    "name": "db1",
+    "node": "node3",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": true,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 1,
+    "rules_on": 1,
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two)",
+    "verified": true
+   },
+   {
+    "vmid": 210,
+    "name": "erp1",
+    "node": "node5",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 214,
+    "name": "crm1",
+    "node": "node4",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 218,
+    "name": "shop1",
+    "node": "node2",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": false
+   },
+   {
+    "vmid": 224,
+    "name": "files1",
+    "node": "node1",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": true,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": true
+     },
+     {
+      "key": "net1",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 2,
+    "rules_on": 2,
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9",
+    "verified": true
+   },
+   {
+    "vmid": 227,
+    "name": "cms1",
+    "node": "node2",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": true,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": true
+     }
+    ],
+    "rules": 1,
+    "rules_on": 1,
+    "state": "active",
+    "verified": false
+   },
+   {
+    "vmid": 231,
+    "name": "demo1",
+    "node": "node3",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 236,
+    "name": "helpdesk1",
+    "node": "node5",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": true
+     }
+    ],
+    "rules": 1,
+    "rules_on": 1,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 242,
+    "name": "jobs1",
+    "node": "node5",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 245,
+    "name": "mail1",
+    "node": "node2",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": false
+   },
+   {
+    "vmid": 248,
+    "name": "stock1",
+    "node": "node3",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": true,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": true
+     }
+    ],
+    "rules": 2,
+    "rules_on": 2,
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two)",
+    "verified": true
+   },
+   {
+    "vmid": 251,
+    "name": "web1",
+    "node": "node1",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": true,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": true
+     }
+    ],
+    "rules": 3,
+    "rules_on": 3,
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9",
+    "verified": true
+   },
+   {
+    "vmid": 252,
+    "name": "web2",
+    "node": "node5",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": true,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": true
+     }
+    ],
+    "rules": 2,
+    "rules_on": 2,
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9",
+    "verified": true
+   },
+   {
+    "vmid": 258,
+    "name": "phone1",
+    "node": "node2",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": false
+   },
+   {
+    "vmid": 261,
+    "name": "cache1",
+    "node": "node1",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 265,
+    "name": "queue1",
+    "node": "node1",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": true,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": true
+     }
+    ],
+    "rules": 2,
+    "rules_on": 0,
+    "state": "unknown",
+    "state_detail": "this node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9",
+    "verified": true
+   },
+   {
+    "vmid": 266,
+    "name": "queue2",
+    "node": "node4",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 271,
+    "name": "kube1",
+    "node": "node4",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 272,
+    "name": "kube2",
+    "node": "node1",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 273,
+    "name": "kube3",
+    "node": "node5",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 281,
+    "name": "build1",
+    "node": "node3",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 290,
+    "name": "render1",
+    "node": "node1",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 291,
+    "name": "license1",
+    "node": "node1",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 311,
+    "name": "assets1",
+    "node": "node4",
+    "type": "lxc",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 312,
+    "name": "ci1",
+    "node": "node1",
+    "type": "lxc",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 313,
+    "name": "wiki1",
+    "node": "node1",
+    "type": "lxc",
+    "status": "stopped",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 314,
+    "name": "debian-13-ct",
+    "node": "node1",
+    "type": "lxc",
+    "status": "stopped",
+    "template": true,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 315,
+    "name": "media1",
+    "node": "node1",
+    "type": "lxc",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 901,
+    "name": "debian-13-cloud",
+    "node": "node4",
+    "type": "qemu",
+    "status": "stopped",
+    "template": true,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   },
+   {
+    "vmid": 902,
+    "name": "windows-server",
+    "node": "node4",
+    "type": "qemu",
+    "status": "stopped",
+    "template": true,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "off",
+    "verified": true
+   }
+  ],
+  "errors": []
+ },
+ "vms": {
+  "205": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "enable"
+    ],
+    "digest": "7b77036daaff2ba399733c4a046c0628715b9b55"
+   },
+   "enabled": true,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": null,
+     "proto": "tcp",
+     "source": "10.20.0.0/24",
+     "dest": null,
+     "sport": null,
+     "dport": "5432",
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": 4,
+     "digest": "a8752eace353a575f86afd00188115d0336dd655",
+     "errors": null,
+     "active": false,
+     "why": [
+      "nic_off"
+     ]
+    }
+   ],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "unknown",
+   "state_detail": "this node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two)",
+   "faults": [
+    {
+     "level": "node",
+     "name": "node3",
+     "kind": "rule",
+     "pos": 0,
+     "ipset": null,
+     "of": null,
+     "reason": "has more than 15 ports, which iptables refuses (a range counts as two)"
+    }
+   ],
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "210": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "214": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "218": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": false,
+   "cluster_enabled": true,
+   "node_backend": "nftables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "224": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "enable"
+    ],
+    "digest": "e23699d1d4280d41cbd208e7adecedc8a913a789"
+   },
+   "enabled": true,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": true
+    },
+    {
+     "key": "net1",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "SMB",
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": "net0",
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "30a355fdfc69572eb617558fa283ac548d1ab39a",
+     "errors": null,
+     "active": true,
+     "why": []
+    },
+    {
+     "pos": 1,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "SSH",
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": "net1",
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "30a355fdfc69572eb617558fa283ac548d1ab39a",
+     "errors": null,
+     "active": false,
+     "why": [
+      "nic_off"
+     ]
+    }
+   ],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "active",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "227": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "enable"
+    ],
+    "digest": "be5d51f16e93066263aa4376e94fc4845fed4b12"
+   },
+   "enabled": true,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": true
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "HTTPS",
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "209dbe840bb6c02038366e30c8c00378df0928b3",
+     "errors": null,
+     "active": true,
+     "why": []
+    }
+   ],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "active",
+   "verified": false,
+   "cluster_enabled": true,
+   "node_backend": "nftables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "231": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "236": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "policy_in"
+    ],
+    "digest": "34e06e181e6fc5f9577d371a1edfd80091b7fdfa"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": true
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "HTTPS",
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "088b3972541f5c9d1d22ca5b66bafc8545d3ca19",
+     "errors": null,
+     "active": false,
+     "why": [
+      "guest_off"
+     ]
+    }
+   ],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "242": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "245": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": false,
+   "cluster_enabled": true,
+   "node_backend": "nftables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "248": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "enable"
+    ],
+    "digest": "737ff8cc461d90b4aeb2710b5a2cb2d633d881fe"
+   },
+   "enabled": true,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": true
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "group",
+     "action": "monitoring-agents",
+     "enable": true,
+     "macro": null,
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": "The group was deleted",
+     "ipversion": null,
+     "digest": "75ebd71fcb804e03acc9a407160d29f9524a2d83",
+     "errors": null,
+     "active": false,
+     "why": [
+      "group_missing"
+     ]
+    },
+    {
+     "pos": 1,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "HTTPS",
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "75ebd71fcb804e03acc9a407160d29f9524a2d83",
+     "errors": null,
+     "active": false,
+     "why": [
+      "unknown"
+     ]
+    }
+   ],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [
+    "monitoring-agents"
+   ],
+   "state": "unknown",
+   "state_detail": "this node's firewall cannot apply its files: rule 0 of node3 has more than 15 ports, which iptables refuses (a range counts as two)",
+   "faults": [
+    {
+     "level": "node",
+     "name": "node3",
+     "kind": "rule",
+     "pos": 0,
+     "ipset": null,
+     "of": null,
+     "reason": "has more than 15 ports, which iptables refuses (a range counts as two)"
+    }
+   ],
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "251": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": true,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "enable",
+     "ipfilter",
+     "policy_in"
+    ],
+    "digest": "6507f9dc5113264996fbb7c2bb04dfd4891cef92"
+   },
+   "enabled": true,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": true
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "group",
+     "action": "webservers",
+     "enable": true,
+     "macro": null,
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "ac9aa2e1ad059a1d76b7d1fe2aef8523a974826a",
+     "errors": null,
+     "active": false,
+     "why": [
+      "unknown"
+     ]
+    },
+    {
+     "pos": 1,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "Ping",
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "ac9aa2e1ad059a1d76b7d1fe2aef8523a974826a",
+     "errors": null,
+     "active": false,
+     "why": [
+      "unknown"
+     ]
+    },
+    {
+     "pos": 2,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": null,
+     "proto": "tcp",
+     "source": "+dc/suppliers",
+     "dest": null,
+     "sport": null,
+     "dport": "8443",
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "ac9aa2e1ad059a1d76b7d1fe2aef8523a974826a",
+     "errors": null,
+     "active": false,
+     "why": [
+      "unknown"
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "balancer",
+     "cidr": "10.20.0.80",
+     "comment": null,
+     "ipversion": 4,
+     "digest": "8034035ac083cf0700732433b4ace99ee64e29ff"
+    }
+   ],
+   "ipsets": [
+    {
+     "name": "ipfilter-net0",
+     "comment": "Its own addresses",
+     "digest": "bb5e225729b086855642f9ccccba3f4425f922f6",
+     "entries": [
+      {
+       "cidr": "10.20.0.81",
+       "nomatch": false,
+       "comment": null,
+       "errors": null
+      }
+     ],
+     "entries_digest": "b635ae9788de98624decc78fee438544b3acfaf4"
+    }
+   ],
+   "groups": [
+    "webservers"
+   ],
+   "state": "unknown",
+   "state_detail": "this node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9",
+   "faults": [
+    {
+     "level": "group",
+     "name": "webservers",
+     "kind": "rule",
+     "pos": 2,
+     "ipset": null,
+     "of": null,
+     "reason": "has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9"
+    }
+   ],
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "252": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "enable"
+    ],
+    "digest": "8653231a3813ce89cc9e705597aac9931d402413"
+   },
+   "enabled": true,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": true
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "group",
+     "action": "webservers",
+     "enable": true,
+     "macro": null,
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "f49db90ab9008d04cce1ca57339486b525368f4b",
+     "errors": null,
+     "active": false,
+     "why": [
+      "unknown"
+     ]
+    },
+    {
+     "pos": 1,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "Ping",
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "f49db90ab9008d04cce1ca57339486b525368f4b",
+     "errors": null,
+     "active": false,
+     "why": [
+      "unknown"
+     ]
+    }
+   ],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [
+    "webservers"
+   ],
+   "state": "unknown",
+   "state_detail": "this node's firewall cannot apply its files: rule 2 of the security group webservers has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9",
+   "faults": [
+    {
+     "level": "group",
+     "name": "webservers",
+     "kind": "rule",
+     "pos": 2,
+     "ipset": null,
+     "of": null,
+     "reason": "has the port 08080, which iptables refuses: it reads a number with a 0 in front as octal, and that has no 8 or 9"
+    }
+   ],
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "258": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": false,
+   "cluster_enabled": true,
+   "node_backend": "nftables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "261": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "265": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "enable"
+    ],
+    "digest": "8c320ad4a2beb3996b02cd1bdcb371635b95fe1d"
+   },
+   "enabled": true,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": true
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": false,
+     "macro": null,
+     "proto": "tcp",
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": "5672",
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "65be5b9b48a875ffdc9436a667c8e07aa7634117",
+     "errors": null,
+     "active": false,
+     "why": [
+      "rule_off"
+     ]
+    },
+    {
+     "pos": 1,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": false,
+     "macro": "SSH",
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "65be5b9b48a875ffdc9436a667c8e07aa7634117",
+     "errors": null,
+     "active": false,
+     "why": [
+      "rule_off"
+     ]
+    }
+   ],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "active",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "266": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "271": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "272": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "273": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "281": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "290": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "291": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "311": {
+   "kind": "lxc",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "312": {
+   "kind": "lxc",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "313": {
+   "kind": "lxc",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "314": {
+   "kind": "lxc",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "315": {
+   "kind": "lxc",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "901": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "902": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "off",
+   "verified": true,
+   "cluster_enabled": true,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  }
+ }
+}

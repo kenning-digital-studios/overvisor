@@ -6,6 +6,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseAst } from 'rollup/parseAst'
 import { describe, expect, it } from 'vitest'
+import { createFirewallWriter, createNetworkWriter, createSdnWriter } from '../data/pve'
 import { API_CLIENTS, apiCalls, collect } from '../../scripts/api-calls.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -32,6 +33,65 @@ describe('apiCalls', () => {
     expect(calls).toContain('/me')
     expect(calls.length).toBeGreaterThan(50)
     expect(calls.every((c) => /^\/[a-z]/.test(c) && !c.includes('?'))).toBe(true)
+  })
+})
+
+// FW-01: the firewall of a guest and that of the cluster have the same kinds of change below two bases. A path that is put together at run time is not in the source, so
+// the list would lack it: what the writer really sends is compared with the list.
+describe('the firewall\'s changes', () => {
+  const calls = collect(API_CLIENTS, (p) => readFileSync(join(root, p), 'utf8'))
+  const lists = (own) => [...['', '/{}'].flatMap((x) => [`/aliases${x}`, `/ipsets${x}`]), '/ipsets/{}/entries', '/check', ...own]
+  const at = { pos: 1, name: 'office' }
+  const ofList = ['add', 'edit', 'delete'].flatMap((v) => ['alias', 'ipset', 'entry'].map((k) => [`${k}_${v}`, at]))
+  const ofRule = (kind, more = {}) => ['add', 'edit', 'move', 'delete'].map((v) => [`${kind}_${v}`, { ...at, ...more }])
+  const SITES = [
+    ['a guest', '/vms/{}/{}/firewall', (w) => (verb, op, x) => w[verb]('node1', 251, op, x, {}), [['options', {}], ...ofRule('rule'), ...ofList], ['/options', '/rules', '/rules/{}', '/rules/{}/move']],
+    ['the cluster', '/firewall', (w) => (verb, op, x) => w.cluster[verb](op, x, {}),
+      [['cluster_options', {}], ['enable', {}], ...ofRule('cluster_rule'), ...['add', 'edit', 'delete'].map((v) => [`group_${v}`, { group: 'web' }]), ...ofRule('rule', { group: 'web' }), ...ofList],
+      ['/options', '/enable', '/rules', '/rules/{}', '/rules/{}/move', '/groups', '/groups/{}', '/groups/{}/rules', '/groups/{}/rules/{}', '/groups/{}/rules/{}/move']],
+  ]
+  it.each(SITES)('of %s: every path that is sent is in the list, from the base on', async (_name, base, site, changes, own) => {
+    const sent = new Set()
+    const send = site(createFirewallWriter({ base: '', fetch: async (path) => { sent.add(path.replace('/node1/251/', '/{}/{}/').replace(/\/(office|web|1)(?=\/|$)/g, '/{}')); return new Response('{"ok":true}') } }))
+    for (const [op, x] of changes) { await send('change', op, x); await send('check', op, x) }
+    expect([...sent].sort()).toEqual(lists(own).map((p) => base + p).sort())
+    expect(calls).toEqual(expect.arrayContaining([...sent]))
+  })
+  it('and none without its base', () => {
+    expect(calls.filter((c) => /^\/(aliases|ipsets|groups|rules|options|enable|check)(\/|$)/.test(c))).toEqual([])
+  })
+})
+
+// NET-01: the same for the changes to a node's network.
+describe('the changes to a node\'s network', () => {
+  it('every path that is sent is in the list', async () => {
+    const calls = collect(API_CLIENTS, (p) => readFileSync(join(root, p), 'utf8'))
+    const sent = new Set()
+    const w = createNetworkWriter({ base: '', fetch: async (path, o) => { sent.add(`${o.method} ${path.replace('/node1/', '/{}/').replace('/vmbr1', '/{}')}`); return new Response('{"ok":true}') } })
+    await w.check('node1', {})
+    for (const op of ['create', 'change', 'delete']) await w.write('node1', op, 'vmbr1', {})
+    await w.throwAway('node1', {})
+    await w.apply('node1', {})
+    await w.stopWaiting({})
+    expect([...sent].sort()).toEqual(['DELETE /network/{}/interfaces/{}', 'DELETE /network/{}/staged', 'POST /network/watch/end', 'POST /network/{}/apply', 'POST /network/{}/check', 'POST /network/{}/interfaces', 'PUT /network/{}/interfaces/{}'])
+    expect(calls).toEqual(expect.arrayContaining([...sent].map((x) => x.split(' ')[1])))
+    expect(calls).toEqual(expect.arrayContaining(['/network', '/network/watch', '/network/{}/staged']))
+  })
+})
+
+// SDN-01: the same for the changes to SDN.
+describe('the changes to SDN', () => {
+  it('every path that is sent is in the list', async () => {
+    const calls = collect(API_CLIENTS, (p) => readFileSync(join(root, p), 'utf8'))
+    const sent = new Set()
+    const w = createSdnWriter({ base: '', fetch: async (path, o) => { sent.add(`${o.method} ${path.replace('office-10.20.60.0-24', '{}').replace(/\/(office|staff)(?=\/|$)/g, '/{}')}`); return new Response('{"ok":true}') } })
+    await w.check({})
+    for (const op of ['create', 'change', 'delete']) for (const [kind, at] of [['zone', { id: 'office' }], ['vnet', { id: 'staff' }], ['subnet', { id: 'office-10.20.60.0-24', vnet: 'staff' }]]) await w.write(op, kind, at, {})
+    await w.throwAway({})
+    await w.apply({})
+    expect([...sent].sort()).toEqual(['DELETE /network/sdn/staged', 'DELETE /network/sdn/vnets/{}', 'DELETE /network/sdn/vnets/{}/subnets/{}', 'DELETE /network/sdn/zones/{}', 'POST /network/sdn/apply', 'POST /network/sdn/check',
+      'POST /network/sdn/vnets', 'POST /network/sdn/vnets/{}/subnets', 'POST /network/sdn/zones', 'PUT /network/sdn/vnets/{}', 'PUT /network/sdn/vnets/{}/subnets/{}', 'PUT /network/sdn/zones/{}'])
+    expect(calls).toEqual(expect.arrayContaining([...[...sent].map((x) => x.split(' ')[1]), '/network/sdn', '/network/sdn/staged']))
   })
 })
 

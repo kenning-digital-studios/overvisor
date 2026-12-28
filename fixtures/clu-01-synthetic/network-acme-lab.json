@@ -1,0 +1,3032 @@
+{
+ "nodes": [
+  {
+   "node": "node1",
+   "state": "ok",
+   "error": null,
+   "pending": null,
+   "interfaces": [
+    {
+     "iface": "bond0",
+     "type": "bond",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [
+      "ens1f0",
+      "ens1f1"
+     ],
+     "on": [
+      "vmbr0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": {
+      "mode": "802.3ad",
+      "hash": "layer3+4",
+      "primary": null
+     },
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.21",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.21",
+       "how": "endpoint",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.21",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "11 guests, 9 running",
+       "how": "config",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.30",
+     "type": "vlan",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.30.21/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 30,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Storage",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.31",
+     "type": "vlan",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.31.21/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 31,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Migration",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "eno1",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.32.21/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": null,
+     "members": [],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Second cluster link",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "corosync",
+       "detail": "link 1, 10.20.32.21",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "ens1f0",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [
+      "bond0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.21",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.21",
+       "how": "endpoint",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.21",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "11 guests, 9 running",
+       "how": "config",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "ens1f1",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [
+      "bond0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.21",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.21",
+       "how": "endpoint",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.21",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "11 guests, 9 running",
+       "how": "config",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "vmbr0",
+     "type": "bridge",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.0.21/24"
+     ],
+     "gateway": "10.20.0.1",
+     "gateway6": null,
+     "mtu": null,
+     "members": [
+      "bond0"
+     ],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": true,
+     "vids": "10 20 32 33",
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.21",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.21",
+       "how": "endpoint",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.21",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "11 guests, 9 running",
+       "how": "config",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "node": "node2",
+   "state": "ok",
+   "error": null,
+   "pending": null,
+   "interfaces": [
+    {
+     "iface": "bond0",
+     "type": "bond",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [
+      "ens1f0",
+      "ens1f1"
+     ],
+     "on": [
+      "vmbr0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": {
+      "mode": "802.3ad",
+      "hash": "layer3+4",
+      "primary": null
+     },
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.22",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.22",
+       "how": "endpoint",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.22",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "4 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.30",
+     "type": "vlan",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.30.22/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 30,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Storage",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.31",
+     "type": "vlan",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.31.22/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 31,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Migration",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "eno1",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.32.22/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": null,
+     "members": [],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Second cluster link",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "corosync",
+       "detail": "link 1, 10.20.32.22",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "ens1f0",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [
+      "bond0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.22",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.22",
+       "how": "endpoint",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.22",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "4 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "ens1f1",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [
+      "bond0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.22",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.22",
+       "how": "endpoint",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.22",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "4 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "vmbr0",
+     "type": "bridge",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.0.22/24"
+     ],
+     "gateway": "10.20.0.1",
+     "gateway6": null,
+     "mtu": null,
+     "members": [
+      "bond0"
+     ],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": true,
+     "vids": "10 20 32 33",
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.22",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.22",
+       "how": "endpoint",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.22",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "4 guests, 4 running",
+       "how": "config",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "node": "node3",
+   "state": "ok",
+   "error": null,
+   "pending": {
+    "text": "--- /etc/network/interfaces\t2026-10-04 16:12:09.000000000 +0000\n+++ /etc/network/interfaces.new\t2026-10-05 07:41:30.000000000 +0000\n@@ -6,6 +6,7 @@\n auto eno1\n iface eno1 inet static\n \taddress 10.20.32.23/24\n+\tmtu 9000\n #Second cluster link\n \n auto ens1f0\n@@ -46,11 +47,10 @@\n \tmtu 9000\n #Migration\n \n-auto vmbr9\n-iface vmbr9 inet manual\n-\tbridge-ports none\n-\tbridge-stp off\n-\tbridge-fd 0\n-#Test, not used\n+auto bond0.40\n+iface bond0.40 inet static\n+\taddress 10.20.40.23/24\n+\tmtu 9000\n+#Backup, from January\n \n source /etc/network/interfaces.d/*\n",
+    "interfaces": [
+     "bond0.40",
+     "eno1",
+     "vmbr9"
+    ],
+    "complete": true,
+    "hidden": []
+   },
+   "interfaces": [
+    {
+     "iface": "bond0",
+     "type": "bond",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [
+      "ens1f0",
+      "ens1f1"
+     ],
+     "on": [
+      "vmbr0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": {
+      "mode": "802.3ad",
+      "hash": "layer3+4",
+      "primary": null
+     },
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.23",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.23",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "4 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.30",
+     "type": "vlan",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.30.23/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 30,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Storage",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.31",
+     "type": "vlan",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.31.23/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 31,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Migration",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.40",
+     "type": "vlan",
+     "active": false,
+     "autostart": true,
+     "addresses": [
+      "10.20.40.23/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 40,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Backup, from January",
+     "staged": "new",
+     "running": null,
+     "carries": [
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": true,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "eno1",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.32.23/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Second cluster link",
+     "staged": "changed",
+     "running": {
+      "mtu": null
+     },
+     "carries": [
+      {
+       "what": "corosync",
+       "detail": "link 1, 10.20.32.23",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "ens1f0",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [
+      "bond0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.23",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.23",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "4 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "ens1f1",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [
+      "bond0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.23",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.23",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "4 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "vmbr0",
+     "type": "bridge",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.0.23/24"
+     ],
+     "gateway": "10.20.0.1",
+     "gateway6": null,
+     "mtu": null,
+     "members": [
+      "bond0"
+     ],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": true,
+     "vids": "10 20 32 33",
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.23",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.23",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "4 guests, 4 running",
+       "how": "config",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "vmbr9",
+     "type": "bridge",
+     "active": null,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": null,
+     "members": [],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": false,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Test, not used",
+     "staged": "removed",
+     "running": null,
+     "carries": []
+    }
+   ]
+  },
+  {
+   "node": "node4",
+   "state": "ok",
+   "error": null,
+   "pending": null,
+   "interfaces": [
+    {
+     "iface": "bond0",
+     "type": "bond",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [
+      "ens1f0",
+      "ens1f1"
+     ],
+     "on": [
+      "vmbr0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": {
+      "mode": "802.3ad",
+      "hash": "layer3+4",
+      "primary": null
+     },
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.24",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.24",
+       "how": "endpoint",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.24",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "6 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.30",
+     "type": "vlan",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.30.24/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 30,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Storage",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "bond0.31",
+     "type": "vlan",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.31.24/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [],
+     "vlan": {
+      "id": 31,
+      "raw_device": "bond0"
+     },
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Migration",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "eno1",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.32.24/24"
+     ],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": null,
+     "members": [],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Second cluster link",
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "corosync",
+       "detail": "link 1, 10.20.32.24",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "ens1f0",
+     "type": "eth",
+     "active": false,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [
+      "bond0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.24",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.24",
+       "how": "endpoint",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.24",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "6 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "ens1f1",
+     "type": "eth",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": 9000,
+     "members": [],
+     "on": [
+      "bond0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.24",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.24",
+       "how": "endpoint",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.24",
+       "how": "address",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-iscsi, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "san-vm, 10.20.30.32",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.31.0/24",
+       "how": "address",
+       "via": [
+        "bond0.31",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-a-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "backup",
+       "detail": "backup-b-enc, 10.20.30.34",
+       "how": "subnet",
+       "via": [
+        "bond0.30",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "6 guests, 4 running",
+       "how": "config",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [
+        "vmbr0",
+        "bond0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "vmbr0",
+     "type": "bridge",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.0.24/24"
+     ],
+     "gateway": "10.20.0.1",
+     "gateway6": null,
+     "mtu": null,
+     "members": [
+      "bond0"
+     ],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": true,
+     "vids": "10 20 32 33",
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.24",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.24",
+       "how": "endpoint",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.24",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "storage",
+       "detail": "files-smb, 10.20.0.38",
+       "how": "subnet",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "6 guests, 4 running",
+       "how": "config",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage san-iscsi: may carry another path of the iSCSI storage san-iscsi",
+       "how": "not_told",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "vmbr1",
+     "type": "bridge",
+     "active": true,
+     "autostart": true,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": null,
+     "members": [],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": false,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": "Only between guests",
+     "staged": null,
+     "running": null,
+     "carries": []
+    }
+   ]
+  },
+  {
+   "node": "node5",
+   "state": "offline",
+   "error": null,
+   "pending": null,
+   "interfaces": []
+  }
+ ],
+ "errors": []
+}

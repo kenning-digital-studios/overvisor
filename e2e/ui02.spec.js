@@ -207,7 +207,7 @@ test('tabs are routes; Snapshots and Backups are tables with row menus', async (
   await signIn(page)
   await page.goto('/guests/218')
   const tabs = page.getByTestId('vm-tabs')
-  await expect(tabs.getByRole('link')).toHaveText([/Overview/, /Hardware/, /Snapshots/, /Backups/, /Activity/])
+  await expect(tabs.getByRole('link')).toHaveText([/Overview/, /Hardware/, /Snapshots/, /Backups/, /Firewall/, /Activity/])
   await tabs.locator('[data-tab=backups]').click()
   await expect(page).toHaveURL(/\/guests\/218\/backups$/)
   await expect(page.getByTestId('backup-row').first().getByTestId('backup-menu')).toBeVisible()

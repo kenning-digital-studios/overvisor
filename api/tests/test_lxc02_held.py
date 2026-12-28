@@ -429,19 +429,22 @@ def test_the_console_goes_by_the_clusters_list(admin, upstream, hangs):
 # ---- no way around it ----
 
 def test_only_the_memory_reads_a_containers_state():
-    """`status/current` elsewhere is HA's, or a VM's: in app/main.py, whose container page returns before it."""
+    """`status/current` elsewhere is HA's, or a VM's: in app/main.py, whose container page returns before it, and in app/fwwrite.py, which
+    asks app/ctstate.py for a container (FW-01). A path under /etc is a file of a node that a text names (SDN-01), no call."""
     found = {}
     for p in APP.glob("*.py"):
         tree = ast.parse(p.read_text())
         parts = {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr) for v in n.values}
         for n in ast.walk(tree):
             if isinstance(n, (ast.JoinedStr, ast.Constant)) and id(n) not in parts and (n := ast.unparse(n).strip("f'\"")).startswith(("/", "{")):
-                if re.search(r"/status/current|/interfaces", n) and "ha/status" not in n:
+                if re.search(r"/status/current|/interfaces", n) and "ha/status" not in n and not n.startswith(("/api/v1/", "/etc/")):  # Overvisor's own routes are no call (NET-01's /interfaces)
                     found.setdefault(p.name, set()).add(n)
     assert found.pop("ctstate.py") == {"/nodes/{node}/lxc/{vmid}/status/current", "/nodes/{node}/lxc/{vmid}/interfaces"}
-    assert found == {"main.py": {"{base}/status/current", "/nodes/{g['node']}/qemu/{g['vmid']}/status/current"}}
+    assert found == {"main.py": {"{base}/status/current", "/nodes/{g['node']}/qemu/{g['vmid']}/status/current"},
+                     "fwwrite.py": {"/nodes/{node}/qemu/{vmid}/status/current"}}
     callers = {p.name for p in APP.glob("*.py") if re.search(r"\.agent_get\(", p.read_text())}
-    assert callers == {"ctstate.py", "ips.py"}
+    assert callers == {"ctstate.py", "ips.py", "fwwrite.py"}
+    assert re.findall(r'\.agent_get\(f"([^"]+)"', (APP / "fwwrite.py").read_text()) == ["/nodes/{node}/qemu/{vmid}/agent/network-get-interfaces"]  # FW-01: a VM's
 
 
 def test_the_released_vm_page_reads_its_state_as_before(admin, upstream):

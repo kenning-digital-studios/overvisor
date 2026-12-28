@@ -29,6 +29,9 @@ import { createOps01 } from './mock-ops01.mjs'
 import { createProv, synthConfig } from './mock-prov.mjs'
 import { createClu01 } from './mock-clu01.mjs'
 import { createBal01 } from './mock-bal01.mjs'
+import { createFw02 } from './mock-fw02.mjs'
+import { createNet02 } from './mock-net02.mjs'
+import { createSdn02 } from './mock-sdn02.mjs'
 import { createLxc01 } from './mock-lxc01.mjs'
 import { createLxc02 } from './mock-lxc02.mjs'
 import { createLxc04 } from './mock-lxc04.mjs'
@@ -595,6 +598,60 @@ function taskRoute(S, req, path, query) {
 
 const provRoute = createProv({ ME, OPS_USER, F, resources, startTask, settle, guestState: (S, v) => guestState(S, v), sessionResources, CHOICES, haRules: (S) => ops01.st(S).rules })
 
+// FW-01: the firewall routes of both clusters, as the API answers them (fixtures/clu-01-synthetic/firewall-*.json, written by
+// scripts/fixtures/firewall.py). Phases 2 to 4: acme-lab's answers, what its rules may name, and every write come from e2e/mock-fw02.mjs, mock-fw03.mjs and mock-fw04.mjs.
+const FIREWALL = Object.fromEntries(['acme-lab', 'lab2', 'shared'].map((c) => [c, JSON.parse(readFileSync(join(root, `fixtures/clu-01-synthetic/firewall-${c}.json`), 'utf8'))]))
+const CONTAINERS = JSON.parse(readFileSync(join(root, 'fixtures/lxc-01-synthetic/containers-acme-lab.json'), 'utf8'))
+const fw02 = createFw02({ labs: { acme: FIREWALL['acme-lab'], shared: FIREWALL.shared }, ME, guestOf: (S, vmid) => guestState(S, vmid), containers: CONTAINERS })
+const refusedRead = (S) => (!ME[S.role].roles.length ? { status: 403, body: { error: 'forbidden', detail: 'Needs overvisor-users' } }
+  : S.mode === 'unreachable' ? { status: 503, body: { error: 'cluster_unreachable' } }
+  : S.mode === 'unauthorized' ? { status: 502, body: { error: 'pve_unauthorized', upstream_status: 401 } } : null)
+function firewallRoute(S, url) {
+  const m = /^\/api\/v1\/(?:clusters\/(acme-lab|lab2)\/)?(?:(firewall)|(firewall\/guests)|(firewall\/objects)|(firewall\/choices)|(firewall\/doors)|(firewall\/watch)|vms\/([a-z0-9-]+)\/(\d+)\/firewall(\/choices)?)$/.exec(url.pathname)
+  if (!m || (m[1] === 'lab2' && S.clusters === 'one')) return null  // clu01 answers that there is no such cluster
+  const lab = FIREWALL[m[1] ?? 'acme-lab']
+  const no = refusedRead(S)
+  if (no) return no
+  const home = m[1] !== 'lab2'
+  const [, , all, guests, objects, choices, doors, watch, node, vmid, ofGuest] = m
+  const there = vmid && lab.guests.guests.some((g) => g.vmid === Number(vmid) && g.node === node)
+  if (objects && home && fw02.fails(S) === 'objects') return { status: 502, body: { error: 'pve_error', upstream_status: 595 } }
+  const data = all ? (home ? fw02.firewall(S) : lab.firewall) : guests ? (home ? fw02.guests(S) : lab.guests) : objects ? (home ? fw02.objects(S) : lab.objects)
+    : doors ? (home ? fw02.doors(S) : lab.doors) : watch ? (home ? fw02.watch(S) : { watch: null })
+    : choices ? (home ? fw02.clusterChoices(S) : null) : !there ? null : ofGuest ? (home ? fw02.choices(S, Number(vmid)) : null) : home ? fw02.detail(S, node, Number(vmid)) : lab.vms[vmid]
+  if (!data) return { status: 404, body: { error: 'not_found', detail: 'no such guest' } }
+  return { status: 200, body: { data, fetched_at: fetchedAt(), stale: S.mode === 'stale' } }
+}
+
+// NET-01: the route of both clusters, as the API answers it. /__mock/network?case=<name> gives lab2 one of the cases in network-cases.json, which
+// api/tests/test_net01_ui_cases.py records from the route itself; without a name it is the usual answer again.
+const [NET_ACME, NET_LAB2, NET_CASES] = ['acme-lab', 'lab2', 'cases'].map((c) => JSON.parse(readFileSync(join(root, `fixtures/clu-01-synthetic/network-${c}.json`), 'utf8')))
+// Phase 2, acme-lab's `edit`, its changes and the watch: e2e/mock-net02.mjs, /__mock/network02.
+const net02 = createNet02({ acme: NET_ACME, ME })
+function networkRoute(S, url) {
+  const m = /^\/api\/v1\/(?:clusters\/(acme-lab|lab2)\/)?network$/.exec(url.pathname)
+  if (!m || (m[1] === 'lab2' && S.clusters === 'one')) return null
+  const data = m[1] === 'lab2' ? NET_CASES[S.netCase] ?? NET_LAB2 : net02.read(S)
+  return refusedRead(S) ?? { status: 200, body: { data, fetched_at: fetchedAt(), stale: S.mode === 'stale' } }
+}
+
+// SDN-01: its two routes, in the same way: /__mock/sdn?case=<name> gives lab2 one of the cases in sdn-cases.json (api/tests/test_sdn01_ui_cases.py). A node
+// without a dry run is offline: Proxmox then answers 595, and the API 502.
+const [SDN_ACME, SDN_LAB2, SDN_CASES] = ['acme-lab', 'lab2', 'cases'].map((c) => JSON.parse(readFileSync(join(root, `fixtures/clu-01-synthetic/sdn-${c}.json`), 'utf8')))
+const SDN_NODES = { 'acme-lab': ['node1', 'node2', 'node3', 'node4', 'node5'], lab2: ['lab-a', 'lab-b'] }
+// Phase 2, acme-lab's `edit`, its changes and the apply: e2e/mock-sdn02.mjs, /__mock/sdn02.
+const sdn02 = createSdn02({ acme: SDN_ACME, ME, net: net02.shared })
+function sdnRoute(S, url) {
+  const m = /^\/api\/v1\/(?:clusters\/(acme-lab|lab2)\/)?network\/sdn(?:\/dry-run\/([^/]+))?$/.exec(url.pathname)
+  if (!m || (m[1] === 'lab2' && S.clusters === 'one')) return null
+  const lab = m[1] === 'lab2' ? SDN_CASES[S.sdnCase] ?? SDN_LAB2 : SDN_ACME
+  const no = refusedRead(S)
+  if (no) return no
+  if (m[2] && !SDN_NODES[m[1] ?? 'acme-lab'].includes(decodeURIComponent(m[2]))) return { status: 400, body: { error: 'bad_request', detail: 'unknown node' } }
+  const data = m[1] !== 'lab2' ? (m[2] ? sdn02.dryRun(S, m[2]) : sdn02.read(S)) : m[2] ? lab.dry_run[m[2]] : lab.sdn
+  return data ? { status: 200, body: { data, fetched_at: fetchedAt(), stale: S.mode === 'stale' } } : { status: 502, body: { error: 'pve_error', upstream_status: 595 } }
+}
+
 function api(req, res, url, body) {
   const S = sessionOf(req)
   settle(S)
@@ -604,9 +661,19 @@ function api(req, res, url, body) {
     res.end(JSON.stringify(b))
   }
   if (!['GET', 'POST', 'PUT', 'DELETE'].includes(req.method)) return send(405, { detail: 'Method Not Allowed' })
+  const change = fw02.handle(S, req, url, body)
+  if (change) return send(change.status, change.body)
   if (S.mode === 'signed_out') return send(401, { error: 'unauthenticated', detail: 'expired' })
+  const net = net02.handle(S, req, url, body) ?? sdn02.handle(S, req, url, body)
+  if (net?.drop) { // cut off inside the answer: before its first byte a browser sends the request once more by itself
+    res.writeHead(200, { 'content-type': 'application/json', 'content-length': 100 })
+    return res.write('{', () => req.socket.destroy())
+  }
+  if (net) return send(net.status, net.body)
   if (url.pathname === '/api/v1/site') return send(200, SITE)
   // CLU-01: /api/v1/clusters, lab2 and edge answer here; acme-lab's routes (prefixed or the old aliases) below.
+  const fw = req.method === 'GET' ? firewallRoute(S, url) ?? networkRoute(S, url) ?? sdnRoute(S, url) : null
+  if (fw) return send(fw.status, fw.body)
   const c = clu01.handle(S, req.method, url.pathname, url.searchParams)
   if (c.status) return send(c.status, /\/cluster\/overview$|^\/api\/v1\/clusters$/.test(url.pathname) ? bal01.overview(S, c.body) : c.body)
   const path = c.rest
@@ -639,6 +706,7 @@ const lxc02 = createLxc02({ root, F, resources, startTask, haStatusOf, sessionRe
 const lxc04 = createLxc04({ root, F, resources, sessionResources, startTask, ops01, prov: provRoute, add: lxc02.add, OPS_USER })
 
 const server = createServer((req, res) => {
+  if (CLOCK_OFFSET) res.setHeader('date', new Date(Date.now()).toUTCString()) // Node writes the real time there, and the page takes the API's clock from it (netwatch.js)
   const url = new URL(req.url, `http://127.0.0.1:${port}`)
   const json = (b, headers = {}) => { res.writeHead(200, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(b)) }
   if (url.pathname === '/__mock/session') {
@@ -717,6 +785,21 @@ const server = createServer((req, res) => {
     S.agent[Number(url.searchParams.get('vmid'))] = url.searchParams.get('reason') || undefined
     return json({ ok: true })
   }
+  if (url.pathname === '/__mock/firewall') return json(fw02.hook(sessionOf(req), url.searchParams)) // FW-01 phase 2: see mock-fw02.mjs
+  if (url.pathname === '/__mock/network') { // NET-01
+    const name = url.searchParams.get('case')
+    if (name && !Object.hasOwn(NET_CASES, name)) { res.writeHead(400); return res.end('no such case') }
+    sessionOf(req).netCase = name
+    return json({ case: name })
+  }
+  if (url.pathname === '/__mock/network02') return json(net02.hook(sessionOf(req), url.searchParams)) // NET-01 phase 2: see mock-net02.mjs
+  if (url.pathname === '/__mock/sdn02') return json(sdn02.hook(sessionOf(req), url.searchParams)) // SDN-01 phase 2: see mock-sdn02.mjs
+  if (url.pathname === '/__mock/sdn') { // SDN-01
+    const name = url.searchParams.get('case')
+    if (name && !Object.hasOwn(SDN_CASES, name)) { res.writeHead(400); return res.end('no such case') }
+    sessionOf(req).sdnCase = name
+    return json({ case: name })
+  }
   if (url.pathname === '/__mock/writes') return json(sessionOf(req).writes)
   if (url.pathname === '/__mock/touch') {
     const g = guestState(sessionOf(req), Number(url.searchParams.get('vmid')))
@@ -766,7 +849,8 @@ const server = createServer((req, res) => {
     req.on('data', (c) => chunks.push(c))
     req.on('end', () => {
       let body
-      try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined } catch { body = undefined }
+      req.text = Buffer.concat(chunks).toString('utf8') // as it was sent: mock-fw02.mjs tells 1.0 from 1
+      try { body = chunks.length ? JSON.parse(req.text) : undefined } catch { body = undefined }
       api(req, res, url, body)
     })
     return undefined

@@ -102,7 +102,7 @@ def check_call(method: str, path: str, params: dict[str, str], instance: str | N
                     problems.append(f"{method} {tpl}: {k}={v} out of range")
         if "maxLength" in p and len(v) > p["maxLength"]:
             problems.append(f"{method} {tpl}: {k} longer than {p['maxLength']}")
-        if "pattern" in p and not re.fullmatch(p["pattern"].strip("^$"), v):
+        if "pattern" in p and not re.fullmatch(p["pattern"].strip("^$").replace("(?^", "(?"), v):
             problems.append(f"{method} {tpl}: {k}={v!r} does not match {p['pattern']}")
     for k in required - in_path - set(params):
         problems.append(f"{method} {tpl}: required parameter {k} missing")

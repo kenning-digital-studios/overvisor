@@ -28,6 +28,7 @@ import os
 import re
 import ssl
 import time
+from dataclasses import dataclass
 from typing import Any, AsyncIterator, Callable
 from urllib.parse import quote
 
@@ -55,17 +56,30 @@ UPLOAD_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z
 CONSOLE_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:qemu|lxc)/[0-9]{3,9}/vncwebsocket\Z")
 UPLOAD_FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\Z")  # what may go into the multipart header
 VNC_TICKET = re.compile(r"^[!-~]{1,512}\Z")  # printable ASCII, no space (apidoc: maxLength 512)
+# FW-01: …/firewall/ipset/{name}/{cidr}: the address, network or alias percent-encoded into one path segment. Never `.` or
+# `..`: httpx takes those out of the path, and the call would name the set.
+FW_ENTRY_PATH = re.compile(r"^/(?:nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:qemu|lxc)/[0-9]{3,9}|cluster)/firewall/ipset/[A-Za-z][A-Za-z0-9_-]{1,63}/"
+                           r"(?!\.{1,2}\Z)(?:[A-Za-z0-9._-]|%2F|%3A){1,200}\Z")
 # cluster/ha/resources/vm:<vmid>[/migrate|/relocate]: the one HA path with a colon (OPS-01). A container (ct:<vmid>, LXC-01) cannot
 # move live: relocate only.
 HA_SID_PATH = re.compile(r"^/cluster/ha/resources/(?:vm:[0-9]{3,9}(/migrate|/relocate)?|ct:[0-9]{3,9}(/relocate)?)\Z")
+# cluster/sdn/vnets/<vnet>/subnets/<zone>-<net>-<prefix>: the net may be an IPv6 one, with colons (SDN-01).
+SDN_SUBNET_PATH = re.compile(r"^/cluster/sdn/vnets/[A-Za-z][A-Za-z0-9]{1,7}/subnets/[A-Za-z][A-Za-z0-9]{1,7}-[0-9a-f.:]{2,39}-[0-9]{1,3}\Z")
 # DELETE storage/{s}/content/{volume}: the volume ID percent-encoded into one path segment (OPS-01).
 VOLUME_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/content/"
                          r"[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]%3A(iso|vztmpl)%2F[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\Z")
 
 
 class PveWriteUncertain(PveUnreachable):
-    """The request was (or may have been) sent and no answer came back. It is not retried anywhere."""
+    """The request was (or may have been) sent and no answer came back. It is not retried anywhere.
+    status: the HTTP status, when something did answer but not whether the write was made (app/fwwrite.py). detail: the words for the
+    answer where the general ones do not fit."""
     note = ""  # what the caller adds to the answer, such as which guest it asked for (LXC-01 phase 4)
+
+    def __init__(self, message: str = "", status: int | None = None, detail: str | None = None):
+        super().__init__(message)
+        self.status = status
+        self.detail = detail
 
 
 class UploadIncomplete(PveWriteUncertain):
@@ -82,8 +96,16 @@ class PveWriteRefused(PveHttpError):
         self.errors = errors or {}
 
 
+PLACE = re.compile(r" at /usr/(?:share|lib)/[\w./+-]+ line \d+\.*")
+
+
+def without_place(v: Any) -> Any:
+    """Proxmox's words without where in its code they come from: "it failed at /usr/share/perl5/PVE/X.pm line 438.." """
+    return PLACE.sub("", v) if isinstance(v, str) else v
+
+
 def _clip(v: Any, n: int = 300) -> str:
-    s = v if isinstance(v, str) else ""
+    s = without_place(v) if isinstance(v, str) else ""
     s = re.sub(r"PVEAPIToken=\S+", "PVEAPIToken=…", s)
     return "".join(ch for ch in s if ch.isprintable())[:n].strip()
 
@@ -217,20 +239,9 @@ class PveOpsClient:
         if method not in METHODS:
             raise ValueError("unsupported method")
         if not (SAFE_PATH.fullmatch(path) or TASK_PATH.fullmatch(path) or VOLUME_PATH.fullmatch(path)
-                or HA_SID_PATH.fullmatch(path)) or ".." in path:
+                or HA_SID_PATH.fullmatch(path) or FW_ENTRY_PATH.fullmatch(path) or SDN_SUBNET_PATH.fullmatch(path)) or ".." in path:
             raise ValueError("unsafe path")
-        form: dict[str, str] = {}
-        for k, v in (params or {}).items():
-            if v is None:
-                continue
-            if isinstance(v, bool):
-                v = "1" if v else "0"
-            v = str(v)
-            multiline = k in MULTILINE_KEYS
-            if (not SAFE_PARAM.fullmatch(k) or not (SAFE_TEXT if multiline else SAFE_VALUE).fullmatch(v)
-                    or text_problem(v, multiline=multiline) is not None):
-                raise ValueError("unsafe parameter")
-            form[k] = v
+        form = form_of(params)
         check_call(method, path, form)  # LXC-01, rule 4: the calls about containers are a fixed list
         return await self._send_authed(method, path, form, only)
 
@@ -360,6 +371,23 @@ class PveOpsClient:
         return ConsoleSocket(conn)
 
 
+def form_of(params: dict[str, Any] | None) -> dict[str, str]:
+    """The parameters as they are sent; ValueError for one that is not."""
+    form: dict[str, str] = {}
+    for k, v in (params or {}).items():
+        if v is None:
+            continue
+        if isinstance(v, bool):
+            v = "1" if v else "0"
+        v = str(v)
+        multiline = k in MULTILINE_KEYS
+        if (not SAFE_PARAM.fullmatch(k) or not (SAFE_TEXT if multiline else SAFE_VALUE).fullmatch(v)
+                or text_problem(v, multiline=multiline) is not None):
+            raise ValueError("unsafe parameter")
+        form[k] = v
+    return form
+
+
 class ConsoleSocket:
     """The open websocket to Proxmox's vncwebsocket. Bytes in, bytes out; nothing else is exposed."""
 
@@ -375,3 +403,279 @@ class ConsoleSocket:
 
     async def close(self) -> None:
         await self._conn.close()
+
+
+# ---- FW-01: a guest's firewall (phase 2), and the security groups, aliases and IP sets of the cluster (phase 3). One function per Proxmox call, each
+# with the parameters it may send and no other: never `force`, `pos`, `log_ratelimit` or `icmp-type`, and never a new name for a group. `at` is
+# (node, qemu|lxc, vmid) or an FwCluster. No path here is that of the cluster's or a node's own rules or options. app/fwwrite.py and
+# app/fwcluster.py have checked every value. ----
+
+FW_OPTIONS = ("enable", "policy_in", "policy_out", "dhcp", "macfilter", "ndp", "radv")  # not `ipfilter`: shown only
+FW_RULE_OPTIONAL = ("macro", "proto", "source", "dest", "sport", "dport", "iface", "log", "comment")
+FW_RULE = ("type", "action", "enable", *FW_RULE_OPTIONAL)
+FW_GROUP_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,17}\Z")
+
+
+@dataclass(frozen=True)
+class FwCluster:
+    """The cluster's own objects; for a rule, the security group it is in."""
+    group: str | None = None
+
+
+@dataclass(frozen=True)
+class FwDatacenter:
+    """Phase 4: the cluster's own rules, and `enable` and `policy_in` of its options. Everything that is sent here was judged by app/fweval.py."""
+
+
+FW_DATACENTER_OPTIONS = ("enable", "policy_in")
+At = tuple[str, str, int] | FwCluster | FwDatacenter
+
+
+def _fw(at: At, tail: str) -> str:
+    if isinstance(at, FwDatacenter):
+        if tail not in ("rules", "options"):
+            raise ValueError("not the cluster's rules or options")
+        return f"/cluster/firewall/{tail}"
+    if isinstance(at, FwCluster):
+        if tail.split("/")[0] not in ("groups", "aliases", "ipset"):
+            raise ValueError("not an object of the cluster")
+        return f"/cluster/firewall/{tail}"
+    node, kind, vmid = at
+    if kind not in ("qemu", "lxc"):
+        raise ValueError("not a guest")
+    return f"/nodes/{node}/{kind}/{vmid}/firewall/{tail}"
+
+
+def _fw_group(name: str | None) -> str:
+    if name is None or not FW_GROUP_RE.fullmatch(name):
+        raise ValueError("not a security group")
+    return f"groups/{name}"
+
+
+def _fw_rules(at: At) -> str:
+    """The rules of a guest or of a security group."""
+    return _fw(at, _fw_group(at.group) if isinstance(at, FwCluster) else "rules")
+
+
+def _known(values: dict[str, Any], unset: list[str], names: tuple[str, ...]) -> None:
+    if (set(values) | set(unset)) - set(names) or set(values) & set(unset):
+        raise ValueError("unsafe parameter")
+
+
+async def fw_options_set(ops: PveOpsClient, record: AuditRecord, at: At, values: dict[str, Any], unset: list[str], digest: str) -> None:
+    _known(values, unset, FW_DATACENTER_OPTIONS if isinstance(at, FwDatacenter) else FW_OPTIONS)
+    await ops.call(record, "PUT", _fw(at, "options"), {**values, "delete": ",".join(unset) or None, "digest": digest})
+
+
+async def fw_rule_add(ops: PveOpsClient, record: AuditRecord, at: At, rule: dict[str, Any]) -> None:
+    """Proxmox makes it rule 0. Without `enable` it would be off, so that is always sent."""
+    _known(rule, [], FW_RULE)
+    await ops.call(record, "POST", _fw_rules(at), {**rule, "enable": bool(rule["enable"])})
+
+
+async def fw_rule_restore(ops: PveOpsClient, record: AuditRecord, at: FwCluster | FwDatacenter, rule: dict[str, Any]) -> None:
+    """The way back of a deletion (app/fwwatch.py): the rule as Proxmox had it, so also with the ICMP type that Overvisor sets nowhere else."""
+    _known(rule, [], (*FW_RULE, "icmp-type"))
+    await ops.call(record, "POST", _fw_rules(at), {**rule, "enable": bool(rule["enable"])})
+
+
+async def fw_rule_edit(ops: PveOpsClient, record: AuditRecord, at: At, pos: int, rule: dict[str, Any], digest: str) -> None:
+    """The whole rule: what it leaves out is deleted, except an ICMP type."""
+    _known(rule, [], FW_RULE)
+    unset = [k for k in FW_RULE_OPTIONAL if k not in rule]
+    await ops.call(record, "PUT", f"{_fw_rules(at)}/{pos:d}", {**rule, "enable": bool(rule["enable"]), "delete": ",".join(unset) or None, "digest": digest})
+
+
+async def fw_rule_move(ops: PveOpsClient, record: AuditRecord, at: At, pos: int, moveto: int, digest: str) -> None:
+    """Proxmox puts the rule before the one that is at `moveto` now."""
+    await ops.call(record, "PUT", f"{_fw_rules(at)}/{pos:d}", {"moveto": int(moveto), "digest": digest})
+
+
+async def fw_rule_delete(ops: PveOpsClient, record: AuditRecord, at: At, pos: int, digest: str) -> None:
+    await ops.call(record, "DELETE", f"{_fw_rules(at)}/{pos:d}", {"digest": digest})
+
+
+async def fw_alias_add(ops: PveOpsClient, record: AuditRecord, at: At, name: str, cidr: str, comment: str | None) -> None:
+    await ops.call(record, "POST", _fw(at, "aliases"), {"name": name, "cidr": cidr, "comment": comment})
+
+
+async def fw_alias_edit(ops: PveOpsClient, record: AuditRecord, at: At, name: str, cidr: str, comment: str | None, rename: str | None, digest: str) -> None:
+    """A comment that is not sent stays: an empty one removes it."""
+    await ops.call(record, "PUT", _fw(at, f"aliases/{name}"), {"cidr": cidr, "comment": comment or "", "rename": rename, "digest": digest})
+
+
+async def fw_alias_delete(ops: PveOpsClient, record: AuditRecord, at: At, name: str, digest: str) -> None:
+    await ops.call(record, "DELETE", _fw(at, f"aliases/{name}"), {"digest": digest})
+
+
+async def fw_ipset_add(ops: PveOpsClient, record: AuditRecord, at: At, name: str, comment: str | None) -> None:
+    await ops.call(record, "POST", _fw(at, "ipset"), {"name": name, "comment": comment})
+
+
+async def fw_ipset_edit(ops: PveOpsClient, record: AuditRecord, at: At, name: str, new: str, comment: str | None, digest: str) -> None:
+    """Name and comment are one call, the one that creates a set, with `rename`: the name it has now."""
+    await ops.call(record, "POST", _fw(at, "ipset"), {"rename": name, "name": new, "comment": comment or "", "digest": digest})
+
+
+async def fw_ipset_delete(ops: PveOpsClient, record: AuditRecord, at: At, name: str) -> None:
+    """Proxmox takes no digest here and refuses a set that is not empty."""
+    await ops.call(record, "DELETE", _fw(at, f"ipset/{name}"))
+
+
+async def fw_entry_add(ops: PveOpsClient, record: AuditRecord, at: At, name: str, cidr: str, nomatch: bool, comment: str | None) -> None:
+    await ops.call(record, "POST", _fw(at, f"ipset/{name}"), {"cidr": cidr, "nomatch": bool(nomatch), "comment": comment})
+
+
+async def fw_entry_edit(ops: PveOpsClient, record: AuditRecord, at: At, name: str, cidr: str, nomatch: bool, comment: str | None, digest: str) -> None:
+    await ops.call(record, "PUT", _fw(at, f"ipset/{name}/{quote(cidr, safe='')}"), {"nomatch": bool(nomatch), "comment": comment or "", "digest": digest})
+
+
+async def fw_entry_delete(ops: PveOpsClient, record: AuditRecord, at: At, name: str, cidr: str, digest: str) -> None:
+    await ops.call(record, "DELETE", _fw(at, f"ipset/{name}/{quote(cidr, safe='')}"), {"digest": digest})
+
+
+async def fw_group_add(ops: PveOpsClient, record: AuditRecord, name: str, comment: str | None) -> None:
+    _fw_group(name)
+    await ops.call(record, "POST", _fw(FwCluster(), "groups"), {"group": name, "comment": comment})
+
+
+async def fw_group_comment(ops: PveOpsClient, record: AuditRecord, name: str, comment: str | None, digest: str) -> None:
+    """The call that creates a group, with `rename`: the name it has. Never another one: Proxmox would write the files of every node and guest."""
+    _fw_group(name)
+    await ops.call(record, "POST", _fw(FwCluster(), "groups"), {"group": name, "rename": name, "comment": comment or "", "digest": digest})
+
+
+async def fw_group_delete(ops: PveOpsClient, record: AuditRecord, name: str) -> None:
+    """Proxmox takes no digest here and refuses a group that has rules."""
+    await ops.call(record, "DELETE", _fw(FwCluster(), _fw_group(name)))
+
+
+# ---- NET-01 phase 2: the network of a node (app/netwrite.py). Sys.Modify on /nodes/{node}, the role OvervisorNode ----
+
+NET_IFACE = re.compile(r"[a-z][a-z0-9_]{1,20}(?:[:.][0-9]{1,5})?")
+NET_NODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}")
+NET_TYPES = ("vlan", "bridge", "bond", "eth")
+# Everything that is ever sent: no gateway, no method, no option line
+NET_PARAMS = frozenset({"mtu", "autostart", "comments", "cidr", "cidr6", "vlan-raw-device", "vlan-id", "bridge_ports", "bridge_vlan_aware", "bridge_vids", "slaves", "bond_mode",
+                        "bond_xmit_hash_policy", "bond-primary"})
+
+
+def _net(node: str, iface: str | None = None) -> str:
+    if not NET_NODE.fullmatch(node) or iface is not None and not NET_IFACE.fullmatch(iface):
+        raise ValueError("unsafe path")
+    return f"/nodes/{node}/network" + (f"/{iface}" if iface is not None else "")
+
+
+def _net_values(type_: str, values: dict[str, Any], unset: list[str]) -> dict[str, Any]:
+    if type_ not in NET_TYPES or not NET_PARAMS.issuperset(values) or not NET_PARAMS.issuperset(unset) or set(values) & set(unset):
+        raise ValueError("not a value that Overvisor sets for an interface")
+    if any(isinstance(v, str) and ("<%" in v or "${" in v) for v in values.values()):
+        raise ValueError("ifupdown2 would run this as a program")  # the file is a template for it
+    if values.get("bridge_vlan_aware", True) is not True:
+        raise ValueError("Proxmox takes any value of this one as yes")
+    return {"type": type_, **values}
+
+
+async def net_create(ops: PveOpsClient, record: AuditRecord, node: str, iface: str, type_: str, values: dict[str, Any]) -> None:
+    """Staged only: Proxmox writes /etc/network/interfaces.new."""
+    _net(node, iface)
+    await ops.call(record, "POST", _net(node), {"iface": iface, **_net_values(type_, values, [])})
+
+
+async def net_change(ops: PveOpsClient, record: AuditRecord, node: str, iface: str, type_: str, values: dict[str, Any], unset: list[str]) -> None:
+    await ops.call(record, "PUT", _net(node, iface), {**_net_values(type_, values, unset), "delete": ",".join(unset) or None})
+
+
+async def net_delete(ops: PveOpsClient, record: AuditRecord, node: str, iface: str) -> None:
+    await ops.call(record, "DELETE", _net(node, iface))
+
+
+async def net_revert(ops: PveOpsClient, record: AuditRecord, node: str) -> None:
+    """Throws away everything that is staged on this node."""
+    await ops.call(record, "DELETE", _net(node))
+
+
+async def net_apply(ops: PveOpsClient, record: AuditRecord, node: str) -> Any:
+    """Puts what is staged in force (`ifreload -a`). Returns the task's ID."""
+    return await ops.call(record, "PUT", _net(node))
+
+
+# ---- SDN-01 phase 2: zones, VNets and subnets (app/sdnwrite.py). SDN.Allocate on /sdn, the role OvervisorSdn ----
+
+SDN_ID = re.compile(r"[A-Za-z][A-Za-z0-9]{1,7}")
+SDN_SUBNET = re.compile(r"[A-Za-z][A-Za-z0-9]{1,7}-[0-9a-f.:]{2,39}-[0-9]{1,3}")
+SDN_TOKEN = re.compile(r"[A-Za-z0-9-]{8,64}")
+SDN_ZONES = ("simple", "vlan", "qinq", "vxlan")
+# Everything that is ever sent for a change. A new object also gets its type, a new zone `ipam`, a new VNet its zone. Never `force`
+SDN_PARAMS = {"zone": frozenset({"nodes", "mtu", "bridge", "tag", "vlan-protocol", "peers"}), "vnet": frozenset({"tag", "alias", "vlanaware", "isolate-ports"}), "subnet": frozenset({"gateway", "snat"})}
+
+
+def _sdn(kind: str, vnet: str | None, name: str | None = None) -> str:
+    if kind not in SDN_PARAMS or (vnet is not None) is not (kind == "subnet") or vnet is not None and not SDN_ID.fullmatch(vnet) \
+            or name is not None and not (SDN_SUBNET if kind == "subnet" else SDN_ID).fullmatch(name):
+        raise ValueError("unsafe path")
+    base = f"/cluster/sdn/vnets/{vnet}/subnets" if kind == "subnet" else f"/cluster/sdn/{kind}s"
+    return base + (f"/{name}" if name is not None else "")
+
+
+def _sdn_values(kind: str, values: dict[str, Any], unset: list[str]) -> dict[str, Any]:
+    if not SDN_PARAMS[kind].issuperset(values) or not SDN_PARAMS[kind].issuperset(unset) or set(values) & set(unset):
+        raise ValueError("not a value that Overvisor sets in SDN")
+    if any(v in (None, "", False) or isinstance(v, str) and ("<%" in v or "${" in v or "\n" in v) for v in values.values()):
+        raise ValueError("a value that is taken away goes into `delete`; and no program for ifupdown2")
+    return dict(values)
+
+
+def _sdn_token(token: str) -> dict[str, str]:
+    """Never a write without the lock: Proxmox would take it when nobody holds one."""
+    if not isinstance(token, str) or not SDN_TOKEN.fullmatch(token):
+        raise ValueError("a write in SDN needs the lock's token")
+    return {"lock-token": token}
+
+
+async def sdn_lock(ops: PveOpsClient, record: AuditRecord, waits: bool) -> Any:
+    """Returns the token. waits: something waits to be applied, and that was shown; else Proxmox refuses the lock when something does."""
+    return await ops.call(record, "POST", "/cluster/sdn/lock", {"allow-pending": True} if waits else {})
+
+
+async def sdn_unlock(ops: PveOpsClient, record: AuditRecord, token: str) -> None:
+    await ops.call(record, "DELETE", "/cluster/sdn/lock", _sdn_token(token))
+
+
+async def sdn_create(ops: PveOpsClient, record: AuditRecord, token: str, kind: str, name: str, values: dict[str, Any], *, vnet: str | None = None, type_: str | None = None,
+                     zone: str | None = None) -> None:
+    """Staged only. name: the id; of a subnet its network, "10.20.50.0/24"."""
+    more: dict[str, Any] = {"type": kind}
+    if kind == "zone":
+        if type_ not in SDN_ZONES:
+            raise ValueError("not a type of zone that Overvisor makes")
+        more = {"type": type_, "ipam": "pve"}
+    elif kind == "vnet":
+        _sdn("zone", None, zone or "-")
+        more["zone"] = zone
+    if kind == "subnet":
+        if not re.fullmatch(r"[0-9a-f.:]{2,39}/[0-9]{1,3}", name):
+            raise ValueError("not a network")
+    else:
+        _sdn(kind, vnet, name)
+    await ops.call(record, "POST", _sdn(kind, vnet), {kind: name, **more, **_sdn_values(kind, values, []), **_sdn_token(token)})
+
+
+async def sdn_change(ops: PveOpsClient, record: AuditRecord, token: str, kind: str, name: str, values: dict[str, Any], unset: list[str], digest: str, *, vnet: str | None = None) -> None:
+    if not re.fullmatch(r"[0-9a-f]{40,64}", digest):
+        raise ValueError("a change needs Proxmox's digest")
+    await ops.call(record, "PUT", _sdn(kind, vnet, name), {**_sdn_values(kind, values, unset), "delete": ",".join(unset) or None, "digest": digest, **_sdn_token(token)})
+
+
+async def sdn_delete(ops: PveOpsClient, record: AuditRecord, token: str, kind: str, name: str, *, vnet: str | None = None) -> None:
+    await ops.call(record, "DELETE", _sdn(kind, vnet, name), _sdn_token(token))
+
+
+async def sdn_rollback(ops: PveOpsClient, record: AuditRecord, token: str) -> None:
+    """Throws away everything that waits in SDN, and releases the lock."""
+    await ops.call(record, "POST", "/cluster/sdn/rollback", {**_sdn_token(token), "release-lock": True})
+
+
+async def sdn_apply(ops: PveOpsClient, record: AuditRecord, token: str) -> Any:
+    """Puts everything that waits in force, on every node at once, and releases the lock. Returns the task's ID, which does not wait for the nodes."""
+    return await ops.call(record, "PUT", "/cluster/sdn", {**_sdn_token(token), "release-lock": True})

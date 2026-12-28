@@ -6,8 +6,150 @@
 3. `scripts/deploy.sh <ref>`. It checks the steps again and changes nothing while one is missing.
 4. If something is wrong afterwards: `scripts/deploy.sh --rollback`. If `site.json` has the key `backup_servers` and the older version does not
    know it (before `2026.12.27-1`), take that whole line out first, an empty list too. The script stops and says so before it changes anything.
+   Likewise take `firewall_guard`, `node_config` and `sdn_config` out of `clusters.json` before you go back to a version that does not know them; the script does not check that.
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
+
+## `2026.12.28-1`: the firewall, and the networks of nodes and SDN
+
+`.env`, `site.json`, `clusters.json` and the tokens stay as they are. No Proxmox privilege is added by itself. Two are optional: Sys.Modify on `/nodes`, only if admins are to change the network of
+the nodes, and SDN.Allocate on `/sdn`, only if they are to change SDN. For everything else the two tokens can do it already.
+
+### The page **Network**
+
+It has three tabs and appears by itself: no setting, token or privilege is needed to look.
+
+| Tab | Shows | Can be changed |
+|---|---|---|
+| **Firewall** | the Proxmox firewall of the cluster, its nodes and guests, whether each rule really filters, and what still reaches each node | yes, see below |
+| **Nodes** | every node's network interfaces, what each one carries, and changes that are staged in Proxmox | read only until you turn it on, see "Optional: to change the network of the nodes" |
+| **SDN** | zones, VNets and subnets, their state on each node, the guests on them, and what waits to be applied | read only until you turn it on, see "Optional: to change SDN" |
+
+Guests also have a **Firewall** tab and nodes a **Firewall** section. What could not be read or was not checked is shown as unknown.
+
+**The read token** needs Sys.Audit, VM.Audit, SDN.Audit and Datastore.Audit on `/`. PVEAuditor has them. If an ACL of yours takes one of the last three away
+further down, those guests, VNets or storages are missing, mostly without a message (`docs/PVE-PRIVILEGES.md`).
+
+### Optional: to change firewalls
+
+Every firewall stays read only until you do this. One thing works without it: an admin can turn the cluster's firewall off.
+
+1. If the cluster is set up in `.env`, move it to `clusters.json` first (`docs/DEPLOY.md` §18). The setting exists only there.
+2. After the update, add `firewall_guard` to the cluster (`docs/CONFIG.md`). Not before: the older version does not know the key and does not start.
+
+   | You set | Admins can also change |
+   |---|---|
+   | `console_sources` | the firewall of VMs and containers; the cluster's security groups, aliases and IP sets that only guests use |
+   | `console_sources`, `admin_sources` and `console_guest` | the cluster's rules, its input policy, turning its firewall on, and the groups, aliases and IP sets that reach a node |
+
+3. Restart the API: `docker compose up -d --force-recreate overvisor-api`.
+
+The write token needs VM.Config.Network on `/vms` for the first row's guests, and Sys.Modify on `/` for everything of the cluster. The roles that the
+token script made have both.
+
+**Before you turn on the cluster's firewall:**
+
+- Have a console of every node at hand that does not need its network, and read "The lockout guard" in `docs/SECURITY.md`: it says what the guard
+  does not see, and the steps by hand.
+- If Overvisor runs on a guest of the cluster, turn that guest's own firewall off in Proxmox. Else Overvisor refuses to turn on the cluster's firewall.
+- Write rules for what the nodes offer to others and Overvisor cannot know, such as monitoring or an NFS share mounted by hand.
+- If a node serves an NFS storage to the others, set `vers=4.2` in the storage's options. Without version 4 Overvisor refuses, unless everything from the
+  nodes that use it is let in.
+
+### Optional: to change the network of the nodes
+
+The tab **Nodes** stays read only until the ops token has the role `OvervisorNode` **and** the cluster has the key `node_config`. Do it only if you want to change Linux VLANs, bridges
+and bonds from Overvisor. Read these first:
+
+- "What `OvervisorNode` on `/nodes` also allows" in `docs/PVE-PRIVILEGES.md`: the role is good for more than the network if the token is stolen;
+- "Changing the network of a node" in `docs/SECURITY.md`: there is no automatic way back. Have a console of every node at hand that does not need its network.
+
+1. If the cluster is set up in `.env`, move it to `clusters.json` first (`docs/DEPLOY.md` §18).
+2. Update Overvisor. The older version's script does not know the switch, and the older version does not start with the key.
+3. From the checkout of the new version, give the ops token the role. Use the options of your first run (also `--secret-store`, `--default-cluster` or `--standalone`, if you had them) and add the switch. Look at the dry run first:
+
+   ```bash
+   scripts/overvisor-token.sh ops --node-config --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host deploy@dockerhost --dry-run
+   scripts/overvisor-token.sh ops --node-config --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host deploy@dockerhost
+   ```
+
+   A token that is in place stays as it is. New are the role `OvervisorNode` and its two ACL lines on `/nodes`, for the user and for the token. With PowerShell: `Set-OvervisorOpsToken.ps1 -NodeConfig`.
+4. In `/etc/overvisor/clusters.json` set in the cluster's entry (`docs/CONFIG.md`): `"node_config": true`, and in `firewall_guard` both `console_sources` and `admin_sources`; `console_guest` too when
+   Overvisor runs on a guest of this cluster.
+5. Restart the API: `docker compose up -d --force-recreate overvisor-api`. On **Network**, tab **Nodes**, an admin now has a menu at each node and interface.
+
+**A later run of the script without `--node-config` takes the role away again**, for example after you have added a storage. It says so. Changes are then refused with the command that gives it back.
+
+Good to know:
+
+- Much stays refused, on purpose: everything that management, corosync, storage, backup or SDN runs over. A node with one network card gets little from it.
+- Everything needs all nodes online and a cluster with quorum. An apply also needs a node without HA resources: move them away first, then wait some minutes, until HA's service on the node rests.
+- Lines in `/etc/network/interfaces` that somebody wrote by hand and never loaded come into force with the next apply. If one of them would take a way that the node needs, no change
+  of this node can be applied from Overvisor until the line is taken out.
+- A page that was open during the restart of the API may once say that the network was changed in the meantime. Repeat the change.
+- `/var/lib/overvisor/state/net-watch-<cluster>.json` is new, written by the first apply. When it cannot be read, no network of a node is changed, and of the cluster's firewall nothing but turning it off:
+  see whether every node answers, delete the file, restart the API.
+
+### Optional: to change SDN
+
+The tab **SDN** stays read only until the ops token has the role `OvervisorSdn` **and** the cluster has the key `sdn_config`. Do it only if you want to change zones (Simple, VLAN, QinQ, VXLAN), VNets and subnets from
+Overvisor. EVPN, fabrics, controllers, route maps, external IPAM and DNS stay read only in any case. Read these first:
+
+- "What `OvervisorSdn` on `/sdn` also allows" in `docs/PVE-PRIVILEGES.md`: the role covers all of SDN if the token is stolen, and with `OvervisorNode` beside it more than the two alone;
+- "Changing SDN" in `docs/SECURITY.md`: **an apply loads the network of every node at the same time, and there is no automatic way back.** Have a console of every node at hand that does not need its network.
+
+1. If the cluster is set up in `.env`, move it to `clusters.json` first (`docs/DEPLOY.md` §18).
+2. Update Overvisor. The older version's script does not know the switch, and the older version does not start with the key.
+3. From the checkout of the new version, give the ops token the role. Use the options of your first run (also `--secret-store`, `--default-cluster` or `--standalone`, if you had them) and add the switch. **If the cluster has `node_config`, add `--node-config` too: without it this run takes that role away.** Look at the dry run first:
+
+   ```bash
+   scripts/overvisor-token.sh ops --sdn-config --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host deploy@dockerhost --dry-run
+   scripts/overvisor-token.sh ops --sdn-config --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host deploy@dockerhost
+   ```
+
+   A token that is in place stays as it is. New are the role `OvervisorSdn` and its two ACL lines on `/sdn`, for the user and for the token. With PowerShell: `Set-OvervisorOpsToken.ps1 -SdnConfig`, and `-NodeConfig` beside it if the cluster has that role.
+4. In `/etc/overvisor/clusters.json` set in the cluster's entry (`docs/CONFIG.md`): `"sdn_config": true`, and in `firewall_guard` both `console_sources` and `admin_sources`; `console_guest` too when
+   Overvisor runs on a guest of this cluster.
+5. Restart the API: `docker compose up -d --force-recreate overvisor-api`. On **Network**, tab **SDN**, an admin now has a menu for the tab and one at each zone, VNet and subnet.
+
+**A later run of the script without `--sdn-config` takes the role away again**, for example after you have added a storage. It says so. Changes are then refused with the command that gives it back.
+
+Good to know:
+
+- Everything needs all nodes online and a cluster with quorum. An apply also needs that no HA resource runs on a node where something changes. In a cluster with HA resources on every node you can stage changes, and must apply them in Proxmox.
+- An apply takes along everything that waits in SDN, whoever staged it. A node with a staged change of its own network keeps it back, and so do an EVPN zone in the cluster and waiting settings of DHCP, DNS or IPAM.
+- A gateway of a subnet in a Simple zone becomes an address of every node of the zone, and these nodes then forward traffic for the subnet. Overvisor says so before it is staged.
+- The role does not let Overvisor put guests on a new VNet: for that Proxmox asks for SDN.Use on it, and the token has SDN.Use on the zone `localnetwork` only. Set the guest's network card in Proxmox.
+- If the page says that Overvisor still holds Proxmox's lock on SDN, nobody can change SDN, in Proxmox neither. It tries again every 30 seconds. The command for a console is in "Proxmox's lock on SDN" in `docs/SECURITY.md`.
+- `net-watch-<cluster>.json` (above) is also the record of an apply of SDN: when it cannot be read, SDN is not changed either.
+- Where `node_config` is on, the DNS servers of the nodes now count as addresses that a node needs. When those of one node cannot be read, no network of a node and nothing of SDN is changed.
+
+To turn it off again and stay on this version: take `sdn_config` out of `clusters.json`, restart the API as in step 5, then run the script as in step 3 without `--sdn-config`. **Keep `--node-config` if the cluster has `node_config`.**
+See first that nothing of SDN waits and that no lock is left.
+
+### Going back
+
+1. Wait until **Network** no longer says that it checks the last change of the firewall, or that a node or SDN is applied or does not answer. On the tab **SDN**, see that no lock on SDN is left: an older version does not release it. An older version finishes neither check, takes nothing back, and has no steps for the console.
+2. Take `firewall_guard`, `node_config` and `sdn_config` out of `clusters.json`: an older version refuses to start with a key that it does not know. `scripts/deploy.sh --rollback` does **not** check this.
+3. If you gave the role `OvervisorNode` or `OvervisorSdn`, run `scripts/overvisor-token.sh ops` with your usual options and without `--node-config` and `--sdn-config`: an older version has no use for them.
+4. `scripts/deploy.sh --rollback`.
+
+Three files per cluster are new in `/var/lib/overvisor/state/`: `firewall-watch-<cluster>.json`, written by the first change of what reaches the nodes, `net-watch-<cluster>.json`, written by the first apply of a network or of SDN, and `sdn-lock-<cluster>.json`, written by the first change of SDN. All
+can stay; an older version does not look at them. Changes of the firewall, of the networks and of SDN are in Proxmox and stay as well. So does a change that is staged and not applied: apply it or revert it in Proxmox.
+
+Good to know:
+
+- Overvisor never changes the firewall of the guest it runs on, as far as it can tell. It must know the addresses of a running guest for that: a
+  VM without the QEMU guest agent can only be changed while it is stopped, or in Proxmox, unless `console_guest` is set. A running container whose
+  addresses cannot be read is refused in any case.
+- While a node of the cluster is offline nothing can be changed but turning the cluster's firewall off.
+- With the nftables firewall on a node, its guests cannot be changed, nor any security group, alias or IP set of the cluster.
+- A fault in a firewall file, such as the port `08080`, can keep a node from loading any later change. The page names the rule. Until it is repaired, the firewall of
+  that node's guests and the cluster's groups, aliases and IP sets cannot be changed; with all three keys set, a change that repairs it can be made here, else in Proxmox.
+- The firewall of a container that is shown and not changed (`2026.12.27-2`, below) is not changed either.
+- The rules and options of a single node, the firewall of a VNet, and the cluster's output and forward policy stay read only.
+- Everyone who can sign in sees the firewall rules, security groups, aliases and IP sets, the nodes' networks and SDN, with their comments. Look through them for
+  secrets.
 
 ## `2026.12.27-2`: containers, and backups of deleted guests
 

@@ -1,0 +1,611 @@
+{
+ "paths": {
+  "/cluster/firewall/options": {
+   "enable": 1,
+   "policy_in": "DROP",
+   "policy_forward": "ACCEPT",
+   "digest": "e3efe01e5b46efd35bfd728e8fe891d38a21428d"
+  },
+  "/cluster/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "SSH",
+    "source": "+dc/management",
+    "comment": "Administrators",
+    "pos": 0,
+    "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "proto": "tcp",
+    "dport": "8006",
+    "source": "dc/office",
+    "log": "nolog",
+    "ipversion": 4,
+    "comment": "Web interface",
+    "pos": 1,
+    "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb"
+   },
+   {
+    "type": "forward",
+    "action": "ACCEPT",
+    "enable": 1,
+    "source": "10.20.0.0/24",
+    "ipversion": 4,
+    "comment": "Between the guest networks",
+    "pos": 2,
+    "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 0,
+    "proto": "udp",
+    "dport": "161",
+    "source": "dc/monitoring",
+    "ipversion": 4,
+    "comment": "SNMP, not used any more",
+    "pos": 3,
+    "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "proto": "tcp",
+    "dport": "22",
+    "source": "dc/old-office",
+    "comment": "The office before the move",
+    "errors": {
+     "source": "no such alias 'dc/old-office'"
+    },
+    "pos": 4,
+    "digest": "f735adfcb7b0364de7e56f80129d977d865cf1cb"
+   }
+  ],
+  "/cluster/firewall/groups": [
+   {
+    "group": "backup-clients",
+    "comment": "For the backup network",
+    "digest": "7d3f37bd40ed7af6e060f8155b0744e8f3e386c8"
+   },
+   {
+    "group": "webservers",
+    "comment": "HTTP and HTTPS from everywhere",
+    "digest": "7d3f37bd40ed7af6e060f8155b0744e8f3e386c8"
+   }
+  ],
+  "/cluster/firewall/groups/webservers": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "HTTP",
+    "pos": 0,
+    "digest": "819e1c896f4d79fafaae755daa4cc5ba84331147"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "HTTPS",
+    "pos": 1,
+    "digest": "819e1c896f4d79fafaae755daa4cc5ba84331147"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 0,
+    "proto": "tcp",
+    "dport": "8080",
+    "comment": "Test port",
+    "pos": 2,
+    "digest": "819e1c896f4d79fafaae755daa4cc5ba84331147"
+   }
+  ],
+  "/cluster/firewall/groups/backup-clients": [
+   {
+    "type": "out",
+    "action": "ACCEPT",
+    "enable": 1,
+    "proto": "tcp",
+    "dport": "8007",
+    "dest": "10.20.30.34",
+    "ipversion": 4,
+    "pos": 0,
+    "digest": "1d7687d98e77660c3af4948d9b920d05c7b1080c"
+   }
+  ],
+  "/cluster/firewall/aliases": [
+   {
+    "name": "monitoring",
+    "cidr": "10.20.0.70",
+    "ipversion": 4,
+    "digest": "3fbb831c443fbb8e99852563c436ad2d198ea541"
+   },
+   {
+    "name": "office",
+    "cidr": "10.20.9.0/24",
+    "ipversion": 4,
+    "comment": "Head office",
+    "digest": "3fbb831c443fbb8e99852563c436ad2d198ea541"
+   }
+  ],
+  "/cluster/firewall/ipset": [
+   {
+    "name": "management",
+    "comment": "Who may reach the nodes",
+    "digest": "8650415745dacd5b3c72bff922181ccd55f8fa40"
+   },
+   {
+    "name": "printers",
+    "comment": "Not used yet",
+    "digest": "8650415745dacd5b3c72bff922181ccd55f8fa40"
+   }
+  ],
+  "/cluster/firewall/ipset/management": [
+   {
+    "cidr": "10.20.9.0/24",
+    "comment": "Head office",
+    "digest": "44130fcdb7179bda85943394d4a65e774e930407"
+   },
+   {
+    "cidr": "10.20.0.0/24",
+    "digest": "44130fcdb7179bda85943394d4a65e774e930407"
+   },
+   {
+    "cidr": "10.20.0.99",
+    "nomatch": 1,
+    "comment": "The kiosk",
+    "digest": "44130fcdb7179bda85943394d4a65e774e930407"
+   },
+   {
+    "cidr": "dc/old-office",
+    "comment": "The office before the move",
+    "errors": {
+     "cidr": "no such alias 'dc/old-office'"
+    },
+    "digest": "44130fcdb7179bda85943394d4a65e774e930407"
+   }
+  ],
+  "/cluster/firewall/ipset/printers": [],
+  "/cluster/sdn/vnets": [],
+  "/nodes/node1/firewall/options": {
+   "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  },
+  "/nodes/node1/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "Ping",
+    "source": "dc/office",
+    "ipversion": 4,
+    "pos": 0,
+    "digest": "e3ae15a3c2bebf8752587e0911d4b00c2787aea9"
+   }
+  ],
+  "/nodes/node1/services/pve-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox VE firewall",
+   "name": "pve-firewall",
+   "service": "pve-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node1/services/proxmox-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox nftables firewall",
+   "name": "proxmox-firewall",
+   "service": "proxmox-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node2/firewall/options": {
+   "nftables": 1,
+   "digest": "b6e2da562cf29f40ff9511daf6a4827219024863"
+  },
+  "/nodes/node2/firewall/rules": [],
+  "/nodes/node2/services/pve-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox VE firewall",
+   "name": "pve-firewall",
+   "service": "pve-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node2/services/proxmox-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox nftables firewall",
+   "name": "proxmox-firewall",
+   "service": "proxmox-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node3/firewall/options": {
+   "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  },
+  "/nodes/node3/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "proto": "tcp",
+    "dport": "9100",
+    "source": "dc/monitoring",
+    "iface": "vmbr0",
+    "ipversion": 4,
+    "comment": "Node exporter",
+    "pos": 0,
+    "digest": "733a83a2f9c053349c4d6d8e5d1e003555e4c99f"
+   }
+  ],
+  "/nodes/node3/services/pve-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox VE firewall",
+   "name": "pve-firewall",
+   "service": "pve-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node3/services/proxmox-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox nftables firewall",
+   "name": "proxmox-firewall",
+   "service": "proxmox-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node4/firewall/options": {
+   "log_level_in": "info",
+   "digest": "6ce3d73a0cab47b1ea2ec5bf61317cc41c1aeaf3"
+  },
+  "/nodes/node4/firewall/rules": [],
+  "/nodes/node4/services/pve-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox VE firewall",
+   "name": "pve-firewall",
+   "service": "pve-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node4/services/proxmox-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox nftables firewall",
+   "name": "proxmox-firewall",
+   "service": "proxmox-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node5/firewall/options": {
+   "enable": 0,
+   "digest": "1b1557d0e0f5aa6333946973afcb6b36fe8d9053"
+  },
+  "/nodes/node5/firewall/rules": [
+   {
+    "type": "in",
+    "action": "DROP",
+    "enable": 1,
+    "proto": "tcp",
+    "dport": "111",
+    "comment": "No portmapper",
+    "pos": 0,
+    "digest": "4ddc0e307760c419add5e5d99a00d84757d854b0"
+   }
+  ],
+  "/nodes/node5/services/pve-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox VE firewall",
+   "name": "pve-firewall",
+   "service": "pve-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node5/services/proxmox-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox nftables firewall",
+   "name": "proxmox-firewall",
+   "service": "proxmox-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/node1/qemu/251/firewall/options": {
+   "enable": 1,
+   "policy_in": "DROP",
+   "ipfilter": 1,
+   "digest": "6507f9dc5113264996fbb7c2bb04dfd4891cef92"
+  },
+  "/nodes/node1/qemu/251/firewall/rules": [
+   {
+    "type": "group",
+    "action": "webservers",
+    "enable": 1,
+    "pos": 0,
+    "digest": "a2b1f00fe33324e56ef64977e62c7531c830f00c"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "Ping",
+    "pos": 1,
+    "digest": "a2b1f00fe33324e56ef64977e62c7531c830f00c"
+   }
+  ],
+  "/nodes/node1/qemu/251/firewall/aliases": [
+   {
+    "name": "balancer",
+    "cidr": "10.20.0.80",
+    "ipversion": 4,
+    "digest": "8034035ac083cf0700732433b4ace99ee64e29ff"
+   }
+  ],
+  "/nodes/node1/qemu/251/firewall/ipset": [
+   {
+    "name": "ipfilter-net0",
+    "comment": "Its own addresses",
+    "digest": "bb5e225729b086855642f9ccccba3f4425f922f6"
+   }
+  ],
+  "/nodes/node1/qemu/251/firewall/ipset/ipfilter-net0": [
+   {
+    "cidr": "10.20.0.81",
+    "digest": "b635ae9788de98624decc78fee438544b3acfaf4"
+   }
+  ],
+  "/nodes/node5/qemu/252/firewall/options": {
+   "enable": 1,
+   "digest": "8653231a3813ce89cc9e705597aac9931d402413"
+  },
+  "/nodes/node5/qemu/252/firewall/rules": [
+   {
+    "type": "group",
+    "action": "webservers",
+    "enable": 1,
+    "pos": 0,
+    "digest": "f49db90ab9008d04cce1ca57339486b525368f4b"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "Ping",
+    "pos": 1,
+    "digest": "f49db90ab9008d04cce1ca57339486b525368f4b"
+   }
+  ],
+  "/nodes/node5/qemu/252/firewall/aliases": [],
+  "/nodes/node5/qemu/252/firewall/ipset": [],
+  "/nodes/node2/qemu/227/firewall/options": {
+   "enable": 1,
+   "digest": "be5d51f16e93066263aa4376e94fc4845fed4b12"
+  },
+  "/nodes/node2/qemu/227/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "HTTPS",
+    "pos": 0,
+    "digest": "209dbe840bb6c02038366e30c8c00378df0928b3"
+   }
+  ],
+  "/nodes/node2/qemu/227/firewall/aliases": [],
+  "/nodes/node2/qemu/227/firewall/ipset": [],
+  "/nodes/node3/qemu/205/firewall/options": {
+   "enable": 1,
+   "digest": "7b77036daaff2ba399733c4a046c0628715b9b55"
+  },
+  "/nodes/node3/qemu/205/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "proto": "tcp",
+    "dport": "5432",
+    "source": "10.20.0.0/24",
+    "ipversion": 4,
+    "pos": 0,
+    "digest": "a8752eace353a575f86afd00188115d0336dd655"
+   }
+  ],
+  "/nodes/node3/qemu/205/firewall/aliases": [],
+  "/nodes/node3/qemu/205/firewall/ipset": [],
+  "/nodes/node5/qemu/236/firewall/options": {
+   "policy_in": "DROP",
+   "digest": "34e06e181e6fc5f9577d371a1edfd80091b7fdfa"
+  },
+  "/nodes/node5/qemu/236/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "HTTPS",
+    "pos": 0,
+    "digest": "088b3972541f5c9d1d22ca5b66bafc8545d3ca19"
+   }
+  ],
+  "/nodes/node5/qemu/236/firewall/aliases": [],
+  "/nodes/node5/qemu/236/firewall/ipset": [],
+  "/nodes/node1/qemu/265/firewall/options": {
+   "enable": 1,
+   "digest": "8c320ad4a2beb3996b02cd1bdcb371635b95fe1d"
+  },
+  "/nodes/node1/qemu/265/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 0,
+    "proto": "tcp",
+    "dport": "5672",
+    "pos": 0,
+    "digest": "65be5b9b48a875ffdc9436a667c8e07aa7634117"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 0,
+    "macro": "SSH",
+    "pos": 1,
+    "digest": "65be5b9b48a875ffdc9436a667c8e07aa7634117"
+   }
+  ],
+  "/nodes/node1/qemu/265/firewall/aliases": [],
+  "/nodes/node1/qemu/265/firewall/ipset": [],
+  "/nodes/node1/qemu/224/firewall/options": {
+   "enable": 1,
+   "digest": "e23699d1d4280d41cbd208e7adecedc8a913a789"
+  },
+  "/nodes/node1/qemu/224/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "SMB",
+    "iface": "net0",
+    "pos": 0,
+    "digest": "30a355fdfc69572eb617558fa283ac548d1ab39a"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "SSH",
+    "iface": "net1",
+    "pos": 1,
+    "digest": "30a355fdfc69572eb617558fa283ac548d1ab39a"
+   }
+  ],
+  "/nodes/node1/qemu/224/firewall/aliases": [],
+  "/nodes/node1/qemu/224/firewall/ipset": [],
+  "/nodes/node3/qemu/248/firewall/options": {
+   "enable": 1,
+   "digest": "737ff8cc461d90b4aeb2710b5a2cb2d633d881fe"
+  },
+  "/nodes/node3/qemu/248/firewall/rules": [
+   {
+    "type": "group",
+    "action": "monitoring-agents",
+    "enable": 1,
+    "comment": "The group was deleted",
+    "pos": 0,
+    "digest": "75ebd71fcb804e03acc9a407160d29f9524a2d83"
+   },
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "HTTPS",
+    "pos": 1,
+    "digest": "75ebd71fcb804e03acc9a407160d29f9524a2d83"
+   }
+  ],
+  "/nodes/node3/qemu/248/firewall/aliases": [],
+  "/nodes/node3/qemu/248/firewall/ipset": []
+ },
+ "nets": {
+  "205": {
+   "net0": "virtio=BC:24:11:18:09:F6,bridge=vmbr0"
+  },
+  "210": {
+   "net0": "virtio=BC:24:11:D1:E9:8B,bridge=vmbr0"
+  },
+  "214": {
+   "net0": "virtio=BC:24:11:85:70:E9,bridge=vmbr0"
+  },
+  "218": {
+   "net0": "virtio=BC:24:11:A0:D7:A9,bridge=vmbr0"
+  },
+  "224": {
+   "net0": "virtio=BC:24:11:A5:35:5C,bridge=vmbr0,firewall=1",
+   "net1": "virtio=BC:24:11:8F:99:BD,bridge=vmbr0"
+  },
+  "227": {
+   "net0": "virtio=BC:24:11:07:99:63,bridge=vmbr0,firewall=1"
+  },
+  "231": {
+   "net0": "virtio=BC:24:11:1F:1A:C1,bridge=vmbr0"
+  },
+  "236": {
+   "net0": "virtio=BC:24:11:89:AE:75,bridge=vmbr0,firewall=1"
+  },
+  "242": {
+   "net0": "virtio=BC:24:11:F6:76:D0,bridge=vmbr0"
+  },
+  "245": {
+   "net0": "virtio=BC:24:11:53:8D:70,bridge=vmbr0"
+  },
+  "248": {
+   "net0": "virtio=BC:24:11:91:4B:FD,bridge=vmbr0,firewall=1"
+  },
+  "251": {
+   "net0": "virtio=BC:24:11:67:07:53,bridge=vmbr0,firewall=1"
+  },
+  "252": {
+   "net0": "virtio=BC:24:11:DB:72:7D,bridge=vmbr0,firewall=1"
+  },
+  "258": {
+   "net0": "virtio=BC:24:11:B3:76:5E,bridge=vmbr0"
+  },
+  "261": {
+   "net0": "virtio=BC:24:11:D9:2F:DB,bridge=vmbr0"
+  },
+  "265": {
+   "net0": "virtio=BC:24:11:A4:30:78,bridge=vmbr0,firewall=1"
+  },
+  "266": {
+   "net0": "virtio=BC:24:11:74:8F:3D,bridge=vmbr0"
+  },
+  "271": {
+   "net0": "virtio=BC:24:11:93:65:C0,bridge=vmbr0"
+  },
+  "272": {
+   "net0": "virtio=BC:24:11:50:ED:26,bridge=vmbr0"
+  },
+  "273": {
+   "net0": "virtio=BC:24:11:7F:52:6D,bridge=vmbr0"
+  },
+  "281": {
+   "net0": "virtio=BC:24:11:C9:D6:44,bridge=vmbr0"
+  },
+  "290": {
+   "net0": "virtio=BC:24:11:E3:35:C8,bridge=vmbr0"
+  },
+  "291": {
+   "net0": "virtio=BC:24:11:A9:E1:BC,bridge=vmbr0"
+  },
+  "311": {
+   "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:6E:AE:13,ip=10.20.0.81/24,type=veth"
+  },
+  "312": {
+   "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:A7:82:94,ip=10.20.0.82/24,type=veth"
+  },
+  "313": {
+   "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:96:A2:97,ip=10.20.0.83/24,type=veth"
+  },
+  "314": {
+   "net0": "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:D9:8D:C6,ip=dhcp,type=veth"
+  },
+  "315": {
+   "net0": "name=eth0,bridge=vmbr0,gw=10.20.0.1,hwaddr=BC:24:11:5F:38:C0,ip=10.20.0.85/24,type=veth"
+  },
+  "901": {
+   "net0": "virtio=BC:24:11:6F:85:EB,bridge=vmbr0"
+  },
+  "902": {
+   "net0": "virtio=BC:24:11:3B:8F:79,bridge=vmbr0"
+  }
+ },
+ "no_file": {
+  "options": {
+   "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  },
+  "rules": [],
+  "aliases": [],
+  "ipset": []
+ }
+}

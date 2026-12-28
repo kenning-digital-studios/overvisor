@@ -11,6 +11,7 @@ import httpx
 from app import balance as bal
 from app.audit import LEGACY_FILE, legacy_cluster
 from app.clusterview import Handle
+from app.main import _setup_logging
 from tests.test_clu01 import lab2, two  # noqa: F401  (fixtures)
 
 G = 2**30
@@ -244,7 +245,13 @@ def test_legacy_cluster_that_cannot_be_written_logs_one_warning(tmp_path, caplog
         ro.chmod(0o700)
 
 
-def test_the_api_checks_legacy_cluster_against_the_registry(two, state_dir, caplog):
+def test_the_api_checks_legacy_cluster_against_the_registry(two, state_dir, caplog, request):
+    # The app's first start turns off `propagate` on its loggers. pytest listens only to those that had it off before the test, so
+    # without these lines the warning was seen or not depending on whether an earlier test had started the app.
+    _setup_logging()
+    log = logging.getLogger("overvisor.clusters")
+    log.addHandler(caplog.handler)
+    request.addfinalizer(lambda: log.removeHandler(caplog.handler))
     (state_dir / LEGACY_FILE).write_text("nosuch\n")
     with caplog.at_level(logging.WARNING, logger="overvisor.clusters"):
         c = two()

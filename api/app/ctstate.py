@@ -6,6 +6,9 @@ the task ends, also after Overvisor has given it up. Four of them made a node si
 test cluster. So a time limit is not enough: the read must not be sent again.
 
 - One open read at a time for each container, whichever of the two it is. Who needs the same one waits for it and shares its result.
+- `since`, the value of `sent` when a request began (the lockout guard): what was sent before that does not count. Its caller waits
+  for a read that was open already and then sends one, or shares one that was sent since. Still never two at once, and a marked container is
+  not asked for it either.
 - The mark: a container whose read got no answer in time is not asked again while it is marked; its readers get PveNoAnswer at once.
 - The mark goes when the cluster's task list shows no running task for the container, at the earliest MARK_MIN after it was set. The list is
   looked at when somebody asks, at most every LOOK_EVERY. While it cannot be read, the mark stays for MARK_BLIND.
@@ -59,19 +62,20 @@ class CtStates:
     def __init__(self, client: PveClient, cache: Cache, clock: Callable[[], float]):
         self._client, self._cache, self._clock = client, cache, clock
         self._marks: dict[int, Mark] = {}
-        self._open: dict[int, tuple[str, asyncio.Task]] = {}
+        self._open: dict[int, tuple[str, int, asyncio.Task]] = {}  # what is read, the number of the read, the read
+        self.sent = 0  # reads so far, of all containers
         self._tasks: dict[int, dict] | None = None  # the task that holds each container, by the last look; None: the list could not be read
         self._looked: float | None = None
         self._looking: asyncio.Task | None = None
 
     # ---- the two reads ----
 
-    async def status(self, node: str, vmid: int) -> Any:
+    async def status(self, node: str, vmid: int, *, since: int = 0) -> Any:
         """`status/current`. PveNoAnswer: the container is marked, or was just now because it did not answer in time."""
-        got = await self._read(vmid, "status", lambda: self._client.get(f"/nodes/{node}/lxc/{vmid}/status/current", within=self._client.status_timeout))
+        got = await self._read(vmid, "status", lambda: self._client.get(f"/nodes/{node}/lxc/{vmid}/status/current", within=self._client.status_timeout), since)
         return dict(got) if isinstance(got, dict) else got  # shared: /live takes keys out of its own
 
-    async def interfaces(self, node: str, vmid: int) -> tuple[Any, str | None]:
+    async def interfaces(self, node: str, vmid: int, *, since: int = 0) -> tuple[Any, str | None]:
         """`interfaces`, as PveClient.agent_get answers it: (data, None) or (None, reason). PveNoAnswer: as for `status`."""
         async def send():
             try:
@@ -79,22 +83,23 @@ class CtStates:
                 return await asyncio.wait_for(self._client.agent_get(f"/nodes/{node}/lxc/{vmid}/interfaces", limit), limit)
             except TimeoutError:
                 raise PveNoAnswer("Proxmox did not answer this read in time") from None
-        return await self._read(vmid, "interfaces", send)
+        return await self._read(vmid, "interfaces", send, since)
 
-    async def _read(self, vmid: int, what: str, send: Callable[[], Awaitable[Any]]) -> Any:
+    async def _read(self, vmid: int, what: str, send: Callable[[], Awaitable[Any]], since: int) -> Any:
         while True:
             await self.look()
             if self.marked(vmid):
                 raise PveNoAnswer("a task may hold this container: it is not asked")
             # from here to the entry in _open there is no await: nobody can come between
-            kind, task = self._open.get(vmid, (what, None))
+            kind, number, task = self._open.get(vmid, (what, 0, None))
             if task is None:
                 task = asyncio.ensure_future(self._ask(vmid, send))
-                self._open[vmid] = (what, task)
+                self.sent = number = self.sent + 1
+                self._open[vmid] = (what, number, task)
                 task.add_done_callback(lambda t: self._closed(vmid, t))
-            if kind == what:
+            if kind == what and number > since:
                 return await asyncio.shield(task)  # a client that disconnects does not cancel it for the others
-            await asyncio.wait([task])  # the other of the two reads: its answer is not ours, but its silence marks the container
+            await asyncio.wait([task])  # the other of the two reads, or an old one: its answer is not ours, but its silence marks the container
 
     async def _ask(self, vmid: int, send: Callable[[], Awaitable[Any]]) -> Any:
         try:
@@ -104,7 +109,7 @@ class CtStates:
             raise
 
     def _closed(self, vmid: int, task: asyncio.Task) -> None:
-        if self._open.get(vmid, (None, None))[1] is task:
+        if self._open.get(vmid, (None, 0, None))[2] is task:
             del self._open[vmid]
         if not task.cancelled():
             task.exception()  # retrieved, also when everybody who waited has left

@@ -80,7 +80,7 @@ Where a message or this documentation says `overvisor-users` or `overvisor-admin
 | `OVERVISOR_PVE_OPS_TOKEN` | `/etc/overvisor/pve/ops-token` | the one cluster's write token. `/dev/null` with a clusters file, or for no writes |
 | `OVERVISOR_PBS_SECRETS_DIR` | not set | the backup servers' tokens and certificates, only with `backup_servers` in `site.json`: `/etc/overvisor/pbs`. The container sees it as `/run/secrets/pbs` |
 | `OVERVISOR_AUDIT_HOST_DIR` | `/var/lib/overvisor/audit` | the audit log |
-| `OVERVISOR_STATE_HOST_DIR` | `/var/lib/overvisor/state` | saved SSH public keys and jobs |
+| `OVERVISOR_STATE_HOST_DIR` | `/var/lib/overvisor/state` | saved SSH public keys, jobs, and the check after the last change of what reaches the nodes |
 
 ### Network
 
@@ -204,5 +204,93 @@ A list; the first cluster is the default one.
 | `read_token_id`, `read_token_file` | yes | `overvisor@pve!console`, `/run/secrets/pve/<id>/token` |
 | `ops_token_id`, `ops_token_file` | | the write token, `/run/secrets/pve/<id>/ops-token`. Without them the cluster is read-only and its backups cannot be listed |
 | `alerts_url` | | another Alertmanager for this cluster; `""` for none |
+| `firewall_guard` | | what the lockout guards of the firewall, of the nodes' networks and of SDN must know. See below. Default: none, and firewalls are read only |
+| `node_config` | | `true` or `false` (default): may admins change the network of the nodes? See below |
+| `sdn_config` | | `true` or `false` (default): may admins change SDN's zones, VNets and subnets? See below |
 
-The token scripts print a finished entry.
+The token scripts print a finished entry, without `firewall_guard`. `node_config` is in it only after a run with `--node-config`, `sdn_config` only after one with `--sdn-config`.
+
+### `firewall_guard`
+
+Without it nobody can change a firewall in Overvisor; only turning the cluster's firewall off is possible. There is no such setting in `.env`: a
+cluster that is set up there has to move to `clusters.json` first (`docs/DEPLOY.md` §18).
+
+```json
+"firewall_guard": {
+  "console_sources": ["10.20.0.50"],
+  "admin_sources": ["10.20.9.0/24"],
+  "console_guest": 104
+}
+```
+
+| Key | Allowed values | Default | Meaning |
+|---|---|---|---|
+| `console_sources` | list of 1 to 16 addresses or networks | none | the address the nodes see Overvisor under, **and** the addresses of the machine it runs on if they differ |
+| `admin_sources` | the same | none | from where admins reach the nodes on ports 8006 and 22 |
+| `console_guest` | the number of a guest (100 to 999999999), or `"outside"` | none | the guest of this cluster that Overvisor runs on; `"outside"`: on none of them |
+
+Addresses are IPv4 or IPv6, never names. A network starts at its first address, like `10.20.9.0/24`. An unknown key, an empty object or any other
+value stops the start.
+
+| What an admin can change | Needs |
+|---|---|
+| the firewall of a guest; security groups, aliases and IP sets of the cluster that only guests use | `console_sources` |
+| the cluster's rules, its input policy, turning its firewall on; and every group, alias or IP set that a rule of the cluster or a node, or Proxmox itself, uses | all three keys |
+| turning the cluster's firewall off | none of them |
+| the network of a node, with `node_config` | `console_sources` and `admin_sources`; `console_guest` when Overvisor runs on a guest of the cluster. See `node_config` |
+| SDN, with `sdn_config` | for a subnet with a gateway in a Simple zone `console_sources` and `admin_sources`; `console_guest` when Overvisor runs on a guest of the cluster. See `sdn_config` |
+
+All of it needs the write token too.
+
+**`console_guest`** also lets running VMs be changed whose addresses cannot be read (no guest agent). It does not do so for containers: they need no
+agent, so a running container whose addresses cannot be read is always refused. If no guest has the number, or that guest is stopped or paused, is a
+template or its status cannot be read, no firewall of the cluster can be changed, no network of a node, and nothing of SDN. For a container that includes the time a task holds it: once it gave
+no answer, it is not asked again until its task has ended, a long backup included. **A wrong number of a running guest, or a wrong `"outside"`, is
+noticed only if the guest Overvisor really runs on reports one of its addresses; otherwise its firewall can be changed.** Correct it when Overvisor
+moves, and restart the API.
+
+**`endpoints` counts here as well.** For a change of what reaches the nodes, each must be an address that a node really has, not one behind NAT. After
+the change every one of them is asked for 30 seconds: a node that reboots in that time makes Overvisor take the change back. While one does not
+answer, such a change is refused, unless the cluster's firewall is off and stays off.
+
+### `node_config`
+
+```json
+"node_config": true
+```
+
+With `true`, admins can make, change and delete Linux VLANs, bridges and bonds of the nodes, change the MTU, start and comment of a network card, and apply that. Left out or `false`: the tab **Nodes** only
+shows. Any other value stops the start. It exists only in `clusters.json`: a cluster that is set up in `.env` has to move there first (`docs/DEPLOY.md` §18).
+
+**There is no automatic way back from an apply.** Read "Changing the network of a node" in [SECURITY.md](SECURITY.md) before you turn it on.
+
+| It needs | Without it |
+|---|---|
+| `ops_token_id` and `ops_token_file` | the API does not start |
+| the role `OvervisorNode` for that token: `scripts/overvisor-token.sh ops --node-config` with your usual options. It allows more on a node than the network ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | the menus are there, and the first change is refused with that command |
+| `console_sources` **and** `admin_sources` in `firewall_guard` | no interface that has an address, or that carries one with an address, can be changed or deleted, and no new address can be set: Overvisor cannot tell whether it is the way to itself or to an admin |
+| `console_guest`, when Overvisor runs on a guest of this cluster | nothing protects the bridge that this guest is on. Overvisor only warns that it does not know its own guest |
+| in `endpoints` the address of at least one node, better of several | an apply is refused when no endpoint is an address of a node. Through a second one Overvisor still learns something when the first is cut off |
+
+Name `admin_sources` as narrowly as you can: an interface whose subnet overlaps one of these networks cannot be changed here. The text of the refusal names the entry.
+
+### `sdn_config`
+
+```json
+"sdn_config": true
+```
+
+With `true`, admins can make, change and delete zones of the types Simple, VLAN, QinQ and VXLAN, their VNets and subnets, apply that, and throw away what waits. Left out or `false`: the tab **SDN** only shows. Any other
+value stops the start. It exists only in `clusters.json`, like `node_config`, and the two do not depend on each other. EVPN zones, fabrics, controllers, route maps, external IPAM and DNS are never changed here.
+
+**An apply loads the network of every node at the same time, and there is no automatic way back.** Read "Changing SDN" in [SECURITY.md](SECURITY.md) before you turn it on.
+
+| It needs | Without it |
+|---|---|
+| `ops_token_id` and `ops_token_file` | the API does not start |
+| the role `OvervisorSdn` for that token: `scripts/overvisor-token.sh ops --sdn-config` with your usual options. It allows all of SDN, not only what Overvisor offers ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | the menus are there, and the first change is refused with that command |
+| `console_sources` **and** `admin_sources` in `firewall_guard` | no subnet of a Simple zone can get a gateway: that becomes an address of every node of the zone, and Overvisor cannot tell whether it cuts off itself or an admin |
+| `console_guest`, when Overvisor runs on a guest of this cluster | nothing protects the VNet or the VLAN that this guest is on. Overvisor only warns, when guests are on what changes, that it does not know its own |
+| in `endpoints` the address of at least one node, better of several | an apply is refused when a node answers through none of them. With several, Overvisor still learns something when one node is cut off |
+
+While a zone names a bridge that a node does not have, changes of other zones that have VNets there, and of running VNets in VLAN, QinQ and VXLAN zones, are refused. Repair or delete that zone first.

@@ -23,6 +23,7 @@ const Ha = lazy(() => import('./pages/Ha'))
 const Activity = lazy(() => import('./pages/Activity'))
 const Storage = lazy(() => import('./pages/Storage'))  // with OPS-01's upload, download and delete dialogs
 const Backups = lazy(() => import('./pages/Backups'))  // BKP-01
+const Network = lazy(() => import('./pages/Network'))  // FW-01
 // CLU-01: the Clusters page and one cluster's view.
 const Home = lazy(() => import('./pages/Home'))
 const Clusters = lazy(() => import('./pages/Clusters'))
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="guests/:vmid" element={later(<Vm />)} />
           <Route path="guests/:vmid/:tab" element={later(<Vm />)} />
           <Route path="storage" element={later(<Storage />)} />
+          <Route path="network/:tab?" element={later(<Network />)} />
           <Route path="backups" element={later(<Backups />)} />
           <Route path="nodes" element={later(<Nodes />)} />
           <Route path="nodes/:node" element={later(<Node />)} />

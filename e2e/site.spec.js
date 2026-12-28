@@ -40,3 +40,40 @@ test('/site fails: the app still opens, in UTC and without a source link', async
   await page.getByTestId('live-status').focus()
   await expect(page.getByRole('tooltip')).toContainText('UTC')
 })
+
+// main.jsx renders after 2 s without /site, and once more when it comes
+const late = async (page) => {
+  let answer
+  const held = new Promise((r) => { answer = r })
+  await page.route('**/api/v1/site', async (route) => {
+    const res = await route.fetch()
+    await held
+    await route.fulfill({ json: { ...(await res.json()), name: 'Acme VMs' } })
+  })
+  return answer
+}
+
+test('/site comes late: the page has its policy then', async ({ page }) => {
+  const answer = await late(page)
+  await page.goto('/guests')
+  await expect(page.getByTestId('build-version')).toContainText('Overvisor 20', { timeout: 15_000 })
+  answer()
+  await expect(page.getByTestId('build-version')).toContainText('Acme VMs 20')
+})
+
+test('/site comes late, and somebody has begun to type: the form stays, and the policy comes when it is closed', async ({ page }) => {
+  await page.goto('/__mock/session?role=admin')
+  const answer = await late(page)
+  await page.goto('/guests/312?panel=snapshot')
+  const name = page.getByTestId('snapshot-name')
+  await name.fill('pre-up', { timeout: 15_000 })
+  await name.evaluate((el) => { el.dataset.same = 'yes' }) // the same field, not one that looks like it
+  answer()
+  await expect(page).toHaveTitle(/Acme VMs/)
+  await page.waitForTimeout(1200) // longer than the page waits between two looks
+  await expect(name).toHaveValue('pre-up')
+  await expect(name).toHaveAttribute('data-same', 'yes')
+  await page.getByTestId('panel-close').click()
+  await page.getByTestId('panel-discard-yes').click()
+  await expect(page.getByTestId('build-version')).toContainText('Acme VMs 20')
+})

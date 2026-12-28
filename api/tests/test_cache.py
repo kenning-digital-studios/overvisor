@@ -120,3 +120,137 @@ def test_live_goes_stale_when_only_resources_are_cached(make, upstream, clock):
     clock.t += TTL["live"] + 1  # just past the /live TTL, well inside the 60 s stale window
     r = c.get("/api/v1/live")
     assert r.status_code == 200 and r.json()["stale"] is True and r.json()["data"]["guests"]
+
+
+# ---- invalidate, and a fetch that is under way ----
+
+class Source:
+    """Something to read: every fetch sees the value of the moment it began, and ends when it is let go."""
+
+    def __init__(self):
+        self.value, self.gates = "old", []
+
+    async def fetch(self):
+        seen, gate = self.value, asyncio.Event()
+        self.gates.append(gate)
+        await gate.wait()
+        if isinstance(seen, Exception):
+            raise seen
+        return seen
+
+    def ask(self, cache, key="k"):
+        return asyncio.create_task(cache.get(key, 5, self.fetch))
+
+
+async def turn():
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+def test_a_fetch_under_way_is_forgotten_with_the_entry():
+    async def run():
+        cache, src = Cache(), Source()
+        before = src.ask(cache)
+        await turn()
+        src.value = "new"
+        cache.invalidate(lambda k: k == "k")
+        after = src.ask(cache)
+        await turn()
+        assert len(src.gates) == 2  # it asked for itself
+        src.gates[0].set()
+        assert (await before).value == "old"  # it asked before the change
+        await turn()
+        assert cache.peek("k") is None and not after.done()
+        joins = src.ask(cache)  # the forgotten fetch has ended: the new one is still the one to join
+        await turn()
+        src.gates[1].set()
+        assert (await after).value == (await joins).value == "new" and len(src.gates) == 2
+        assert cache.peek("k").value == "new" and (await cache.get("k", 5, src.fetch)).hit
+    asyncio.run(run())
+
+
+def test_a_forgotten_fetch_that_ends_last_does_not_replace_the_new_value():
+    async def run():
+        cache, src = Cache(), Source()
+        before = src.ask(cache)
+        await turn()
+        src.value = "new"
+        cache.invalidate(lambda k: True)
+        after = src.ask(cache)
+        await turn()
+        src.gates[1].set()
+        await after
+        src.gates[0].set()
+        assert (await before).value == "old"
+        await turn()
+        assert cache.peek("k").value == "new"
+    asyncio.run(run())
+
+
+def test_two_invalidations_and_only_the_last_fetch_counts():
+    async def run():
+        cache, src, tasks = Cache(), Source(), []
+        for v in ("a", "b", "c"):
+            src.value = v
+            cache.invalidate(lambda k: True)
+            tasks.append(src.ask(cache))
+            await turn()
+        for i in (2, 0, 1):
+            src.gates[i].set()
+            await turn()
+        assert [(await t).value for t in tasks] == ["a", "b", "c"] and cache.peek("k").value == "c"
+    asyncio.run(run())
+
+
+def test_the_fetch_of_another_key_is_left_alone():
+    async def run():
+        cache, src = Cache(), Source()
+        first = src.ask(cache, "other")
+        await turn()
+        cache.invalidate(lambda k: k == "k")
+        second = src.ask(cache, "other")
+        await turn()
+        assert len(src.gates) == 1  # still shared
+        src.gates[0].set()
+        assert (await first).value == (await second).value == "old" and cache.peek("other").value == "old"
+    asyncio.run(run())
+
+
+def test_a_forgotten_fetch_that_fails_hurts_nobody_else():
+    async def run():
+        cache, src = Cache(), Source()
+        src.value = PveUnreachable("x")
+        before = src.ask(cache)
+        await turn()
+        src.value = "new"
+        cache.invalidate(lambda k: True)
+        after = src.ask(cache)
+        await turn()
+        src.gates[0].set()
+        with pytest.raises(PveUnreachable):
+            await before
+        src.gates[1].set()
+        assert (await after).value == "new" and cache.peek("k").value == "new"
+    asyncio.run(run())
+
+
+def test_nobody_waits_for_a_forgotten_fetch_and_it_is_not_cancelled():
+    """Its callers may all have left; it ends by itself and leaves nothing behind."""
+    async def run():
+        cache, src, ended = Cache(), Source(), []
+
+        async def fetch():
+            try:
+                return await src.fetch()
+            finally:
+                ended.append(True)
+        t = asyncio.create_task(cache.get("k", 5, fetch))
+        await turn()
+        t.cancel()
+        cache.invalidate(lambda k: True)
+        await turn()
+        assert ended == []
+        src.gates[0].set()
+        await turn()
+        assert ended == [True] and cache.peek("k") is None
+    asyncio.run(run())

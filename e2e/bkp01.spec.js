@@ -202,7 +202,7 @@ test('the way in: the tab between Storage and Nodes, the palette, the cluster ti
   await page.route(isBackups, (r) => r.fulfill({ json: { data: backups(), fetched_at: AT, stale: false } }))
   await page.goto('/c/acme-lab')
   const nav = page.getByRole('navigation', { name: 'Main' })
-  await expect(nav.getByRole('link')).toHaveText(['Cluster', 'Guests', 'Storage', 'Backups', 'Nodes', 'HA', 'Activity'])
+  await expect(nav.getByRole('link')).toHaveText(['Cluster', 'Guests', 'Storage', 'Network', 'Backups', 'Nodes', 'HA', 'Activity'])
   const at = async () => { await expect(page).toHaveURL(/\/c\/acme-lab\/backups$/); await expect(page.getByTestId('backups-page')).toBeVisible(); await page.goto('/c/acme-lab') }
   await nav.getByRole('link', { name: 'Backups' }).click()
   await at()

@@ -88,6 +88,7 @@ test('power: start and shut down run directly, stop wants the name', async ({ pa
 })
 
 test('snapshots: take, roll back with the sentence and the name, delete', async ({ page }) => {
+  test.setTimeout(60_000) // 15 s on a quiet host, 9 of them the API's: for 10 s after a rollback it does not ask for the container's state. The usual 30 s leave too little on a busy one
   await page.goto('/guests/312?panel=snapshot')
   await expect(page.getByTestId('snapshot-ram')).toHaveCount(0)
   await side(page).getByRole('textbox').first().fill('pre-up')

@@ -22,6 +22,17 @@ Parts derived from proxmox-backup 4.2.16 and pbs-api-types 1.0.23
 
     api/app/backupcopies.py              in part (which backups a sync job copies); re-implemented in Python, 2026-12-25
 
+Parts derived from pve-firewall 6.0.9, proxmox-firewall 1.2.7 and proxmox-ve-config 0.14.0
+  Copyright (C) 2014-2026 Proxmox Server Solutions GmbH <support@proxmox.com>
+  AGPL-3.0-or-later, https://git.proxmox.com/git/pve-firewall.git, commit 8381d964b9f1f546a6df59fe4f9975f8eca148ef,
+  https://git.proxmox.com/git/proxmox-firewall.git, commit 06203bb9c57512822d076fa75da2cbe4f8e0a4bf, and
+  https://git.proxmox.com/git/proxmox-ve-rs.git, commit cad035e874f144e729c5e8e48d443c6bed2e0ce2
+
+    api/app/fwmacros.py                  the macros of pve-firewall, as a Python table, 2026-12-27
+    api/app/fweval.py                    in part (the order of the rules, what one matches); re-implemented in Python, 2026-12-27
+    api/tests/fwevalmodel.py             in part (the same, for tests); re-implemented in Python, 2026-12-27
+    e2e/fweval.mjs                       in part (the same, for iptables, for tests); re-implemented in JavaScript, 2026-12-27
+
 Proxmox files used as reference and test data (AGPL-3.0-or-later, Proxmox Server Solutions GmbH)
     docs/reference/pve-ha-manager-5.2.8/      pve-ha-manager 5.2.8, unmodified, licence in its COPYRIGHT file
     docs/reference/pve-9.3.1-apidoc.js.gz     the Proxmox VE 9.3.1 API document (pve-docs, proxmox-widget-toolkit)

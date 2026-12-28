@@ -244,6 +244,18 @@
       "reason": "The introduction names clusters.json; writing it is clu01-clusters-file."
     },
     {
+      "docs": "§18",
+      "reason": "firewall_guard in clusters.json is optional: without it firewalls stay read only. The API refuses to start with a bad value."
+    },
+    {
+      "docs": "§18",
+      "reason": "node_config in clusters.json is optional: without it the networks of the nodes stay read only. The API refuses to start with a bad value."
+    },
+    {
+      "docs": "§18",
+      "reason": "sdn_config in clusters.json is optional: without it SDN stays read only. The API refuses to start with a bad value."
+    },
+    {
       "docs": "§18 \"Add a second cluster\"",
       "reason": "Done when a cluster is added, not by a release. The API reports each cluster's state and refuses to start with a bad file."
     },

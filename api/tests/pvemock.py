@@ -9,6 +9,7 @@ example data (fixtures/acme-lab/apt-repositories-node1.json): node1's apt/reposi
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import time
@@ -34,8 +35,276 @@ RESOURCES = load("cluster_resources")
 NODES = sorted({r["node"] for r in RESOURCES if r["type"] == "node"})
 
 
+# ---- FW-01: the firewall (fixtures/acme-lab/firewall.json, scripts/fixtures/firewall.py) ----
+
+FIREWALL = load("firewall")
+FW_VERSIONS = {"pve-manager": "9.3.1", "pve-firewall": "6.0.9", "proxmox-firewall": "1.2.7"}
+FW_UNREADABLE = {291}  # in the mock only: license1, whose firewall Proxmox does not let the token read
+
+
+def firewall_answer(path: str) -> tuple[int, object] | None:
+    """The firewall's paths; None for any other."""
+    m = re.fullmatch(r"/nodes/(node\d)/(?:(?:qemu|lxc)/(\d+)/)?firewall/(options|rules|aliases|ipset)(?:/[\w-]+)?", path)
+    if m and m[2] and int(m[2]) in FW_UNREADABLE:
+        return 403, {"data": None}
+    if path in FIREWALL["paths"]:
+        return 200, {"data": copy.deepcopy(FIREWALL["paths"][path])}
+    if m and m[2] and any(r.get("vmid") == int(m[2]) and r.get("node") == m[1] for r in RESOURCES):
+        return 200, {"data": copy.deepcopy(FIREWALL["no_file"][m[3]])}  # a guest without a firewall file
+    return None
+
+
+class GuestFirewalls:
+    """FW-01 phase 2: the guests' firewalls as Proxmox keeps them, with what a write does to them: a new rule is rule 0 and off
+    unless told otherwise, `moveto` is "before the rule there now", names are lower case for aliases, digests follow the content.
+    `Ops01Cluster.fw` is None until a test sets it: phase 1's tests read the files. The words of the refusals are invented where
+    Proxmox's own are not known.
+
+    With `cluster=True` (phases 3 and 4) the options, rules, security groups, aliases and IP sets of the cluster are kept too (`dc`) and can be written; otherwise
+    they are the files'.
+    `fixed`: path → data, what a lab answers instead of the files."""
+
+    MACROS = [{"macro": "HTTPS", "descr": "Hypertext Transfer Protocol (WWW) over SSL"}, {"macro": "Ping", "descr": "ICMP echo request"},
+              {"macro": "SSH", "descr": "Secure shell traffic"}]
+    CT = 250  # on node5; the example data's own containers are 311 to 315
+
+    def __init__(self, cluster: bool = False):
+        self.guests: dict[int, dict] = {}
+        self.fixed: dict[str, object] = {}
+        self.dc = None
+        if cluster:
+            def rows(tail):
+                return [{k: v for k, v in r.items() if k not in ("digest", "pos", "ipversion")} for r in copy.deepcopy(FIREWALL["paths"][f"/cluster/firewall/{tail}"])]
+            self.dc = {**{k: rows(tail) for k, tail in (("groups", "groups"), ("aliases", "aliases"), ("ipsets", "ipset"))}, "rules": rows("rules")}
+            self.dc["options"] = {k: v for k, v in FIREWALL["paths"]["/cluster/firewall/options"].items() if k != "digest"}
+            self.dc["group_rules"] = {g["group"]: rows(f"groups/{g['group']}") for g in self.dc["groups"]}
+            self.dc["entries"] = {x["name"]: rows(f"ipset/{x['name']}") for x in self.dc["ipsets"]}
+        self.sdn = [{"type": "ipset", "scope": "sdn", "name": "vnet1-all", "ref": "+sdn/vnet1-all", "comment": "VNet vnet1"}]
+        self.locks: dict[int, str] = {}
+
+    @staticmethod
+    def digest(rows: list[dict]) -> str:
+        h = hashlib.sha1()
+        for row in rows:
+            for k in sorted(row):
+                h.update(f"{k}:{row[k]}\n".encode())
+        return h.hexdigest()
+
+    def shared(self, what: str) -> list[dict]:
+        """The cluster's aliases or IP sets."""
+        return self.dc[what] if self.dc else FIREWALL["paths"][f"/cluster/firewall/{'ipset' if what == 'ipsets' else what}"]
+
+    def version(self, g: dict, row: dict) -> dict:
+        """{ipversion} as Proxmox works it out when it reads the file (PVE/Firewall.pm: parse_alias, verify_rule); {} where it says none. Text for addresses
+        written in a rule, a number for its protocol or an alias (read on a real node)."""
+        texts = [row.get(k) or "" for k in ("cidr", "source", "dest")]
+        written = [str if i else int for i in range(3)]  # an alias's own cidr gives a number
+        for i, t in enumerate(texts):
+            scope, _, name = t.rpartition("/") if t[:1].isalpha() and "::" not in t else ("", "", t)
+            if re.fullmatch("dc|guest|", scope) and re.fullmatch(r"[A-Za-z][\w-]+", name):
+                rows = ([] if scope == "dc" else g["aliases"]) + ([] if scope == "guest" else self.shared("aliases"))
+                written[i] = int
+                texts[i] = next((a["cidr"] for a in rows if a["name"] == name.lower()), "+")
+        found = [4 if x == "icmp" else 6 for x in [row.get("proto")] if x in ("icmp", "ipv6-icmp")] + [as_(6 if ":" in t else 4) for t, as_ in zip(texts, written) if t and t[0] != "+"]
+        return {"ipversion": found[0]} if found else {}
+
+    def listed(self, rows: list[dict]) -> list[dict]:
+        return [{**r, "digest": self.digest(rows)} for r in rows]
+
+    def state(self, node: str, kind: str, vmid: int) -> dict:
+        if vmid not in self.guests:
+            base = f"/nodes/{node}/{kind}/{vmid}/firewall"
+
+            def rows(tail):
+                got = [] if kind == "lxc" else firewall_answer(f"{base}/{tail}")[1]["data"]
+                return [{k: v for k, v in r.items() if k not in ("digest", "pos", "ipversion")} for r in got]
+            options = {"enable": 1} if kind == "lxc" else {k: v for k, v in firewall_answer(f"{base}/options")[1]["data"].items() if k != "digest"}
+            sets = rows("ipset")
+            self.guests[vmid] = {"options": options, "rules": rows("rules"), "aliases": rows("aliases"), "ipsets": sets,
+                                 "entries": {x["name"]: rows(f"ipset/{x['name']}") for x in sets}}
+        return self.guests[vmid]
+
+    def refs(self, g: dict | None) -> list[dict]:
+        """g: None for the cluster's own list."""
+        out = []
+        for kind, sign, what in (("alias", "", "aliases"), ("ipset", "+", "ipsets")):
+            for scope, rows in (("dc", self.shared(what)), ("guest", g[what] if g else [])):
+                out += [{"type": kind, "scope": scope, "name": r["name"], "ref": f"{sign}{scope}/{r['name']}", **({"comment": r["comment"]} if r.get("comment") else {})}
+                        for r in rows]
+        return out + self.sdn
+
+    def read(self, path: str) -> tuple[int, object] | None:
+        ok = lambda data: (200, {"data": copy.deepcopy(data)})  # noqa: E731
+        if path in self.fixed:
+            return ok(self.fixed[path])
+        if path == "/cluster/firewall/macros":
+            return ok(self.MACROS)
+        if path == "/cluster/firewall/refs":
+            return ok(self.refs(None))
+        if path == "/cluster/firewall/options" and self.dc:
+            return ok({**self.dc["options"], "digest": self.digest([self.dc["options"]])})
+        if path == "/cluster/firewall/rules" and self.dc:
+            return ok([{**r, **self.version(self.dc, r), "pos": i} for i, r in enumerate(self.listed(self.dc["rules"]))])
+        m = re.fullmatch(r"/cluster/firewall/(groups|aliases|ipset)(?:/([\w-]+))?", path)
+        if m and self.dc:
+            what, name = m[1], m[2]
+            if name:
+                rows = self.dc["group_rules" if what == "groups" else "entries"].get(name)
+                if rows is None:
+                    return 500, {"data": None, "message": f"no such {'security group' if what == 'groups' else 'IPSet'} '{name}'"}
+            else:
+                rows = self.dc["ipsets" if what == "ipset" else what]
+            out = self.listed(rows)
+            if (what, bool(name)) in (("groups", True), ("aliases", False)):
+                out = [{**r, **self.version(self.dc, r)} for r in out]
+            return ok([{**r, "pos": i} for i, r in enumerate(out)] if what == "groups" and name else out)
+        if path == f"/nodes/node5/lxc/{self.CT}/config":
+            # one that Overvisor manages (LXC-01): any other is read only
+            return ok({"hostname": "proxy1", "net0": "name=eth0,bridge=vmbr0,firewall=1,hwaddr=BC:24:11:00:02:50,type=veth", "unprivileged": 1,
+                       "rootfs": "san-vm:vm-250-disk-0,size=8G"} | self.lock(self.CT))
+        if path == f"/nodes/node5/lxc/{self.CT}/status/current":
+            return ok({"status": "running", "vmid": self.CT, "name": "proxy1", "type": "lxc"})
+        if path == f"/nodes/node5/lxc/{self.CT}/interfaces":
+            def row(name, mac, v4, v6):  # as the reference and a real node: the list is on every row
+                return {"name": name, "hwaddr": mac, "hardware-address": mac, "inet": v4, "inet6": v6, "ip-addresses": [
+                    {"ip-address": a.split("/")[0], "ip-address-type": t, "prefix": int(a.split("/")[1])} for a, t in ((v4, "inet"), (v6, "inet6"))]}
+            return ok([row("lo", "00:00:00:00:00:00", "127.0.0.1/8", "::1/128"), row("eth0", "bc:24:11:00:02:50", "10.20.0.250/24", "2001:db8::250/64")])
+        m = re.fullmatch(r"/nodes/(node\d)/(qemu|lxc)/(\d+)/firewall/(options|rules|aliases|ipset|refs)(?:/(.+))?", path)
+        if not m or int(m[3]) in FW_UNREADABLE:
+            return None
+        g, what, name = self.state(m[1], m[2], int(m[3])), m[4], m[5]
+        if what == "options":
+            return ok({**g["options"], "digest": self.digest([g["options"]])})
+        if what == "refs":
+            return ok(self.refs(g))
+        if what == "ipset" and name:
+            return ok(self.listed(g["entries"][name])) if name in g["entries"] else (500, {"data": None, "message": f"no such IPSet '{name}'"})
+        rows = self.listed(g[{"ipset": "ipsets"}.get(what, what)])
+        if what != "ipset":
+            rows = [{**r, **self.version(g, r)} for r in rows]
+        return ok([{**r, "pos": i} for i, r in enumerate(rows)] if what == "rules" else rows)
+
+    def lock(self, vmid: int) -> dict:
+        return {"lock": self.locks[vmid]} if vmid in self.locks else {}
+
+    def write_group(self, method: str, name: str | None, p: dict) -> tuple[int, object]:
+        """Create, or change the comment (`rename` = the name); delete, which refuses a group that has rules and takes no digest."""
+        rows, rules = self.dc["groups"], self.dc["group_rules"]
+        if method == "DELETE":
+            if rules.get(name):
+                return 500, {"data": None, "message": f"Security group '{name}' is not empty"}
+            self.dc["groups"] = [r for r in rows if r["group"] != name]
+            rules.pop(name, None)
+            return 200, {"data": None}
+        assert method == "POST"
+        old, new, comment = p.get("rename"), p["group"], {"comment": p["comment"]} if p.get("comment") else {}
+        if old and p.get("digest") not in (None, self.digest(rows)):
+            return 500, {"data": None, "message": "detected modified configuration - file changed by other user? Try again."}
+        assert old in (None, new)  # a new name writes the files of the nodes and guests: Overvisor never sends one
+        if (old is None) == (new in rules):
+            return 500, {"data": None, "message": f"Security group '{new}' {'already exists' if new in rules else 'does not exist'}"}
+        rules.setdefault(new, [])
+        self.dc["groups"] = sorted([r for r in rows if r["group"] != new] + [{"group": new, **comment}], key=lambda r: r["group"])
+        return 200, {"data": None}
+
+    def write(self, method: str, path: str, params: dict) -> tuple[int, object] | None:
+        m = re.fullmatch(r"/nodes/(node\d)/(qemu|lxc)/(\d+)/firewall/(options|rules|aliases|ipset)(?:/([\w-]+))?(?:/(.+))?", path)
+        dc = re.fullmatch(r"/cluster/firewall/(options|rules|groups|aliases|ipset)(?:/([\w-]+))?(?:/(.+))?", path) if self.dc else None
+        if not m and not dc:
+            return None
+        g, what, name, cidr = (self.dc, *dc.groups()) if dc else (self.state(m[1], m[2], int(m[3])), m[4], m[5], m[6])
+        p = dict(params)
+        if what == "groups":
+            if not name or (method == "DELETE" and cidr is None):
+                return self.write_group(method, name, p)
+            if name not in g["group_rules"]:
+                return 500, {"data": None, "message": f"no such security group '{name}'"}
+            g, what, name = {**g, "rules": g["group_rules"][name]}, "rules", cidr
+        given, unset = p.pop("digest", None), [x for x in p.pop("delete", "").split(",") if x]
+        bad = lambda **errors: (400, {"data": None, "message": "Parameter verification failed.", "errors": errors})  # noqa: E731
+        done = (200, {"data": None})
+        rows = {"options": [g["options"]], "rules": g["rules"], "aliases": g["aliases"],
+                "ipset": g["entries"].get(name, []) if name else g["ipsets"]}[what]
+        checked = method != "POST" or "rename" in p  # what a digest means for a creation: nothing
+        if checked and given is not None and given != self.digest(rows):
+            return 500, {"data": None, "message": "detected modified configuration - file changed by other user? Try again."}
+
+        def values() -> dict:
+            return {k: int(v) if k in ("enable", "nomatch") else v for k, v in p.items() if v != ""}
+        if what == "options":
+            g["options"].update({k: int(v) if v in ("0", "1") else v for k, v in p.items()})
+            for k in unset:
+                g["options"].pop(k, None)
+            return done
+        if what == "rules":
+            if method == "POST":
+                rows.insert(0, {"enable": 0, **values()})
+                return done
+            pos = int(name)
+            if pos >= len(rows):
+                return 500, {"data": None, "message": f"no rule at position {pos}"}
+            if method == "DELETE":
+                rows.pop(pos)
+            elif "moveto" in p:
+                to, row = int(p["moveto"]), rows.pop(pos)
+                rows.insert(min(to if to <= pos else to - 1, len(rows)), row)
+            else:
+                rows[pos].update(values())
+                for k in unset:
+                    rows[pos].pop(k, None)
+            return done
+        if what == "aliases":
+            at = next((i for i, a in enumerate(rows) if a["name"] == name), None)
+            new = p.pop("rename", p.pop("name", name) if method == "POST" else name).lower()
+            if new != name and any(a["name"] == new for a in rows):
+                return bad(name=f"alias '{new}' already exists")
+            if method == "POST":
+                rows.append({"name": new, **values()})
+            elif at is None:
+                return bad(name="no such alias")
+            elif method == "DELETE":
+                rows.pop(at)
+            else:
+                rows[at] = {"name": new, **values()}
+            rows.sort(key=lambda a: a["name"])
+            return done
+        if not name:
+            old, new, comment = p.get("rename"), p["name"], {"comment": p["comment"]} if p.get("comment") else {}
+            if new != old and new in g["entries"]:
+                return bad(name=f"IPSet '{new}' already exists")
+            if old and old not in g["entries"]:
+                return bad(name=f"IPSet '{old}' does not exist")
+            g["entries"][new] = g["entries"].pop(old, [])
+            g["ipsets"] = sorted([x for x in rows if x["name"] != old] + [{"name": new, **comment}], key=lambda x: x["name"])
+            return done
+        if name not in g["entries"]:
+            return 500, {"data": None, "message": f"no such IPSet '{name}'"}
+        if method == "DELETE" and not cidr:
+            if rows and p.get("force") != "1":
+                return 500, {"data": None, "message": f"IPSet '{name}' is not empty"}
+            g["entries"].pop(name)
+            g["ipsets"] = [x for x in g["ipsets"] if x["name"] != name]
+            return done
+        if method == "POST":
+            if any(e["cidr"] == p["cidr"] for e in rows):
+                return bad(cidr=f"address '{p['cidr']}' already exists")
+            rows.append({k: v for k, v in values().items() if v != 0})
+            rows.sort(key=lambda e: e["cidr"])  # PVE/Firewall.pm, format_ipsets: the file is written in this order
+            return done
+        at = next((i for i, e in enumerate(rows) if e["cidr"] == cidr), None)
+        if at is None:
+            return bad(cidr="no such IP/Network")
+        rows.pop(at)
+        if method == "PUT":
+            rows.insert(at, {"cidr": cidr, **{k: v for k, v in values().items() if v != 0}})
+        return done
+
+
 def answer(path: str, params: dict[str, str]) -> tuple[int, object]:
     """(HTTP status, JSON body) as Proxmox would give for GET /api2/json<path>."""
+    fw = firewall_answer(path)
+    if fw is not None:
+        return fw
     def ok(data):
         return 200, {"data": data}
 
@@ -48,6 +317,11 @@ def answer(path: str, params: dict[str, str]) -> tuple[int, object]:
         "/cluster/ha/resources": lambda: [{"sid": x["sid"], "type": x["sid"].split(":")[0], "state": x.get("request_state", "started")}
                                           for x in load("ha_status") if x.get("type") == "service"],
         "/storage": lambda: load("storage_cfg"),
+        # FW-01 phase 4: corosync, one link on the nodes' own addresses, as cluster/config answers (docs/reference; NET-01's example has two links)
+        "/cluster/config/totem": lambda: {"cluster_name": "acme-lab", "config_version": "7", "interface": {"0": {"linknumber": "0"}}, "ip_version": "ipv4-6",
+                                          "link_mode": "passive", "secauth": "on", "version": "2"},
+        "/cluster/config/nodes": lambda: [{"name": f"node{i}", "node": f"node{i}", "nodeid": str(i), "quorum_votes": "1", "ring0_addr": f"10.20.0.{20 + i}"} for i in range(1, 6)],
+        "/cluster/config/qdevice": lambda: {},  # NET-01 phase 2: no quorum device
         "/version": lambda: {"version": "9.3.1", "release": "9.3", "repoid": "0123456789abcdef"},
         # CLU-01: datacenter.cfg's crs line and the HA manager's CRS figure
         # TIER-01: as PVE 9.3.1's API returns it (an object). lab2mock keeps the string form.
@@ -61,6 +335,12 @@ def answer(path: str, params: dict[str, str]) -> tuple[int, object]:
     }
     if path in fixed:
         return ok(fixed[path]())
+    if re.fullmatch(r"/cluster/sdn/vnets/\w+/firewall/options", path):
+        return ok({"digest": "e" * 40})
+    m = re.fullmatch(r"/nodes/(node\d)/apt/versions", path)
+    if m:  # FW-01 phase 3: which firewall a node has (apidoc: OldVersion is the installed one)
+        return ok([{"Package": n, "Title": n, "Description": "", "Origin": "Proxmox", "Arch": "amd64", "Section": "admin", "Priority": "optional",
+                    "CurrentState": "Installed", "OldVersion": v, "Version": v} for n, v in FW_VERSIONS.items()])
     m = re.fullmatch(r"/nodes/(node\d)/storage", path)
     if m:
         rows = load(f"storage_{m[1]}") or []
@@ -101,7 +381,8 @@ def answer(path: str, params: dict[str, str]) -> tuple[int, object]:
             return 500, {"data": None}  # Proxmox: "Configuration file ... does not exist"
         live = CAPTURE["guests"].get(str(vmid))
         if what == "config":
-            return ok(load(f"vm{vmid}_config") or {"name": res["name"], "memory": str(res["maxmem"] // 2**20), "cores": res["maxcpu"]})
+            return ok(load(f"vm{vmid}_config") or {"name": res["name"], "memory": str(res["maxmem"] // 2**20), "cores": res["maxcpu"],
+                                                   **FIREWALL["nets"].get(str(vmid), {})})  # FW-01: the NICs
         if what == "status/current":
             return ok((live or {}).get("status") or load(f"vm{vmid}_status") or
                       {"status": res["status"], "vmid": vmid, "name": res["name"], "cpus": res["maxcpu"], "maxmem": res["maxmem"]})
@@ -622,6 +903,7 @@ class Ops01Cluster(Cluster):
         self.backup_configs: dict[str, str] = {}  # volume ID -> what vzdump/extractconfig answers
         self.status = copy.deepcopy(load("cluster_status"))
         self.vncproxy_answer: dict | None = None
+        self.fw: GuestFirewalls | None = None  # FW-01 phase 2: set by its tests
         self.pools = load("pools")
         self.appliances = load("appliances")  # LXC-01 phase 4: Proxmox's list of templates to download
         self.uploads: list[dict] = []
@@ -649,6 +931,9 @@ class Ops01Cluster(Cluster):
 
     def write(self, method, path, params):
         ok = lambda data: (200, {"data": data})  # noqa: E731
+        got = self.fw.write(method, path, params) if self.fw else None
+        if got:
+            return got
         m = re.fullmatch(r"/nodes/(node\d)/lxc(/.*)?", path)
         if m and method != "GET":
             return container_write(self, method, m[1], m[2] or "", params)
@@ -722,6 +1007,9 @@ class Ops01Cluster(Cluster):
 
     def read(self, path, params):
         ok = lambda data: (200, {"data": data})  # noqa: E731
+        got = self.fw.read(path) if self.fw else None
+        if got:
+            return got
         if path == "/cluster/ha/status/current":
             return ok(self.ha_status + self.added_services())
         if path == "/cluster/ha/rules":

@@ -1,0 +1,970 @@
+{
+ "firewall": {
+  "cluster": {
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "policy_forward": null,
+     "ebtables": null,
+     "log_ratelimit": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "rules": [
+    {
+     "pos": 0,
+     "type": "in",
+     "action": "ACCEPT",
+     "enable": true,
+     "macro": "SSH",
+     "proto": null,
+     "source": "+dc/management",
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "90189b49490911bb53fadba14bf4db91f79f6afd",
+     "errors": null,
+     "active": false,
+     "why": [
+      "cluster_off"
+     ],
+     "applies": [
+      {
+       "node": "lab-a",
+       "active": false,
+       "why": [
+        "cluster_off"
+       ]
+      },
+      {
+       "node": "lab-b",
+       "active": false,
+       "why": [
+        "cluster_off"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "nodes": [
+   {
+    "node": "lab-a",
+    "online": true,
+    "options": {
+     "values": {
+      "enable": true,
+      "nftables": false,
+      "log_level_in": null,
+      "log_level_out": null,
+      "log_level_forward": null,
+      "ndp": null,
+      "nosmurfs": null,
+      "smurf_log_level": null,
+      "tcpflags": null,
+      "tcp_flags_log_level": null,
+      "protection_synflood": null,
+      "protection_synflood_rate": null,
+      "protection_synflood_burst": null,
+      "log_nf_conntrack": null,
+      "nf_conntrack_allow_invalid": null,
+      "nf_conntrack_helpers": null,
+      "nf_conntrack_max": null,
+      "nf_conntrack_tcp_timeout_established": null,
+      "nf_conntrack_tcp_timeout_syn_recv": null
+     },
+     "set": [],
+     "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+    },
+    "host_enabled": true,
+    "backend": "iptables",
+    "services": {
+     "pve_firewall": "running",
+     "proxmox_firewall": "running"
+    },
+    "state": "cluster_off",
+    "rules": [
+     {
+      "pos": 0,
+      "type": "in",
+      "action": "ACCEPT",
+      "enable": true,
+      "macro": "Ping",
+      "proto": null,
+      "source": null,
+      "dest": null,
+      "sport": null,
+      "dport": null,
+      "iface": null,
+      "icmp_type": null,
+      "log": null,
+      "comment": null,
+      "ipversion": null,
+      "digest": "6b6de95c7467c5be6b080da26db98fe2bf0d0a99",
+      "errors": null,
+      "active": false,
+      "why": [
+       "cluster_off"
+      ]
+     }
+    ]
+   },
+   {
+    "node": "lab-b",
+    "online": true,
+    "options": {
+     "values": {
+      "enable": true,
+      "nftables": false,
+      "log_level_in": null,
+      "log_level_out": null,
+      "log_level_forward": null,
+      "ndp": null,
+      "nosmurfs": null,
+      "smurf_log_level": null,
+      "tcpflags": null,
+      "tcp_flags_log_level": null,
+      "protection_synflood": null,
+      "protection_synflood_rate": null,
+      "protection_synflood_burst": null,
+      "log_nf_conntrack": null,
+      "nf_conntrack_allow_invalid": null,
+      "nf_conntrack_helpers": null,
+      "nf_conntrack_max": null,
+      "nf_conntrack_tcp_timeout_established": null,
+      "nf_conntrack_tcp_timeout_syn_recv": null
+     },
+     "set": [],
+     "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+    },
+    "host_enabled": true,
+    "backend": "iptables",
+    "services": {
+     "pve_firewall": "running",
+     "proxmox_firewall": "running"
+    },
+    "state": "cluster_off",
+    "rules": []
+   }
+  ],
+  "groups": [
+   {
+    "group": "runners",
+    "comment": "Build runners",
+    "digest": "91a9a3132e705f8b31c7d59b6e099e861b4e3d60",
+    "rules": [
+     {
+      "pos": 0,
+      "type": "in",
+      "action": "DROP",
+      "enable": true,
+      "macro": "SMB",
+      "proto": null,
+      "source": null,
+      "dest": null,
+      "sport": null,
+      "dport": null,
+      "iface": null,
+      "icmp_type": null,
+      "log": null,
+      "comment": null,
+      "ipversion": null,
+      "digest": "437c7c5b079df24f6277a0d069dc898ca48557bc",
+      "errors": null,
+      "active": false,
+      "why": [
+       "cluster_off"
+      ]
+     }
+    ],
+    "used_by": [
+     {
+      "level": "guest",
+      "node": "lab-a",
+      "vmid": 201,
+      "vnet": null,
+      "pos": 0,
+      "active": false
+     }
+    ],
+    "used_by_partial": false
+   }
+  ],
+  "aliases": [],
+  "ipsets": [
+   {
+    "name": "management",
+    "comment": null,
+    "digest": "70ccfb5bd58b6ef543929161f0b0730f88f8679a",
+    "entries": [
+     {
+      "cidr": "10.20.9.0/24",
+      "nomatch": false,
+      "comment": null,
+      "errors": null
+     }
+    ]
+   }
+  ],
+  "errors": []
+ },
+ "objects": {
+  "writable": false,
+  "write_blocked": {
+   "check": "guard_not_set",
+   "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+   "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+  },
+  "groups": [
+   {
+    "group": "runners",
+    "uses": {
+     "rules": [],
+     "guests": [
+      {
+       "vmid": 201,
+       "node": "lab-a",
+       "name": "runner1"
+      }
+     ],
+     "partial": false
+    },
+    "write_blocked": null
+   }
+  ],
+  "aliases": [],
+  "ipsets": [
+   {
+    "name": "management",
+    "entries_digest": "fabccef79eb47e73efa474449a814ca8b8a26df3",
+    "uses": {
+     "rules": [
+      {
+       "level": "builtin",
+       "node": null,
+       "vnet": null,
+       "pos": null,
+       "via": []
+      },
+      {
+       "level": "cluster",
+       "node": null,
+       "vnet": null,
+       "pos": 0,
+       "via": []
+      }
+     ],
+     "guests": [],
+     "partial": false
+    },
+    "write_blocked": null
+   }
+  ],
+  "errors": []
+ },
+ "doors": {
+  "name": "lab2",
+  "enabled": false,
+  "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+  "writable": false,
+  "write_blocked": {
+   "check": "guard_not_set",
+   "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+   "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+  },
+  "live": [
+   {
+    "node": "lab-a",
+    "check": "console",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "admin_web",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "admin_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "peers_web",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "peers_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "peers_migration",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "served",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "outbound",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-a",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "lab-b",
+    "check": "console",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "admin_web",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "admin_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "peers_web",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "peers_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "peers_migration",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "served",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "outbound",
+    "verdict": "pass",
+    "by": {
+     "level": "option",
+     "option": "enable",
+     "node": null
+    },
+    "detail": "The cluster's firewall is off."
+   },
+   {
+    "node": "lab-b",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   }
+  ],
+  "on": [
+   {
+    "node": "lab-a",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.console_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "lab-a",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "lab-a",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "lab-a",
+    "check": "peers_web",
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "management"
+    },
+    "detail": "Let through by Proxmox's own rule for the IP set management."
+   },
+   {
+    "node": "lab-a",
+    "check": "peers_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "cluster",
+     "pos": 0
+    },
+    "detail": "Let through by rule 0 of the cluster."
+   },
+   {
+    "node": "lab-a",
+    "check": "peers_migration",
+    "verdict": "pass",
+    "by": null,
+    "detail": "Migrations are encrypted and go through SSH."
+   },
+   {
+    "node": "lab-a",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "corosync"
+    },
+    "detail": "Let through by Proxmox's own rule for corosync."
+   },
+   {
+    "node": "lab-a",
+    "check": "served",
+    "verdict": "pass",
+    "by": null,
+    "detail": "No storage in Proxmox's list is on an address of lab-a."
+   },
+   {
+    "node": "lab-a",
+    "check": "outbound",
+    "verdict": "pass",
+    "by": {
+     "level": "policy",
+     "policy": "policy_out"
+    },
+    "detail": "Let through by the cluster's policy_out ACCEPT."
+   },
+   {
+    "node": "lab-a",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   },
+   {
+    "node": "lab-b",
+    "check": "console",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.console_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "lab-b",
+    "check": "admin_web",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "lab-b",
+    "check": "admin_ssh",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "firewall_guard.admin_sources is not set for this cluster in clusters.json."
+   },
+   {
+    "node": "lab-b",
+    "check": "peers_web",
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "management"
+    },
+    "detail": "Let through by Proxmox's own rule for the IP set management."
+   },
+   {
+    "node": "lab-b",
+    "check": "peers_ssh",
+    "verdict": "pass",
+    "by": {
+     "level": "cluster",
+     "pos": 0
+    },
+    "detail": "Let through by rule 0 of the cluster."
+   },
+   {
+    "node": "lab-b",
+    "check": "peers_migration",
+    "verdict": "pass",
+    "by": null,
+    "detail": "Migrations are encrypted and go through SSH."
+   },
+   {
+    "node": "lab-b",
+    "check": "corosync",
+    "link": 0,
+    "verdict": "pass",
+    "by": {
+     "level": "builtin",
+     "builtin": "corosync"
+    },
+    "detail": "Let through by Proxmox's own rule for corosync."
+   },
+   {
+    "node": "lab-b",
+    "check": "served",
+    "verdict": "pass",
+    "by": null,
+    "detail": "No storage in Proxmox's list is on an address of lab-b."
+   },
+   {
+    "node": "lab-b",
+    "check": "outbound",
+    "verdict": "pass",
+    "by": {
+     "level": "policy",
+     "policy": "policy_out"
+    },
+    "detail": "Let through by the cluster's policy_out ACCEPT."
+   },
+   {
+    "node": "lab-b",
+    "check": "overvisor_guest",
+    "verdict": "unknown",
+    "by": null,
+    "detail": "It is not known which guest carries Overvisor. Set firewall_guard.console_guest for this cluster in clusters.json."
+   }
+  ],
+  "watch": null,
+  "errors": [],
+  "starts": {
+   "guests": [
+    {
+     "vmid": 201,
+     "node": "lab-a",
+     "name": "runner1"
+    }
+   ],
+   "closes": [
+    {
+     "vmid": 201,
+     "node": "lab-a",
+     "name": "runner1"
+    }
+   ]
+  }
+ },
+ "guests": {
+  "guests": [
+   {
+    "vmid": 201,
+    "name": "runner1",
+    "node": "lab-a",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": true,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": true
+     }
+    ],
+    "rules": 1,
+    "rules_on": 1,
+    "state": "cluster_off",
+    "verified": true
+   },
+   {
+    "vmid": 202,
+    "name": "build2",
+    "node": "lab-a",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "cluster_off",
+    "verified": true
+   },
+   {
+    "vmid": 203,
+    "name": "db1",
+    "node": "lab-b",
+    "type": "qemu",
+    "status": "running",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "cluster_off",
+    "verified": true
+   },
+   {
+    "vmid": 204,
+    "name": "old1",
+    "node": "lab-b",
+    "type": "qemu",
+    "status": "stopped",
+    "template": false,
+    "enabled": false,
+    "nics": [
+     {
+      "key": "net0",
+      "bridge": "vmbr0",
+      "firewall": false
+     }
+    ],
+    "rules": 0,
+    "rules_on": 0,
+    "state": "cluster_off",
+    "verified": true
+   }
+  ],
+  "errors": []
+ },
+ "vms": {
+  "201": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": true,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [
+     "enable"
+    ],
+    "digest": "bd425c85305b04dfd926bda7a4e3b13cf739684f"
+   },
+   "enabled": true,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": true
+    }
+   ],
+   "rules": [
+    {
+     "pos": 0,
+     "type": "group",
+     "action": "runners",
+     "enable": true,
+     "macro": null,
+     "proto": null,
+     "source": null,
+     "dest": null,
+     "sport": null,
+     "dport": null,
+     "iface": null,
+     "icmp_type": null,
+     "log": null,
+     "comment": null,
+     "ipversion": null,
+     "digest": "221062fa82cf55163defebda1b53b20d67d9744e",
+     "errors": null,
+     "active": false,
+     "why": [
+      "cluster_off"
+     ]
+    }
+   ],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [
+    "runners"
+   ],
+   "state": "cluster_off",
+   "verified": true,
+   "cluster_enabled": false,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "202": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "cluster_off",
+   "verified": true,
+   "cluster_enabled": false,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "203": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "cluster_off",
+   "verified": true,
+   "cluster_enabled": false,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  },
+  "204": {
+   "kind": "qemu",
+   "options": {
+    "values": {
+     "enable": false,
+     "policy_in": "DROP",
+     "policy_out": "ACCEPT",
+     "log_level_in": null,
+     "log_level_out": null,
+     "dhcp": null,
+     "ipfilter": null,
+     "macfilter": null,
+     "ndp": null,
+     "radv": null
+    },
+    "set": [],
+    "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+   },
+   "enabled": false,
+   "nics": [
+    {
+     "key": "net0",
+     "bridge": "vmbr0",
+     "firewall": false
+    }
+   ],
+   "rules": [],
+   "aliases": [],
+   "ipsets": [],
+   "groups": [],
+   "state": "cluster_off",
+   "verified": true,
+   "cluster_enabled": false,
+   "node_backend": "iptables",
+   "errors": [],
+   "writable": false,
+   "write_blocked": {
+    "check": "guard_not_set",
+    "reason": "The lockout guard is not set up for this cluster: Overvisor does not know its own addresses.",
+    "fix": "Set firewall_guard.console_sources for this cluster in clusters.json, then restart the API."
+   }
+  }
+ }
+}

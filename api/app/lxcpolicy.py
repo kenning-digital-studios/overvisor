@@ -328,6 +328,9 @@ def guest_uid(config: dict) -> str | None:
 # leave the API whatever a route does: online, skiplock, allow-identity-mismatch, ignore-unpack-errors, a hook script, a device, a raw
 # option, entrypoint, env, cmode, ostype, arch, lock, target-vmid, bwlimit, suspend, resume, exec.
 _ID = r"/[1-9][0-9]{2,8}"
+_FW = rf"{_ID}/firewall"
+_FW_NAME = r"[A-Za-z][A-Za-z0-9_-]{1,63}"
+_FW_RULE = ("type", "action", "enable", "macro", "proto", "source", "dest", "sport", "dport", "iface", "log", "comment")
 _SNAP = r"/snapshot/[A-Za-z][A-Za-z0-9_-]{1,39}"
 # `cmode` is shown and never set: "shell" makes the console a root shell without sign-in.
 # What a change of the config may set, and what it may take away (Proxmox's default comes back, or the device goes).
@@ -362,6 +365,21 @@ CALLS: tuple[tuple[str, re.Pattern, frozenset], ...] = tuple((m, re.compile(rf"^
     ("PUT", rf"{_ID}/config", (*EDITABLE, "delete", "revert", "digest")),
     ("PUT", rf"{_ID}/resize", ("disk", "size", "digest")),
     ("POST", rf"{_ID}/move_volume", ("volume", "storage", "delete", "digest")),
+    # FW-01: the container's firewall (the fw_* functions of app/pve_ops.py). Never `force`, `pos`, `log_ratelimit`, `icmp-type`, `ipfilter`,
+    # nor one of these as a value of `delete` (_FW_REMOVABLE).
+    ("PUT", rf"{_FW}/options", ("enable", "policy_in", "policy_out", "dhcp", "macfilter", "ndp", "radv", "delete", "digest")),
+    ("POST", rf"{_FW}/rules", _FW_RULE),
+    ("PUT", rf"{_FW}/rules/[0-9]{{1,5}}", (*_FW_RULE, "delete", "digest")),
+    ("PUT", rf"{_FW}/rules/[0-9]{{1,5}}", ("moveto", "digest")),
+    ("DELETE", rf"{_FW}/rules/[0-9]{{1,5}}", ("digest",)),
+    ("POST", rf"{_FW}/aliases", ("name", "cidr", "comment")),
+    ("PUT", rf"{_FW}/aliases/{_FW_NAME}", ("cidr", "comment", "rename", "digest")),
+    ("DELETE", rf"{_FW}/aliases/{_FW_NAME}", ("digest",)),
+    ("POST", rf"{_FW}/ipset", ("name", "comment", "rename", "digest")),
+    ("DELETE", rf"{_FW}/ipset/{_FW_NAME}", ()),
+    ("POST", rf"{_FW}/ipset/{_FW_NAME}", ("cidr", "nomatch", "comment")),
+    ("PUT", rf"{_FW}/ipset/{_FW_NAME}/[^/]{{1,200}}", ("nomatch", "comment", "digest")),
+    ("DELETE", rf"{_FW}/ipset/{_FW_NAME}/[^/]{{1,200}}", ("digest",)),
 ))
 APPLIANCE = frozenset({"storage", "template"})  # POST nodes/{node}/aplinfo, the one call about containers that is not below lxc
 
@@ -407,6 +425,11 @@ def _change_problem(what: str, params: dict[str, str]) -> str | None:
     return None if params.get("volume") in VOLUMES and {"storage", "delete"} <= set(params) else "not a move of a volume"
 
 
+# What a change of the container's firewall may take away, by the last part of its path: what the fw_* functions of app/pve_ops.py take away.
+_FW_REMOVABLE = {"options": frozenset({"enable", "policy_in", "policy_out", "dhcp", "macfilter", "ndp", "radv"}),
+                 "rules": frozenset(_FW_RULE) - {"type", "action", "enable"}}
+
+
 def _create_problem(params: dict[str, str]) -> str | None:
     """The same for a create. The texts never hold a value: one of them is the password's hash."""
     if missing := {"vmid", "ostemplate", "rootfs", "unprivileged", "start"} - set(params):
@@ -450,6 +473,8 @@ def check_call(method: str, path: str, params: dict[str, str]) -> None:
         raise ValueError("not a call that Overvisor makes for a container")
     if parts[4:] in (["config"], ["resize"], ["move_volume"]) and (problem := _change_problem(parts[4], params)):
         raise ValueError(f"not a change that Overvisor makes to a container: {problem}")
+    if parts[4:5] == ["firewall"] and "delete" in params and not _FW_REMOVABLE.get(parts[5], frozenset()).issuperset(params["delete"].split(",")):
+        raise ValueError("not a change that Overvisor makes to a container's firewall: not an option that may be taken away")
     if not rest and "restore" in params:
         if (params.get("unprivileged"), params["restore"]) != ("1", "1"):
             raise ValueError("a container is only ever restored as an unprivileged one")

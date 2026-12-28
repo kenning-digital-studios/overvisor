@@ -68,17 +68,29 @@ test('refreshes every 10 s', async ({ page, request }) => {
   await expect.poll(count).toBeGreaterThan(first)
 })
 
-test('fetches /live every 30 s, not on every 10 s poll', async ({ page, request }) => {
+test('fetches /live every 30 s, not on every 10 s poll', async ({ page }) => {
+  // this page's own answers, not the mock's list: the page plans its next read when an answer is there, so the clock must not run on before the first one
+  const got = { live: 0, res: 0 }
+  page.on('response', (r) => { const { pathname: p } = new URL(r.url()); if (p === '/api/v1/clusters/acme-lab/live') got.live += 1; if (p === '/api/v1/clusters/acme-lab/cluster/resources') got.res += 1 })
   await page.clock.install()
   await page.goto('/guests')
   await expect(page.getByTestId('live-status')).toHaveAttribute('data-state', 'live')
-  const calls = async (p) => (await (await request.get(`${LIVE}/__mock/calls`)).json()).filter((c) => c.path === p).length
-  const res0 = await calls('/api/v1/clusters/acme-lab/cluster/resources'), live0 = await calls('/api/v1/clusters/acme-lab/live')
-  await page.clock.runFor(10_500)
-  await expect.poll(() => calls('/api/v1/clusters/acme-lab/cluster/resources')).toBeGreaterThan(res0)
-  expect(await calls('/api/v1/clusters/acme-lab/live')).toBe(live0)
-  await page.clock.runFor(20_500)
-  await expect.poll(() => calls('/api/v1/clusters/acme-lab/live')).toBeGreaterThan(live0)
+  await expect.poll(() => got.live).toBe(1)
+  const now = () => page.evaluate(() => Date.now())
+  const t0 = await now()
+  const res0 = got.res
+  // a timer starts when the page has taken the answers in, which on a busy host is a moment after they are here: so the clock goes on second by second
+  const until = (seen) => expect.poll(async () => { await page.clock.runFor(1_000); return seen() }, { intervals: [50], timeout: 15_000 }).toBe(true)
+  await page.clock.runFor(8_500)
+  await until(() => got.res > res0)
+  expect(got.live).toBe(1)
+  await until(() => got.live > 1)
+  const took = await now() - t0
+  expect(got.live).toBe(2)
+  expect(took).toBeGreaterThan(29_000)
+  // and not much later either, told in polls: with a slow answer the clock is ahead of the page
+  expect(got.res - res0).toBeGreaterThanOrEqual(2)
+  expect(got.res - res0).toBeLessThanOrEqual(4)
 })
 
 test('stale: amber "Stale" label, data still shown', async ({ page, request }) => {

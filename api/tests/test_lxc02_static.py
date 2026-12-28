@@ -33,14 +33,19 @@ def test_the_container_routes_are_exactly_the_contracts(make):
 
 def test_every_allowed_call_is_in_the_api_reference():
     rests = ("", "/312", "/312/status/start", "/312/status/shutdown", "/312/snapshot", "/312/snapshot/abc/rollback", "/312/snapshot/abc", "/312/migrate",
-             "/312/clone", "/312/vncproxy", "/312/config", "/312/resize", "/312/move_volume", "/312/template")
+             "/312/clone", "/312/vncproxy", "/312/config", "/312/resize", "/312/move_volume", "/312/template",
+             # FW-01 phase 2
+             *(f"/312/firewall/{x}" for x in ("options", "rules", "rules/0", "aliases", "aliases/web", "ipset", "ipset/web", "ipset/web/10.20.0.0%2F24")))
     for method, pattern, names in lxcpolicy.CALLS:
         rest = next(x for x in rests if pattern.fullmatch(x))
         values = {"timeout": "5", "restart": "1", "full": "1", "start": "1", "restore": "1", "force": "1", "unprivileged": "1", "websocket": "1", "purge": "1",
                   "destroy-unreferenced-disks": "1", "newid": "990", "vmid": "990", "target": "node2", "storage": "san-vm", "hostname": "a1", "snapname": "abc",
                   # phase 3
                   **dict.fromkeys(("cores", "cpulimit", "cpuunits", "memory", "swap", "onboot", "protection", "console"), "1"), "memory": "16", "tty": "1",
-                  "disk": "mp0", "volume": "mp0", "size": "+1G", "delete": "1"}
+                  "disk": "mp0", "volume": "mp0", "size": "+1G", "delete": "1",
+                  # FW-01 phase 2
+                  **({"enable": "1", "policy_in": "DROP", "policy_out": "ACCEPT", "dhcp": "1", "macfilter": "1", "ndp": "1", "radv": "1", "type": "in", "log": "info",
+                      "moveto": "1", "nomatch": "1", "cidr": "10.20.0.0/24", "name": "web"} if "/firewall/" in rest else {})}
         # net0 to net31 and mp0 to mp255 are one parameter in the reference: net[n], mp[n]
         params = {re.sub(r"^(net|mp)\d+$", r"\1[n]", n): values.get(n, "text") for n in names}
         assert apidoc.check_call(method, f"/nodes/node1/lxc{rest}", params) == [], (method, rest)
@@ -55,6 +60,11 @@ NEVER = [
     ("POST", "/312/status/suspend", {}), ("POST", "/312/status/resume", {}), ("DELETE", "/312", {"force": "1"}), ("DELETE", "/312/snapshot/abc", {"force": "1"}),
     ("PUT", "/312/config", {"hookscript": "local:snippets/x"}), ("PUT", "/312/config", {}), ("POST", "/312/termproxy", {}), ("POST", "/312/spiceproxy", {}),
     ("POST", "/312/remote_migrate", {}), ("POST", "/312/template", {"experimental": "1"}), ("POST", "/312/move_volume", {}), ("PUT", "/312/resize", {}), ("POST", "/312/clone", {"newid": "990", "bwlimit": "1"}),
+    # FW-01: the firewall's calls, and no other parameter of them
+    ("PUT", "/312/firewall/options", {"ipfilter": "1"}), ("PUT", "/312/firewall/options", {"log_level_in": "info"}), ("PUT", "/312/firewall/options", {"log_ratelimit": "enable=0"}),
+    ("POST", "/312/firewall/rules", {"type": "in", "action": "ACCEPT", "pos": "3"}), ("PUT", "/312/firewall/rules/0", {"icmp-type": "any"}),
+    ("PUT", "/312/firewall/rules/0", {"moveto": "1", "action": "DROP"}), ("DELETE", "/312/firewall/ipset/web", {"force": "1"}), ("DELETE", "/312/firewall/rules", {}),
+    ("GET", "/312/firewall/options", {}), ("PUT", "/312/firewall/ipset/web/a/b", {}), ("DELETE", "/312/firewall", {}), ("POST", "/312/firewall/log", {}),
     ("POST", "/312//config", {}), ("GET", "/312/config", {})]
 
 

@@ -1,0 +1,135 @@
+{
+ "paths": {
+  "/cluster/firewall/options": {
+   "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  },
+  "/cluster/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "SSH",
+    "source": "+dc/management",
+    "pos": 0,
+    "digest": "90189b49490911bb53fadba14bf4db91f79f6afd"
+   }
+  ],
+  "/cluster/firewall/groups": [
+   {
+    "group": "runners",
+    "comment": "Build runners",
+    "digest": "91a9a3132e705f8b31c7d59b6e099e861b4e3d60"
+   }
+  ],
+  "/cluster/firewall/groups/runners": [
+   {
+    "type": "in",
+    "action": "DROP",
+    "enable": 1,
+    "macro": "SMB",
+    "pos": 0,
+    "digest": "437c7c5b079df24f6277a0d069dc898ca48557bc"
+   }
+  ],
+  "/cluster/firewall/aliases": [],
+  "/cluster/firewall/ipset": [
+   {
+    "name": "management",
+    "digest": "70ccfb5bd58b6ef543929161f0b0730f88f8679a"
+   }
+  ],
+  "/cluster/firewall/ipset/management": [
+   {
+    "cidr": "10.20.9.0/24",
+    "digest": "fabccef79eb47e73efa474449a814ca8b8a26df3"
+   }
+  ],
+  "/cluster/sdn/vnets": [],
+  "/nodes/lab-a/firewall/options": {
+   "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  },
+  "/nodes/lab-a/firewall/rules": [
+   {
+    "type": "in",
+    "action": "ACCEPT",
+    "enable": 1,
+    "macro": "Ping",
+    "pos": 0,
+    "digest": "6b6de95c7467c5be6b080da26db98fe2bf0d0a99"
+   }
+  ],
+  "/nodes/lab-a/services/pve-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox VE firewall",
+   "name": "pve-firewall",
+   "service": "pve-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/lab-a/services/proxmox-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox nftables firewall",
+   "name": "proxmox-firewall",
+   "service": "proxmox-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/lab-b/firewall/options": {
+   "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  },
+  "/nodes/lab-b/firewall/rules": [],
+  "/nodes/lab-b/services/pve-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox VE firewall",
+   "name": "pve-firewall",
+   "service": "pve-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/lab-b/services/proxmox-firewall/state": {
+   "active-state": "active",
+   "desc": "Proxmox nftables firewall",
+   "name": "proxmox-firewall",
+   "service": "proxmox-firewall",
+   "state": "running",
+   "unit-state": "enabled"
+  },
+  "/nodes/lab-a/qemu/201/firewall/options": {
+   "enable": 1,
+   "digest": "bd425c85305b04dfd926bda7a4e3b13cf739684f"
+  },
+  "/nodes/lab-a/qemu/201/firewall/rules": [
+   {
+    "type": "group",
+    "action": "runners",
+    "enable": 1,
+    "pos": 0,
+    "digest": "221062fa82cf55163defebda1b53b20d67d9744e"
+   }
+  ],
+  "/nodes/lab-a/qemu/201/firewall/aliases": [],
+  "/nodes/lab-a/qemu/201/firewall/ipset": []
+ },
+ "nets": {
+  "201": {
+   "net0": "virtio=BC:24:11:67:64:CB,bridge=vmbr0,firewall=1"
+  },
+  "202": {
+   "net0": "virtio=BC:24:11:A5:0A:28,bridge=vmbr0"
+  },
+  "203": {
+   "net0": "virtio=BC:24:11:5F:88:0A,bridge=vmbr0"
+  },
+  "204": {
+   "net0": "virtio=BC:24:11:87:B6:50,bridge=vmbr0"
+  }
+ },
+ "no_file": {
+  "options": {
+   "digest": "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  },
+  "rules": [],
+  "aliases": [],
+  "ipset": []
+ }
+}

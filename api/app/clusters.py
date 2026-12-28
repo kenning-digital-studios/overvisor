@@ -12,6 +12,14 @@
 - `id`: a slug (fullmatch `[a-z][a-z0-9-]{1,30}`), unique. It is the `{cid}` in `/api/v1/clusters/{cid}/…`.
 - `ops_*` is optional: without it the cluster is read-only (writes answer 503 with that reason).
 - `alerts_url` is optional: the deployment's Alertmanager by default (OVERVISOR_ALERTS_URL or site.json), "" for none.
+- `node_config` is optional (NET-01 phase 2): `true` lets admins change the network of this cluster's nodes. The ops token needs the role OvervisorNode for it
+  (scripts/overvisor-token.sh with --node-config). Default: false.
+- `sdn_config` is optional (SDN-01 phase 2): `true` lets admins change the zones, VNets and subnets of this cluster, and apply them on all of its nodes. The ops token needs the role
+  OvervisorSdn for it (--sdn-config). It does not depend on `node_config`. Default: false.
+- `firewall_guard` is optional (FW-01): `{"console_sources": ["10.20.0.50"], "admin_sources": ["10.20.9.0/24"]}`, each a list of 1 to
+  16 addresses or networks: where the nodes see Overvisor and the admins come from. Without `console_sources` the firewall stays
+  read only for that cluster (app/fwguard.py). A third key is optional: `"console_guest": 104` (Overvisor runs on this guest of this
+  cluster) or `"console_guest": "outside"` (on none of them). With it, running guests whose addresses cannot be read can be changed.
 - Unknown keys are refused (a typo must not silently drop a setting). Any error stops the process at start, like
   every other setting (app/config.py), and never prints a token.
 
@@ -34,6 +42,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .config import TOKEN_ID_RE, ConfigError, Settings, parse_endpoints
+from .fwguard import OUTSIDE, Network, network
 
 CLUSTER_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}\Z")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,62}\Z")
@@ -41,8 +50,16 @@ SITE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ,._()/-]{0,62}\Z")
 PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,250}\Z")
 DEFAULT_FILE = "/etc/overvisor/clusters.json"
 KEYS = {"id", "name", "site", "endpoints", "ca", "read_token_id", "read_token_file", "ops_token_id", "ops_token_file",
-        "alerts_url"}
+        "alerts_url", "firewall_guard", "node_config", "sdn_config"}
 REQUIRED = {"id", "endpoints", "ca", "read_token_id", "read_token_file"}
+
+
+@dataclass(frozen=True)
+class FirewallGuard:
+    """FW-01: what the lockout guard must be told. Empty: not set."""
+    console_sources: tuple[Network, ...] = ()
+    admin_sources: tuple[Network, ...] = ()
+    console_guest: int | str | None = None  # the guest Overvisor runs on, or fwguard.OUTSIDE; None: not stated
 
 
 @dataclass(frozen=True)
@@ -57,6 +74,9 @@ class ClusterEntry:
     ops_token_id: str | None = None
     ops_token_file: str | None = None
     alerts_url: str | None = None  # None: the global setting
+    firewall_guard: FirewallGuard | None = None  # None: not set up, so no firewall is changed
+    node_config: bool = False  # NET-01 phase 2: may Overvisor change the network of this cluster's nodes?
+    sdn_config: bool = False  # SDN-01 phase 2: may it change zones, VNets and subnets?
 
     @property
     def has_ops(self) -> bool:
@@ -75,11 +95,37 @@ class ClusterEntry:
         return {"id": self.id, "name": self.name, "site": self.site}
 
 
+def bracketed(endpoint: str) -> str:
+    """`https://host:port` as config.parse_endpoints returns it, which drops the brackets of an IPv6 address: with them again."""
+    host, _, port = endpoint.removeprefix("https://").rpartition(":")
+    return f"https://[{host}]:{port}" if ":" in host and not host.startswith("[") else endpoint
+
+
 def _path(entry: dict, key: str, cid: str) -> str:
     v = entry.get(key)
     if not isinstance(v, str) or not PATH_RE.fullmatch(v) or ".." in v:
         raise ConfigError(f"clusters.json: {cid}: {key} must be an absolute file path")
     return v
+
+
+def _firewall_guard(v: object, cid: str) -> FirewallGuard:
+    names = ("console_sources", "admin_sources", "console_guest")
+    if not isinstance(v, dict) or not v or set(v) - set(names):
+        raise ConfigError(f"clusters.json: {cid}: firewall_guard is an object with {', '.join(names[:-1])} and {names[-1]}, nothing else")
+    out: dict = {}
+    for name, rows in v.items():
+        if name == "console_guest":
+            if not (type(rows) is int and 100 <= rows <= 999_999_999) and rows != OUTSIDE:  # a bool is an int too
+                raise ConfigError(f'clusters.json: {cid}: firewall_guard.{name} must be the number of a guest, like 104, or "{OUTSIDE}"')
+            out[name] = rows
+            continue
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 16:
+            raise ConfigError(f"clusters.json: {cid}: firewall_guard.{name} must be a list of 1 to 16 addresses or networks")
+        try:
+            out[name] = tuple(network(x) for x in rows)
+        except ValueError as e:
+            raise ConfigError(f"clusters.json: {cid}: firewall_guard.{name}: {e}") from None
+    return FirewallGuard(**out)
 
 
 def parse_registry(raw: str) -> list[ClusterEntry]:
@@ -121,7 +167,7 @@ def parse_registry(raw: str) -> list[ClusterEntry]:
         if not isinstance(eps, list) or not all(isinstance(x, str) for x in eps):
             raise ConfigError(f"clusters.json: {cid}: endpoints must be a list of https://host:port")
         try:
-            endpoints = parse_endpoints(",".join(eps))
+            endpoints = tuple(bracketed(ep) for ep in parse_endpoints(",".join(eps)))
         except ConfigError as err:
             raise ConfigError(f"clusters.json: {cid}: {str(err).replace('PVE_ENDPOINTS', 'endpoints')}") from None
         for ep in endpoints:
@@ -154,9 +200,16 @@ def parse_registry(raw: str) -> list[ClusterEntry]:
             except ValueError as err:
                 raise ConfigError(f"clusters.json: {cid}: {err}") from None
             alerts_url = alerts_url.strip()
+        for key in ("node_config", "sdn_config"):
+            if type(e.get(key, False)) is not bool:
+                raise ConfigError(f"clusters.json: {cid}: {key} must be true or false")
+            if e.get(key) and oid is None:
+                raise ConfigError(f"clusters.json: {cid}: {key} needs an ops token (ops_token_id and ops_token_file)")
         out.append(ClusterEntry(id=cid, name=name, site=site, endpoints=endpoints, ca=_path(e, "ca", cid),
                                 read_token_id=rid, read_token_file=_path(e, "read_token_file", cid),
-                                ops_token_id=oid, ops_token_file=ofile, alerts_url=alerts_url))
+                                ops_token_id=oid, ops_token_file=ofile, alerts_url=alerts_url,
+                                firewall_guard=_firewall_guard(e["firewall_guard"], cid) if "firewall_guard" in e else None,
+                                node_config=e.get("node_config", False), sdn_config=e.get("sdn_config", False)))
     # Two clusters sharing an endpoint would send one cluster's token to the other's nodes: refuse.
     owner: dict[str, str] = {}
     for c in out:
@@ -177,7 +230,8 @@ def from_settings(s: Settings) -> ClusterEntry:
         raise ConfigError("OVERVISOR_CLUSTER_NAME must be 1-63 letters, digits, space . _ -")
     if s.cluster_site and not SITE_RE.fullmatch(s.cluster_site):
         raise ConfigError("OVERVISOR_SITE must be plain text (63 characters at most)")
-    return ClusterEntry(id=s.cluster_id, name=s.cluster_name or s.cluster_id, site=s.cluster_site, endpoints=s.endpoints,
+    return ClusterEntry(id=s.cluster_id, name=s.cluster_name or s.cluster_id, site=s.cluster_site,
+                        endpoints=tuple(bracketed(ep) for ep in s.endpoints),
                         ca=s.ca_file, read_token_id=s.token_id, read_token_file=s.token_file,
                         ops_token_id=s.ops_token_id, ops_token_file=s.ops_token_file)
 

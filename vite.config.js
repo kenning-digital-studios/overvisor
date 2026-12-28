@@ -122,7 +122,7 @@ export default defineConfig({
         // Keep each chunk under Vite's 500 kB warning: charts and React load as their own files.
         manualChunks: (id) => (id.includes('node_modules/recharts') || id.includes('node_modules/d3-') || id.includes('node_modules/victory') ? 'charts'
           : id.includes('node_modules/react') || id.includes('node_modules/scheduler') ? 'react'
-            : CAPTURE_RE.test(id.split('?')[0]) ? 'capture-1700' : id.includes('/fixtures/') ? 'fixtures' : undefined),
+            : CAPTURE_RE.test(id.split('?')[0]) ? 'capture-1700' : id.includes('/fixtures/clu-01-synthetic/firewall-') ? 'fixtures-firewall' : id.includes('/fixtures/') ? 'fixtures' : undefined),
       },
     },
   },

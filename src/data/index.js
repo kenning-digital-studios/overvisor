@@ -90,6 +90,41 @@ export const getClusters = () => (import.meta.env?.VITE_ADAPTER === 'pve'
 export const getClusterOverview = () => reader().then((r) => r.getClusterOverview())
 /** BKP-01: every guest's last backup, the backup jobs, and the backups of deleted guests. */
 export const getClusterBackups = () => reader().then((r) => r.getClusterBackups())
+/** NET-01: every node's interfaces, what is staged in Proxmox and what each interface carries */
+export const getNetwork = () => reader().then((r) => r.getNetwork())
+/** Phase 2: what is staged on a node, read fresh, and how the last apply went. @param {string} node */
+export const getNetworkStaged = (node) => reader().then((r) => r.getNetworkStaged(node))
+export const getNetworkWatch = () => reader().then((r) => r.getNetworkWatch())
+/** Changes a node's network ({ check, write, throwAway, apply, stopWaiting } of src/data/pve.js). The example data have nothing to change. */
+export const networkWriter = () => (import.meta.env?.VITE_ADAPTER === 'pve'
+  ? import('./pve').then((m) => m.createNetworkWriter())
+  : Promise.reject(new Error('Prototype data: there is no cluster to change')))
+/** SDN-01 phase 2: changes SDN ({ check, write, throwAway, apply } of src/data/pve.js); what is staged there */
+export const sdnWriter = () => (import.meta.env?.VITE_ADAPTER === 'pve'
+  ? import('./pve').then((m) => m.createSdnWriter())
+  : Promise.reject(new Error('The example data has no SDN to change')))
+export const getSdnStaged = () => reader().then((r) => r.getSdnStaged())
+/** SDN-01: zones, VNets, subnets and what waits; the dry run of an apply on one node */
+export const getSdn = () => reader().then((r) => r.getSdn())
+/** @param {string} node */
+export const getSdnDryRun = (node) => reader().then((r) => r.getSdnDryRun(node))
+/** FW-01: the firewall at every level, the guests' firewall, and one guest's. */
+export const getFirewall = () => reader().then((r) => r.getFirewall())
+export const getFirewallGuests = () => reader().then((r) => r.getFirewallGuests())
+/** Phase 3: who uses each security group, alias and IP set of the cluster, and whether it can be changed; what a rule of a group may name. */
+export const getFirewallObjects = () => reader().then((r) => r.getFirewallObjects())
+export const getFirewallChoices = () => reader().then((r) => r.getFirewallChoices())
+/** Phase 4: what still reaches each node, and the check after the last change. */
+export const getFirewallDoors = () => reader().then((r) => r.getFirewallDoors())
+export const getFirewallWatch = () => reader().then((r) => r.getFirewallWatch())
+/** @param {string} node @param {number} vmid */
+export const getVmFirewall = (node, vmid) => reader().then((r) => r.getVmFirewall(node, vmid))
+/** @param {string} node @param {number} vmid */
+export const getVmFirewallChoices = (node, vmid) => reader().then((r) => r.getVmFirewallChoices(node, vmid))
+/** FW-01: changes one guest's firewall, or the cluster's objects ({ check, change, cluster } of src/data/pve.js). The example data have nothing to change. */
+export const firewallWriter = () => (import.meta.env?.VITE_ADAPTER === 'pve'
+  ? import('./pve').then((m) => m.createFirewallWriter())
+  : Promise.reject(new Error('Prototype data: there is no cluster to change')))
 /** BKP-03: where every guest's backups are, whether each copy is current, and the backup servers' jobs. */
 export const getBackupCopies = () => reader().then((r) => r.getBackupCopies())
 /** TIER-01: guests tierguard held after a node failure, with whether each fits now. @param {boolean} [fresh] */

@@ -122,9 +122,26 @@ def test_only_the_five_http_modules_use_httpx():
     assert [p.relative_to(API).as_posix() for p in _py_sources() if "ws_connect" in p.read_text()] == ["app/pve_ops.py"]
 
 
+# FW-01, the one exception to the next test: "insecure" is Proxmox's own value (datacenter.cfg, `migration: type=insecure`) for a migration without encryption between nodes.
+# Overvisor only compares with it, to ask whether the firewall lets such a migration through; it has nothing to do with TLS. These two lines of `migration`, each once, and nothing else.
+MIGRATION_LINES = (
+    """    first = options.get("migration") or ("insecure" if fwstate.flag(options.get("migration_unsecure") or 0) is not False else None)\n""",
+    """        if kind != "insecure":\n""",
+)
+
+
+def _for_tls(p):
+    text = p.read_text(errors="replace")
+    if p.relative_to(API).as_posix() == "app/fwaround.py":
+        for line in MIGRATION_LINES:
+            assert line in text, "the exception is not needed any more: take it out"
+            text = text.replace(line, "", 1)
+    return text
+
+
 def test_no_way_to_turn_tls_verification_off():
     pattern = re.compile(r"verify\s*=\s*False|CERT_NONE|check_hostname\s*=\s*False|_create_unverified_context|PYTHONHTTPSVERIFY|insecure", re.I)
-    hits = [f"{p.relative_to(API)}" for p in sources() if pattern.search(p.read_text(errors="replace"))]
+    hits = [f"{p.relative_to(API)}" for p in sources() if pattern.search(_for_tls(p))]
     assert hits == []
 
 
@@ -132,7 +149,9 @@ def test_the_client_has_one_request_method():
     from app.pve import PveClient
     public = {n for n in vars(PveClient) if not n.startswith("_")}
     # UI-02: agent_get is a second GET (guest-agent reads only, AGENT_PATH): still GET, still only through _http.get
-    assert public == {"get", "agent_get", "aclose", "bad_endpoints"}
+    # NET-01: network_get is `get` for one path (NETWORK_PATH) that keeps what Proxmox puts beside `data`; the same single _http.get
+    # SDN-01: sdn_get is `get` for the paths of SDN_PATH, whose failure is not the endpoint's
+    assert public == {"get", "agent_get", "network_get", "sdn_get", "aclose", "bad_endpoints"}
     src = (API / "app" / "pve.py").read_text()
     assert sorted(re.findall(r"self\._http\.(\w+)\(", src)) == ["aclose", "get", "get"]
     assert ".request(" not in src and ".stream(" not in src and ".send(" not in src
@@ -172,7 +191,16 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         # OIDC-01: ends our session and the provider's
         "/api/v1/sign-out",
         # TIER-01: "Held after failure" (tierguard's holds, from the HA comments)
-        "/api/v1/cluster/tiers/held"]}
+        "/api/v1/cluster/tiers/held",
+        # FW-01: the firewall, read only
+        "/api/v1/firewall", "/api/v1/firewall/guests", "/api/v1/vms/{node}/{vmid}/firewall",
+        "/api/v1/vms/{node}/{vmid}/firewall/choices",
+        # NET-01: every node's interfaces, read only
+        "/api/v1/network",
+        # SDN-01: zones, VNets, subnets and the dry run, read only
+        "/api/v1/network/sdn", "/api/v1/network/sdn/dry-run/{node}",
+        # FW-01 phase 3: who uses the objects of the cluster, and what a group's rule may name
+        "/api/v1/firewall/objects", "/api/v1/firewall/choices", "/api/v1/firewall/doors", "/api/v1/firewall/watch"]}
     writes = {
         ("/api/v1/vms/{node}/{vmid}/power", ("POST",)),
         ("/api/v1/vms/{node}/{vmid}/snapshots", ("POST",)),
@@ -230,7 +258,36 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         ("/api/v1/me/sshkeys", ("POST",)),
         ("/api/v1/me/sshkeys/{key_id}", ("DELETE",)),
     }
-    assert routes == reads | writes | OPS01_READS | OPS01_WRITES | BAL01
+    assert routes == reads | writes | OPS01_READS | OPS01_WRITES | BAL01 | FW01_WRITES | FW03_WRITES | FW04_WRITES | NET02 | SDN02
+
+
+# FW-01 phase 2 (app/fwwrite.py): a guest's firewall; `check` changes nothing (a POST with a body, behind its own gate)
+_FW = "/api/v1/vms/{node}/{vmid}/firewall"
+FW01_WRITES = {(f"{_FW}/options", ("PUT",)), (f"{_FW}/rules", ("POST",)), (f"{_FW}/rules/{{pos}}", ("PUT",)), (f"{_FW}/rules/{{pos}}", ("DELETE",)),
+               (f"{_FW}/rules/{{pos}}/move", ("POST",)), (f"{_FW}/check", ("POST",))} | {
+    (f"{_FW}/{what}{tail}", (m,)) for what in ("aliases", "ipsets") for tail, m in (("", "POST"), ("/{name}", "PUT"), ("/{name}", "DELETE"))} | {
+    (f"{_FW}/ipsets/{{name}}/entries", (m,)) for m in ("POST", "PUT", "DELETE")}
+# FW-01 phase 3 (app/fwcluster.py): the cluster's security groups, aliases and IP sets
+_FC = "/api/v1/firewall"
+FW03_WRITES = {(f"{_FC}/groups/{{group}}/rules", ("POST",)), (f"{_FC}/groups/{{group}}/rules/{{pos}}", ("PUT",)), (f"{_FC}/groups/{{group}}/rules/{{pos}}", ("DELETE",)),
+               (f"{_FC}/groups/{{group}}/rules/{{pos}}/move", ("POST",)), (f"{_FC}/check", ("POST",))} | {
+    (f"{_FC}/{what}{tail}", (m,)) for what, name in (("groups", "group"), ("aliases", "name"), ("ipsets", "name"))
+    for tail, m in (("", "POST"), (f"/{{{name}}}", "PUT"), (f"/{{{name}}}", "DELETE"))} | {
+    (f"{_FC}/ipsets/{{name}}/entries", (m,)) for m in ("POST", "PUT", "DELETE")}
+# FW-01 phase 4 (app/fwdoors.py): the cluster's own rules, `policy_in`, and on and off. No rule or option of a node
+FW04_WRITES = {(f"{_FC}/rules", ("POST",)), (f"{_FC}/rules/{{pos}}", ("PUT",)), (f"{_FC}/rules/{{pos}}", ("DELETE",)), (f"{_FC}/rules/{{pos}}/move", ("POST",)),
+               (f"{_FC}/options", ("PUT",)), (f"{_FC}/enable", ("POST",))}
+
+# NET-01 phase 2 (app/netwrite.py): the network of a node; `check` and the read of what is staged behind a gate of their own
+_NET = "/api/v1/network"
+NET02 = {(f"{_NET}/watch", ("GET",)), (f"{_NET}/watch/end", ("POST",)), (f"{_NET}/{{node}}/check", ("POST",)), (f"{_NET}/{{node}}/interfaces", ("POST",)), (f"{_NET}/{{node}}/interfaces/{{iface}}", ("PUT",)),
+         (f"{_NET}/{{node}}/interfaces/{{iface}}", ("DELETE",)), (f"{_NET}/{{node}}/staged", ("GET",)), (f"{_NET}/{{node}}/staged", ("DELETE",)), (f"{_NET}/{{node}}/apply", ("POST",))}
+
+
+# SDN-01 phase 2 (app/sdnwrite.py): zones, VNets and subnets
+_SDN = f"{_NET}/sdn"
+SDN02 = {(f"{_SDN}/check", ("POST",)), (f"{_SDN}/staged", ("GET",)), (f"{_SDN}/staged", ("DELETE",)), (f"{_SDN}/apply", ("POST",))} | {
+    (path + tail, (m,)) for path in (f"{_SDN}/zones", f"{_SDN}/vnets", f"{_SDN}/vnets/{{vnet}}/subnets") for tail, m in (("", "POST"), ("/{id}", "PUT"), ("/{id}", "DELETE"))}
 
 
 # BAL-01 (app/balsettings.py): the settings read; CRS and the rating's parameters; the preview (a POST, writes nothing)
@@ -287,6 +344,35 @@ def test_every_ops01_write_route_declares_the_write_gate(settings):
         if hasattr(r, "methods") and (r.path, tuple(sorted(r.methods))) in OPS01_WRITES:
             deps = [d.call.__name__ for d in r.dependant.dependencies]
             assert "write_gate" in deps, r.path
+
+
+def test_every_write_route_of_the_cluster_firewall_declares_a_gate(settings):
+    """FW-01 phase 3: before the body is parsed; `check` has the gate with a budget of its own."""
+    import certifi
+
+    from app.config import tls_context
+    from app.main import create_app
+    from app.pve import PveClient
+    app = create_app(settings, client=PveClient(settings.endpoints, "a@b!c", "x", tls_context(certifi.where())), ops=None)
+    seen = 0
+    for r in all_routes(app):
+        if hasattr(r, "methods") and (r.path, tuple(sorted(r.methods))) in FW03_WRITES | FW04_WRITES:
+            seen += 1
+            assert ("check_gate" if r.path.endswith("/check") else "write_gate") in [d.call.__name__ for d in r.dependant.dependencies], r.path
+    assert seen == 17 + 6
+
+
+def test_every_route_that_changes_a_network_has_its_gate(settings):
+    import certifi
+
+    from app.config import tls_context
+    from app.main import create_app
+    from app.pve import PveClient
+    app = create_app(settings, client=PveClient(settings.endpoints, "a@b!c", "x", tls_context(certifi.where())), ops=None)
+    gates = {(r.path, tuple(sorted(r.methods))): [d.call.__name__ for d in r.dependant.dependencies] for r in all_routes(app) if hasattr(r, "methods") and (r.path, tuple(sorted(r.methods))) in NET02 | SDN02}
+    assert (len(NET02), len(SDN02), len(gates)) == (9, 13, 22)
+    for (path, methods), names in gates.items():
+        assert names == ([] if path.endswith("/watch") else ["look_gate"] if path.endswith("/check") or methods == ("GET",) else ["write_gate"]), path
 
 
 def test_install_md_removes_each_token_before_its_user():

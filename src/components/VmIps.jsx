@@ -11,7 +11,7 @@ import { usePolling } from '../lib/usePolling'
 import Tooltip from './Tooltip'
 import { ease, focusRing, muted } from './ui'
 
-function CopyButton({ text }) {
+export function CopyButton({ text, testid = 'ip-copy' }) {
   const [done, setDone] = useState(false)
   const copy = async () => {
     try {
@@ -24,7 +24,7 @@ function CopyButton({ text }) {
   }
   return (
     <Tooltip content={done ? 'Copied' : `Copy ${text}`}>
-      <button type="button" onClick={copy} aria-label={`Copy ${text}`} data-testid="ip-copy"
+      <button type="button" onClick={copy} aria-label={`Copy ${text}`} data-testid={testid}
         className={`inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white ${ease} ${focusRing}`}>
         {done ? <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy aria-hidden="true" className="h-3.5 w-3.5" />}
       </button>

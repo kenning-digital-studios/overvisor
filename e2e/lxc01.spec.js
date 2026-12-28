@@ -13,7 +13,7 @@ const LIVE = `http://127.0.0.1:${(Number(process.env.PW_PORT) || 4173) + 1}`
 test.use({ baseURL: LIVE, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
 
 const NOT_MANAGED = 'Overvisor does not manage this container'
-const TABS = ['', '/resources', '/snapshots', '/backups', '/activity']
+const TABS = ['', '/resources', '/snapshots', '/backups', '/firewall', '/activity']
 const CTS = [
   { id: 311, name: 'assets1', node: 'node4', status: 'Running', chips: ['Unprivileged'], ha: 'HA: started', ip: '10.20.0.81', os: 'Debian', boot: 'Yes', prot: 'Off', snaps: '0' },
   { id: 312, name: 'ci1', node: 'node1', status: 'Running', chips: ['Unprivileged', 'Nesting'], ha: 'Not HA-managed', ip: '10.20.0.82', os: 'Debian', boot: 'Yes', prot: 'Off', snaps: '2' },
@@ -44,7 +44,7 @@ for (const c of CTS) {
     await expect(page.locator('[data-testid^="ct-chip-"]')).toHaveText(c.chips)
     await expect(page.getByTestId('vm-ha')).toHaveText(c.ha)
     await expect(header(page)).toContainText(c.status)
-    await expect(page.getByRole('navigation', { name: 'Container sections' }).getByRole('link')).toHaveText([/^Overview/, /^Resources/, /^Snapshots/, /^Backups/, /^Activity/])
+    await expect(page.getByRole('navigation', { name: 'Container sections' }).getByRole('link')).toHaveText([/^Overview/, /^Resources/, /^Snapshots/, /^Backups/, /^Firewall/, /^Activity/])
     // Overview
     if (c.ip) await expect(main(page)).toContainText(c.ip)
     else await expect(main(page)).toContainText(c.id === 314 ? 'template' : 'container not running')
@@ -494,7 +494,7 @@ test('a VM\'s page has what it had', async ({ page }) => {
   await expect(header(page)).toContainText('VMID 214')
   await expect(page.getByTestId('vm-ha')).toHaveText('HA: started')
   await expect(page.locator('[data-testid^="ct-"], [data-testid="fact-swap"], [data-testid="fact-root-disk"]')).toHaveCount(0)
-  await expect(page.getByRole('navigation', { name: 'VM sections' }).getByRole('link')).toHaveText([/^Overview/, /^Hardware/, /^Snapshots/, /^Backups/, /^Activity/])
+  await expect(page.getByRole('navigation', { name: 'VM sections' }).getByRole('link')).toHaveText([/^Overview/, /^Hardware/, /^Snapshots/, /^Backups/, /^Firewall/, /^Activity/])
   await expect(main(page)).toContainText(/\d+ vCPU/)
   await expect(main(page)).toContainText(/guest agent, /)
   await page.getByTestId('menu-power').click()

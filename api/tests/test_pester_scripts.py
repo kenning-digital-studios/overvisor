@@ -37,7 +37,7 @@ FILES = sorted(p.name for p in SCRIPTS.glob("*.Tests.ps1"))
 MIN_TESTS = {
     "New-OvervisorPbsToken.Tests.ps1": 59,
     "New-OvervisorReadToken.Tests.ps1": 95,
-    "Set-OvervisorOpsToken.Tests.ps1": 128,
+    "Set-OvervisorOpsToken.Tests.ps1": 129,
     "RecordCommands.Tests.ps1": 197,
 }
 SKIP_ENV = "PM_SKIP_PESTER"

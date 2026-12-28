@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { Link, useOutletContext, useParams, useSearchParams } from '../lib/router'
 import { AlertBadge } from '../components/Alerts'
 import ConfirmDialog from '../components/ConfirmDialog'
+import NodeFirewall from '../components/fw/NodeFirewall'
 import NodeGuests from '../components/NodeGuests'
 import NodeRepos from '../components/NodeRepos'
 import { useWriteGate } from '../components/Gated'
@@ -220,7 +221,7 @@ export default function Node() {
               : d?.repositories ? <NodeRepos repositories={d.repositories} /> : detail.loading ? <Loading /> : <NotAvailable />}
           </Section>
 
-          <Section title="Network" testid="node-network">
+          <Section title="Network" testid="node-network" aside={<Link to={`/network/nodes?node=${node}`} className="text-sm underline-offset-2 hover:underline">Network page</Link>}>
             {listState(d?.network, detail.loading) === 'error' ? <NotAvailable error={partError(d.network)} />
               : listState(d?.network, detail.loading) === 'loading' ? <Loading />
               : listState(d?.network, detail.loading) === 'missing' ? <NotAvailable /> : (
@@ -239,6 +240,9 @@ export default function Node() {
           </Section>
         </>
       )}
+
+      {/* FW-01: also with the example data, which have the firewall */}
+      <Section title="Firewall" testid="node-firewall"><NodeFirewall node={node} /></Section>
 
       {dialog === 'maint-on' && <MaintenanceOnDialog key={node} node={node} plan={plan.data?.node === node ? plan.data : null} error={plan.error} onClose={() => setDialog(null)} />}
       {dialog === 'maint-off' && (

@@ -434,7 +434,7 @@ sudo install -d -o 10098 -g 10098 -m 0750 /var/lib/overvisor/audit
 | 502 "Permission check failed" | the token lacks a privilege: run §13.1 again and read its PASS or FAIL |
 | 502 `pve_unauthorized` after the token script ran | the API still has the old file: `docker compose restart overvisor-api` |
 | 500 `audit_failed` | the audit directory is missing or not owned by 10098. Nothing was sent |
-| 504 `write_uncertain` | Proxmox did not answer in 30 s. The change was not repeated: look at the task list first |
+| 504 `write_uncertain` | It is not known whether Proxmox made the change. It was not repeated. First look at the guest's firewall for a firewall write, at the task list for any other |
 
 ## 14. PCI and USB devices
 

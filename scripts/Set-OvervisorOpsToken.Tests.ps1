@@ -304,9 +304,9 @@ BeforeAll {
         'ca-sha256:' + (([System.Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Seed)) | ForEach-Object { $_.ToString('x2') }) -join '')
     }
 
-    function Invoke-Run([switch]$DryRun, [string]$ClusterId = 'acme-lab', [string]$PveHost = 'root@10.20.0.21', [switch]$Standalone) {
+    function Invoke-Run([switch]$DryRun, [string]$ClusterId = 'acme-lab', [string]$PveHost = 'root@10.20.0.21', [switch]$Standalone, [switch]$NodeConfig, [switch]$SdnConfig) {
         # Everything the script prints (Write-Host is stream 6), so the tests can check what was shown.
-        $out = Invoke-Main -DryRun:$DryRun -Standalone:$Standalone -ClusterId $ClusterId -PveHost $PveHost 6>&1
+        $out = Invoke-Main -DryRun:$DryRun -Standalone:$Standalone -NodeConfig:$NodeConfig -SdnConfig:$SdnConfig -ClusterId $ClusterId -PveHost $PveHost 6>&1
         ($out | ForEach-Object { [string]$_ }) -join "`n"
     }
 
@@ -359,6 +359,58 @@ Describe 'Set-OvervisorOpsToken against a fake cluster' {
         $W.LastItem.fields.value | Should -Contain 'overvisor-ops@pve!console'
         ($W.LastItem.fields | Where-Object id -EQ 'notesPlain').value | Should -Match 'pveum user token remove overvisor-ops@pve console'
         $out | Should -Match 'PASS: 29 privileges'
+    }
+
+    It 'NET-01: the role for the nodes only with -NodeConfig, and a run without it takes it away and says so' {
+        $node = { @($script:World.Acls | Where-Object roleid -EQ 'OvervisorNode' | ForEach-Object { "$($_.type) $($_.path) $($_.propagate)" } | Sort-Object) }
+        $out = Invoke-Run
+        $script:World.Roles.Keys | Should -Not -Contain 'OvervisorNode'
+        $out | Should -Not -Match 'OvervisorNode|node_config'
+        $out = Invoke-Run -DryRun -NodeConfig
+        $out | Should -Match 'would: ACL /nodes OvervisorNode propagate=1 for user'
+        & $node | Should -BeNullOrEmpty
+        $out = Invoke-Run -NodeConfig
+        $script:World.Roles.OvervisorNode | Should -BeExactly 'Sys.Modify'
+        & $node | Should -Be @('token /nodes 1', 'user /nodes 1')
+        $out | Should -Match '"node_config":\s*true'
+        $out | Should -Match 'PASS'
+        $out | Should -Not -Match 'mint token'   # the token stays, and so does the running API
+        $script:World.Calls.Clear()
+        Invoke-Run -NodeConfig | Should -Match 'Nothing to change'
+        Get-MutatingCalls | Should -BeNullOrEmpty
+        $out = Invoke-Run -DryRun
+        $out | Should -Match 'without -NodeConfig this run takes the role OvervisorNode away'
+        (& $node).Count | Should -Be 2
+        $out = Invoke-Run
+        $out | Should -Match 'without -NodeConfig this run takes the role OvervisorNode away'
+        & $node | Should -BeNullOrEmpty
+        @($script:World.Acls | Where-Object { $_.path -eq '/nodes' -and $_.roleid -eq 'OvervisorOps' }).Count | Should -Be 2
+        $script:Roles.Keys | Should -Not -Contain 'OvervisorNode'
+    }
+
+    It 'SDN-01: the role for SDN only with -SdnConfig, independent of -NodeConfig, and a run without it takes it away and says so' {
+        $sdn = { @($script:World.Acls | Where-Object roleid -EQ 'OvervisorSdn' | ForEach-Object { "$($_.type) $($_.path) $($_.propagate)" } | Sort-Object) }
+        $out = Invoke-Run
+        $script:World.Roles.Keys | Should -Not -Contain 'OvervisorSdn'
+        $out | Should -Not -Match 'OvervisorSdn|sdn_config'
+        Invoke-Run -DryRun -SdnConfig | Should -Match 'would: ACL /sdn OvervisorSdn propagate=1 for user'
+        & $sdn | Should -BeNullOrEmpty
+        $out = Invoke-Run -SdnConfig
+        $script:World.Roles.OvervisorSdn | Should -BeExactly 'SDN.Allocate'
+        $script:World.Roles.Keys | Should -Not -Contain 'OvervisorNode'
+        & $sdn | Should -Be @('token /sdn 1', 'user /sdn 1')
+        $out | Should -Match '"sdn_config":\s*true'
+        $out | Should -Not -Match 'node_config'
+        $out | Should -Match 'PASS'
+        $out | Should -Not -Match 'mint token'
+        $script:World.Calls.Clear()
+        Invoke-Run -SdnConfig | Should -Match 'Nothing to change'
+        Get-MutatingCalls | Should -BeNullOrEmpty
+        Invoke-Run -DryRun | Should -Match 'does not have any more: SDN\.Allocate'
+        $out = Invoke-Run -NodeConfig
+        $out | Should -Match 'without -SdnConfig this run takes the role OvervisorSdn away'
+        & $sdn | Should -BeNullOrEmpty
+        $script:Roles.Keys | Should -Not -Contain 'OvervisorSdn'
     }
 
     It 'never puts the secret on a command line or in the output' {
@@ -799,6 +851,8 @@ Describe 'CLU-01 review' {
         $last | Should -Match '\$c = \$script:CommandLine'
         $last | Should -Match '\$run\.ClusterId = \$c\[''ClusterId''\]'
         $last | Should -Match 'Standalone = \[bool\]\$c\[''Standalone''\]'
+        $last | Should -Match 'NodeConfig = \[bool\]\$c\[''NodeConfig''\]'
+        $last | Should -Match 'SdnConfig = \[bool\]\$c\[''SdnConfig''\]'
         $last | Should -Match 'Set-Site \(Get-SiteSettings \$c '
         $first = ($ast.EndBlock.Statements | Where-Object { $_.Extent.Text -match '^foreach \(\$k in \$PSBoundParameters' } | Select-Object -First 1)
         $defaults = ($ast.EndBlock.Statements | Where-Object { $_.Extent.Text -match "^\`$script:ClusterId = 'example'" } | Select-Object -First 1)

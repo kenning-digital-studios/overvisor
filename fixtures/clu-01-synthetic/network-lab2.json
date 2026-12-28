@@ -1,0 +1,373 @@
+{
+ "nodes": [
+  {
+   "node": "lab-a",
+   "state": "ok",
+   "error": null,
+   "pending": null,
+   "interfaces": [
+    {
+     "iface": "eno1",
+     "type": "eth",
+     "active": true,
+     "autostart": false,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": null,
+     "members": [],
+     "on": [
+      "vmbr0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.31",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.31",
+       "how": "endpoint",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.31",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.0.31",
+       "how": "default",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "2 guests, 2 running",
+       "how": "config",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage nfs1: its server is a name, nas1.acme.example",
+       "how": "name",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "vmbr0",
+     "type": "bridge",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.0.31/24"
+     ],
+     "gateway": "10.20.0.1",
+     "gateway6": null,
+     "mtu": null,
+     "members": [
+      "eno1"
+     ],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": false,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.31",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.31",
+       "how": "endpoint",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.31",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.0.31",
+       "how": "default",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "2 guests, 2 running",
+       "how": "config",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage nfs1: its server is a name, nas1.acme.example",
+       "how": "name",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "node": "lab-b",
+   "state": "ok",
+   "error": null,
+   "pending": null,
+   "interfaces": [
+    {
+     "iface": "eno1",
+     "type": "eth",
+     "active": true,
+     "autostart": false,
+     "addresses": [],
+     "gateway": null,
+     "gateway6": null,
+     "mtu": null,
+     "members": [],
+     "on": [
+      "vmbr0"
+     ],
+     "vlan": null,
+     "vlan_aware": null,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.32",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.32",
+       "how": "endpoint",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.32",
+       "how": "address",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.0.32",
+       "how": "default",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "2 guests, 1 running",
+       "how": "config",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage nfs1: its server is a name, nas1.acme.example",
+       "how": "name",
+       "via": [
+        "vmbr0"
+       ],
+       "after": false,
+       "by": null
+      }
+     ]
+    },
+    {
+     "iface": "vmbr0",
+     "type": "bridge",
+     "active": true,
+     "autostart": true,
+     "addresses": [
+      "10.20.0.32/24"
+     ],
+     "gateway": "10.20.0.1",
+     "gateway6": null,
+     "mtu": null,
+     "members": [
+      "eno1"
+     ],
+     "on": [],
+     "vlan": null,
+     "vlan_aware": false,
+     "vids": null,
+     "bond": null,
+     "sdn": false,
+     "comment": null,
+     "staged": null,
+     "running": null,
+     "carries": [
+      {
+       "what": "management",
+       "detail": "10.20.0.32",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.32",
+       "how": "endpoint",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "management",
+       "detail": "10.20.0.1",
+       "how": "gateway",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "corosync",
+       "detail": "link 0, 10.20.0.32",
+       "how": "address",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "migration",
+       "detail": "10.20.0.32",
+       "how": "default",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "guests",
+       "detail": "2 guests, 1 running",
+       "how": "config",
+       "via": [],
+       "after": false,
+       "by": null
+      },
+      {
+       "what": "unknown",
+       "detail": "storage nfs1: its server is a name, nas1.acme.example",
+       "how": "name",
+       "via": [],
+       "after": false,
+       "by": null
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "errors": []
+}

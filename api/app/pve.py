@@ -11,6 +11,7 @@ after the cluster is back.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import re
 import ssl
@@ -35,6 +36,14 @@ UPID = r"UPID:[A-Za-z0-9][A-Za-z0-9-]{0,62}:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:[0-9
 UPID_RE = re.compile(rf"^{UPID}\Z")
 # UI-02: the only guest-agent reads: the network interfaces (VM.GuestAgent.Audit).
 AGENT_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/qemu/[1-9][0-9]{2,8}/agent/network-get-interfaces\Z")
+# NET-01: the only read whose answer has something beside `data`: `changes`, the staged difference of a node's network.
+NETWORK_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/network\Z")
+# SDN-01: reads of which a 5xx says nothing about the endpoint: one VNet, one zone on one node, the dry run on one node, and lists that an older
+# Proxmox does not have (501).
+SDN_PATH = re.compile(r"^/(?:cluster/sdn/(?:controllers|fabrics/all|route-maps/entries|prefix-lists|dry-run|vnets/[A-Za-z][A-Za-z0-9]{1,7}/(?:subnets|firewall/options))"
+                      r"|nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/sdn/zones/[A-Za-z][A-Za-z0-9]{1,7}/content)\Z")
+DRY_RUN_PATH = "/cluster/sdn/dry-run"
+NODE_PARAM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z")
 # LXC-01: the same question about a container, which Proxmox answers itself (VM.Audit; no agent).
 CT_INTERFACES_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/lxc/[1-9][0-9]{2,8}/interfaces\Z")
 TASK_PATH = re.compile(rf"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{{0,62}}/tasks/{UPID}(/status|/log)?\Z")
@@ -51,6 +60,7 @@ def _task_texts(data: Any) -> Any:
 
 class PveError(Exception):
     """Base class. Messages are fixed strings: no URL with secrets, no header, no upstream body."""
+    more: dict = {}  # fields that the answer has beside its own (SDN-01: `lock_left`)
 
 
 class PveUnreachable(PveError):
@@ -118,9 +128,15 @@ class PveClient:
         self.endpoint_in_use: str | None = None
         # The secret lives only in this header value. It is never logged, formatted into an error or returned.
         self.__auth = {"Authorization": f"PVEAPIToken={token_id}={token_secret}"}
-        self._http = httpx.AsyncClient(
-            verify=tls,
-            timeout=httpx.Timeout(connect=connect_timeout, read=read_timeout, write=read_timeout, pool=connect_timeout),
+        self._tls = tls
+        self._timeout = httpx.Timeout(connect=connect_timeout, read=read_timeout, write=read_timeout, pool=connect_timeout)
+        self._http = self._http_client(httpx.Limits(max_connections=100, max_keepalive_connections=20))  # httpx's own numbers
+
+    def _http_client(self, limits: httpx.Limits) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            verify=self._tls,
+            timeout=self._timeout,
+            limits=limits,
             follow_redirects=False,
             trust_env=False,  # no proxy or CA bundle from the environment
             headers={"Accept": "application/json", "User-Agent": "overvisor-api"},
@@ -150,13 +166,34 @@ class PveClient:
         """GET /api2/json<path> and return its `data`. The only request this client can make. `within`: for a read that can hang by itself while
         the endpoint is well (the state of a container that a task holds): after that many seconds PveNoAnswer, no other endpoint is asked
         and none is marked bad for it. It is one limit for the whole call: an endpoint that fails leaves the next one what is left of it."""
+        body = await self._get(path, params, within=within)
+        data = body.get("data") if isinstance(body, dict) else None
+        return _task_texts(data) if TASK_TEXTS.fullmatch(path) else data
+
+    async def network_get(self, path: str) -> tuple[Any, Any]:
+        """NET-01: a node's interfaces with those that SDN generates: (`data`, `changes`), `changes` None when nothing is staged. A 500, or a 59x
+        (the endpoint cannot reach that node), is about the one node: it never marks the endpoint bad. After a 59x the next endpoint is tried."""
+        if not NETWORK_PATH.fullmatch(path):
+            raise ValueError("unsafe path")
+        body = await self._get(path, {"type": "include_sdn"}, about_node=True)
+        return (body.get("data"), body.get("changes")) if isinstance(body, dict) else (None, None)
+
+    async def sdn_get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        """SDN-01: `get` for the paths of SDN_PATH: a 500, 501 or 59x never marks the endpoint bad. After a 59x the next endpoint is tried."""
+        if not SDN_PATH.fullmatch(path):
+            raise ValueError("unsafe path")
+        body = await self._get(path, params, about_node=True)
+        return body.get("data") if isinstance(body, dict) else None
+
+    async def _get(self, path: str, params: dict[str, str] | None, *, about_node: bool = False, within: float | None = None) -> Any:
         if not (SAFE_PATH.fullmatch(path) or TASK_PATH.fullmatch(path)) or ".." in path:
             raise ValueError("unsafe path")
         for k, v in (params or {}).items():
-            value = SCHEDULE_RE if (path, k) == (SCHEDULE_PATH, "schedule") else SAFE_PARAM
+            value = SCHEDULE_RE if (path, k) == (SCHEDULE_PATH, "schedule") else NODE_PARAM if (path, k) == (DRY_RUN_PATH, "node") else SAFE_PARAM
             if not SAFE_PARAM.fullmatch(k) or not value.fullmatch(str(v)):
                 raise ValueError("unsafe query parameter")
         stats = current_stats.get()
+        cut_off = None
         deadline = None if within is None else time.monotonic() + within
         for endpoint in self._order():
             left = None if deadline is None else deadline - time.monotonic()
@@ -177,7 +214,10 @@ class PveClient:
                 if stats is not None:
                     stats.upstream_ms += (time.perf_counter() - started) * 1000
                     stats.calls += 1
-            if resp.status_code >= 500:
+            if about_node and resp.status_code >= 590:
+                cut_off = resp.status_code
+                continue
+            if resp.status_code >= 500 and not (about_node and resp.status_code in (500, 501)):
                 self._mark_bad(endpoint, f"HTTP {resp.status_code}")
                 continue
             if resp.status_code in (401, 403):
@@ -194,8 +234,9 @@ class PveClient:
             self.endpoint_in_use = endpoint
             if stats is not None:
                 stats.endpoint = endpoint
-            data = body.get("data") if isinstance(body, dict) else None
-            return _task_texts(data) if TASK_TEXTS.fullmatch(path) else data
+            return body
+        if cut_off is not None:
+            raise PveHttpError(cut_off)
         raise PveUnreachable("no Proxmox endpoint answered")
 
     async def agent_get(self, path: str, timeout: float = 5.0) -> tuple[Any, str | None]:
@@ -274,3 +315,12 @@ class PveClient:
         if read_error:
             return None, "read error"
         raise PveUnreachable("no Proxmox endpoint answered")
+
+
+def single(client: PveClient, endpoint: str) -> PveClient:
+    """FW-01 phase 4: a client like this one, for one address only: does this one answer? What it learns is not known to the other. It keeps no connection, so every
+    request opens a new one: an open connection goes on whatever the firewall's new rules say, and would tell nothing about them. Close it like the other."""
+    out = copy.copy(client)
+    out._http = client._http_client(httpx.Limits(max_connections=100, max_keepalive_connections=0))
+    out.endpoints, out._bad_until, out.endpoint_in_use = (endpoint,), {}, None
+    return out

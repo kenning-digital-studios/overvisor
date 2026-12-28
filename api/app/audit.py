@@ -53,6 +53,12 @@ class AuditRecord:
     finished: bool = False
     upids: list[str] = field(default_factory=list)
 
+    def checked(self, facts: dict) -> None:
+        """FW-01 phase 4: a line between the two others, with what the change was judged by. Raises AuditError: then the change must not happen."""
+        if self.finished:
+            raise RuntimeError("this record is finished")
+        self.auditor._write({**self.base, "phase": "checked", "time": self.auditor._now_iso(), "result": redact(facts)})
+
     def finish(self, status: int, upid: str | None = None, error: str | None = None, extra: dict | None = None) -> None:
         if self.finished:
             return
