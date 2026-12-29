@@ -340,6 +340,7 @@ test.describe('the check after a change', () => {
     await pick(page, 'Rule 3 of the cluster', 'delete')
     await saved(page)
     await expect(head(page)).toContainText('Checking the last change')
+    await expect(page.getByTestId('fw-cluster-rules').getByTestId('fw-rule')).toHaveCount(4) // the list is read again before the connection is cut
     await page.route('**/api/**', (r) => r.abort())
     await expect(head(page)).toContainText('Overvisor does not answer', { timeout: 15_000 })
     await expect(page.getByTestId('fw-watch-steps').locator('code')).toHaveText(COMMANDS)

@@ -10,6 +10,11 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.29-2`: newer development packages
+
+Nothing to do. The app is the same as in `2026.12.29-1`; only packages that build and test it are newer (vite, smol-toml, Playwright), because of
+security alerts. If you work on the code: run `npm ci && npx playwright install chromium` once.
+
 ## `2026.12.29-1`: moving a VM to another cluster
 
 Nothing to do. `.env`, `site.json`, `clusters.json`, the tokens and the Proxmox privileges stay as they are.
