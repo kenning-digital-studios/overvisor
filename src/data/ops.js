@@ -203,6 +203,15 @@ export function createOpsClient(opts = {}) {
     migrateCheck: async (node, vmid, target) => (await call('GET', `/vms/${node_(node)}/${vmid_(vmid)}/migrate?target=${node_(target)}`)).data,
     /** @param {string} node @param {number} vmid @param {{ target: string, online?: boolean, with_local_disks?: boolean, targetstorage?: string|Record<string,string>, restart?: true }} body `restart`: a container that HA moves along restarts, and that was accepted @returns {Promise<TaskStarted>} */
     migrate: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/migrate`, body),
+    // To another cluster: ids and names only, never a host, a fingerprint or a token.
+    /** @param {string} node @param {number} vmid @returns {Promise<Array<{ id: string, name: string, site: string|null, ready: boolean, reason: string|null, nodes: Array<{ node: string, ready: boolean, reason: string|null }> }>>} */
+    moveTargets: async (node, vmid) => (await call('GET', `/vms/${node_(node)}/${vmid_(vmid)}/move/targets`)).data.clusters,
+    /** Changes nothing. @param {string} node @param {number} vmid @param {Record<string, any>} body @returns {Promise<import('../lib/moves').MovePlan>} */
+    movePlan: async (node, vmid, body) => (await call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/move/plan`, body)).data,
+    /** @param {string} node @param {number} vmid @param {ReturnType<typeof import('../lib/moves').moveBody>} body @returns {Promise<TaskStarted & { job: string }>} */
+    move: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/move`, body),
+    /** Where a VM went whose original is still here; null for every other VM. @param {string} node @param {number} vmid @returns {Promise<import('../lib/moves').Moved|null>} */
+    moved: async (node, vmid) => (await call('GET', `/vms/${node_(node)}/${vmid_(vmid)}/moved`)).data,
     /** @param {string} node @param {number} vmid @param {Record<string, any>} body */
     setOptions: (node, vmid, body) => call('PUT', `/vms/${node_(node)}/${vmid_(vmid)}/options`, body),
     /** @param {string} node @param {number} vmid @param {{ purge: boolean, destroy_unreferenced_disks: boolean, confirm: string, restart?: true }} body @returns {Promise<TaskStarted>} */
@@ -379,7 +388,7 @@ export function createPrototypeOps() {
   return {
     getMe: async () => PROTOTYPE_ME,
     power: refuse, snapshot: refuse, rollback: refuse, deleteSnapshot: refuse, backup: refuse, migrateCheck: refuse,
-    migrate: refuse, setOptions: refuse, deleteVm: refuse, stopTask: refuse,
+    migrate: refuse, moveTargets: refuse, movePlan: refuse, move: refuse, moved: refuse, setOptions: refuse, deleteVm: refuse, stopTask: refuse,
     setHardware: refuse, resizeDisk: refuse, moveDisk: refuse, detachDisk: refuse, destroyDisk: refuse,
     regenerateCloudinit: refuse, revertPending: refuse,
     listTasks: async () => [], taskStatus: refuse, taskLog: async () => [],

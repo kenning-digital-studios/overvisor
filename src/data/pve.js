@@ -165,7 +165,6 @@ export function createPveAdapter(opts = {}) {
       const d = body.data ?? {}
       return { at: body.fetched_at ?? null, label: 'live', resources: d.cluster_resources ?? [], guests: d.guests ?? {}, nodes: d.nodes ?? {} }
     },
-    getRemotes: () => data('/remotes'),
     // VM-01: the hardware forms' choice lists.
     getCpuModels: async (node) => data(`/nodes/${node_(node)}/capabilities/cpu`),
     getCpuFlags: async (node) => data(`/nodes/${node_(node)}/capabilities/cpu-flags`),

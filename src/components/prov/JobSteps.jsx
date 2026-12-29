@@ -43,6 +43,7 @@ export function JobStepsCompact({ job }) {
 export function JobSteps({ job, onLog }) {
   const ct = job.kind === 'create-container'
   const made = (c) => ct && ['ok', 'warnings'].includes(c.steps.find((s) => s.key === 'create')?.status)
+  const move = job.kind === 'move-cluster'  // the VM is on another cluster then: MoveOutcome has the links
   const done = job.status !== 'running'
   return (
     <ol className="space-y-3" data-testid="job-chains">
@@ -53,7 +54,7 @@ export function JobSteps({ job, onLog }) {
             <span className="font-semibold">{c.name}</span>
             <span className={`text-sm ${muted}`}>{ct ? 'CT' : 'VM'} <span className="font-mono">{c.vmid}</span> on <span className="font-mono">{c.node}</span></span>
             <span className="text-sm" data-testid="chain-status">{stepLook(c.status).text}</span>
-            {done && (['ok', 'warnings'].includes(c.status) || made(c)) && (
+            {done && !move && (['ok', 'warnings'].includes(c.status) || made(c)) && (
               <Link to={`/guests/${c.vmid}`} className={`ml-auto text-sm font-medium text-cobalt underline underline-offset-2 dark:text-cobalt-pale ${focusRing}`} data-testid="job-vm-link">Open {c.name}</Link>
             )}
           </div>
@@ -64,7 +65,7 @@ export function JobSteps({ job, onLog }) {
                 <span className="min-w-0">
                   <span className="block font-medium">{s.label}</span>
                   <span className={`block text-xs ${muted}`}>{stepLook(s.status).text}</span>
-                  {s.detail && <span className={`block break-words text-xs ${s.status === 'failed' ? 'text-rose-800 dark:text-rose-300' : muted}`}>{s.detail}</span>}
+                  {s.detail && !(move && s.detail === job.source?.outcome?.text) && <span className={`block break-words text-xs ${s.status === 'failed' ? 'text-rose-800 dark:text-rose-300' : muted}`}>{s.detail}</span>}
                   {s.upid && onLog && <button type="button" onClick={() => onLog(s)} className={`text-xs text-cobalt underline underline-offset-2 dark:text-cobalt-pale ${focusRing}`}>Log</button>}
                 </span>
               </li>

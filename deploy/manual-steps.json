@@ -256,6 +256,10 @@
       "reason": "sdn_config in clusters.json is optional: without it SDN stays read only. The API refuses to start with a bad value."
     },
     {
+      "docs": "§18",
+      "reason": "incoming_token_id and incoming_token_file in clusters.json are optional: without them no VM can be moved into that cluster. The token is made with scripts/overvisor-token.sh incoming."
+    },
+    {
       "docs": "§18 \"Add a second cluster\"",
       "reason": "Done when a cluster is added, not by a release. The API reports each cluster's state and refuses to start with a bad file."
     },

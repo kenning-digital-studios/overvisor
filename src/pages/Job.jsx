@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from '../lib/router'
 import { JobSteps, StepIcon, stepLook } from '../components/prov/JobSteps'
+import { MoveOutcome } from '../components/MoveResult'
 import { TaskLogDialog } from '../components/TaskTray'
 import { Loading, PageError, card, focusRing, muted } from '../components/ui'
 import { IS_LIVE } from '../data'
@@ -50,6 +51,7 @@ export default function Job() {
           {job.chains.length > 1 ? ' · one VM at a time' : ''}
         </p>
       </header>
+      {job.kind === 'move-cluster' && <MoveOutcome job={job} />}
       <JobSteps job={job} onLog={(s) => { knowTask(s.upid, s.node); setLog(s.upid) }} />
       {log && <TaskLogDialog upid={log} onClose={() => setLog(null)} />}
     </div>

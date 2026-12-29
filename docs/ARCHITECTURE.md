@@ -31,8 +31,8 @@ The three containers have a read-only file system, no capabilities and a memory 
 
 ## Trust boundaries
 
-1. **Browser → reverse proxy.** Everything from the browser is untrusted. The browser never gets a Proxmox token, ticket
-   or address.
+1. **Browser → reverse proxy.** Everything from the browser is untrusted. The browser never gets a Proxmox token or ticket, and
+   never names an address. One text it gets can name an address: the check before a move to another cluster.
 2. **oauth2-proxy → app.** Only `/healthz` is reachable without a session. oauth2-proxy adds the person's ID token
    to each request. The app's nginx forwards `/api/` only for requests from oauth2-proxy's own address.
 3. **App → API.** The API accepts connections from the app container's address only, and still trusts nobody because of
@@ -41,15 +41,17 @@ The three containers have a read-only file system, no capabilities and a memory 
 4. **API → Proxmox.** Always HTTPS, checked against the cluster's own CA. There is no switch to turn the check off.
 5. **API → Proxmox Backup Server** (optional). The same, checked against that server's own certificate or CA and its name.
 
-## The two tokens
+## The tokens
 
 | Token | Role in Proxmox | Used for |
 |---|---|---|
 | read, `overvisor@pve!console` | PVEAuditor on `/` | every read |
 | write, `overvisor-ops@pve!console` | three small roles ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | changes, the VM console, and two reads PVEAuditor may not do |
+| incoming, `overvisor-incoming@pve!move`, optional | four small roles | moving a VM of another cluster into this one |
 
-They are files that only uid 10098 can read. Every cluster has its own pair, and a token is only ever sent to the
-endpoints of its own cluster. Without a write token a cluster is read-only.
+They are files that only uid 10098 can read. Every cluster has its own, and a token is only ever sent to the
+endpoints of its own cluster, with one exception: the incoming token goes to a node of the cluster that a VM is moved from,
+which hands it to its own cluster ([SECURITY.md](SECURITY.md)). Without a write token a cluster is read-only.
 
 A backup server has a token of its own, which can only look: `overvisor@pbs!console`. The API has no way to write to a backup server.
 
@@ -94,6 +96,9 @@ again.
 A change of a node's network has two steps, as in Proxmox: staging and applying. Before each write everything is read again and `netguard.py` judges it; right before the call the node's network is read once more. Before an apply the API writes a record
 with the steps for the node's console to the state directory. Then a task of the API asks the node every 2 seconds whether it still answers, after 60 seconds without success every 10. It sends nothing to repair, and goes on after a restart. The page asks and keeps the steps in the same way as for the firewall.
 
+A move to another cluster (`moves.py`) reads both clusters and checks what Proxmox would refuse only after the copy. Then it sends one `remote_migrate` to the VM's cluster; Proxmox copies the VM itself. When the
+task has ended, both clusters are read again, and only that says whether the VM moved.
+
 There is no generic proxy: no path or query string from the browser is ever passed on to Proxmox.
 
 ## Several clusters
@@ -106,7 +111,7 @@ There is no generic proxy: no path or query string from the browser is ever pass
 | Directory | Contents |
 |---|---|
 | `src/` | the app: `pages`, `components`, `lib` (logic without UI), `data` (the interface to the API, and its demonstration twin) |
-| `api/app/` | the API; `pve.py` reads, `pve_ops.py` writes, `pbs.py` reads backup servers, `writes.py` the checks before a change to a VM, `lxc.py` and `lxcpolicy.py` those for a container, `lxcedit.py` the changes to its settings, `lxccreate.py` a new one and the templates (`shacrypt.py` the hash of its password), `ctstate.py` the only reads of a container's state, `audit.py` the log; `fwview.py` reads the firewall and `fwstate.py` decides, without any I/O, whether a rule really filters; `fwwrite.py` changes a guest's firewall and `fwguard.py` decides, without any I/O, whether it may; the other modules of the firewall, the networks and SDN are in the table below |
+| `api/app/` | the API; `pve.py` reads, `pve_ops.py` writes, `pbs.py` reads backup servers, `writes.py` the checks before a change to a VM, `lxc.py` and `lxcpolicy.py` those for a container, `lxcedit.py` the changes to its settings, `moves.py` a move to another cluster, `lxccreate.py` a new one and the templates (`shacrypt.py` the hash of its password), `ctstate.py` the only reads of a container's state, `audit.py` the log; `fwview.py` reads the firewall and `fwstate.py` decides, without any I/O, whether a rule really filters; `fwwrite.py` changes a guest's firewall and `fwguard.py` decides, without any I/O, whether it may; the other modules of the firewall, the networks and SDN are in the table below |
 | `deploy/` | nginx and oauth2-proxy configuration, `manual-steps.json`, examples |
 | `scripts/` | deploying, tokens, checks |
 | `fixtures/` | the invented cluster for tests and the demonstration; never in a real build |
@@ -146,4 +151,4 @@ running one, for the networks and for SDN. `lib/netforms.js` has the values of t
 ## State
 
 The API keeps no database. It has the audit log, saved SSH public keys, the progress of running jobs, the identity
-of each cluster, and for each cluster the last change of what reaches its nodes with its opposite (`firewall-watch-<cluster>.json`), the last apply of a node's network or of SDN with the steps for the consoles (`net-watch-<cluster>.json`) and Proxmox's lock on SDN while Overvisor holds it (`sdn-lock-<cluster>.json`), all as files in two directories. Everything else is read from Proxmox and cached for seconds.
+of each cluster, and for each cluster the last change of what reaches its nodes with its opposite (`firewall-watch-<cluster>.json`), the last apply of a node's network or of SDN with the steps for the consoles (`net-watch-<cluster>.json`) and Proxmox's lock on SDN while Overvisor holds it (`sdn-lock-<cluster>.json`), for each cluster the originals that were kept after a move (`moves-<cluster>.json`, the newest 200), all as files in two directories. Everything else is read from Proxmox and cached for seconds.

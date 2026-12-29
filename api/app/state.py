@@ -31,6 +31,7 @@ OID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 KEY_ID_RE = re.compile(r"^[0-9a-f]{12}\Z")
 MAX_KEYS_PER_USER = 20
 MAX_JOBS = 100
+MAX_MOVES = 200
 
 
 class StateError(Exception):
@@ -114,6 +115,15 @@ class StateStore:
 
     def save_sdn_lock(self, cluster: str, record: dict | None) -> None:
         self._write(f"sdn-lock-{cluster}.json", record or {})
+
+    # ---- the originals that moves to another cluster left behind (app/moves.py) ----
+
+    def moves(self, cluster: str) -> list[dict]:
+        rows = self._read(f"moves-{cluster}.json", [])
+        return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+    def save_moves(self, cluster: str, rows: list[dict]) -> None:
+        self._write(f"moves-{cluster}.json", rows[-MAX_MOVES:])
 
     # ---- SSH keys ----
 

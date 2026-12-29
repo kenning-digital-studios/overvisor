@@ -51,6 +51,12 @@ TASK_PATH = re.compile(rf"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{{0,62}}/tasks/{UPID}(/
 TASK_TEXTS = re.compile(r"^/(?:cluster/tasks|nodes/[^/]+/tasks(?:/[^/]+/status)?)\Z")
 
 
+# What a token may do on one path: a path of Proxmox's access tree, and whose rights. The read token may ask it for another token (Sys.Audit on /access).
+PERMISSIONS_PATH = "/access/permissions"
+PERMISSION_PARAMS = {"path": re.compile(r"^/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*){0,5})?\Z"),
+                     "userid": re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+![A-Za-z0-9._-]+\Z")}
+
+
 def _task_texts(data: Any) -> Any:
     """Every route that shows, stores or caches a task's status gets it without the values that Proxmox may have printed in it."""
     from .lxcview import log_line  # not at the top: lxcview imports hardware, which imports pve_ops, which imports this module
@@ -189,7 +195,8 @@ class PveClient:
         if not (SAFE_PATH.fullmatch(path) or TASK_PATH.fullmatch(path)) or ".." in path:
             raise ValueError("unsafe path")
         for k, v in (params or {}).items():
-            value = SCHEDULE_RE if (path, k) == (SCHEDULE_PATH, "schedule") else NODE_PARAM if (path, k) == (DRY_RUN_PATH, "node") else SAFE_PARAM
+            value = SCHEDULE_RE if (path, k) == (SCHEDULE_PATH, "schedule") else NODE_PARAM if (path, k) == (DRY_RUN_PATH, "node") else \
+                PERMISSION_PARAMS.get(k, SAFE_PARAM) if path == PERMISSIONS_PATH else SAFE_PARAM
             if not SAFE_PARAM.fullmatch(k) or not value.fullmatch(str(v)):
                 raise ValueError("unsafe query parameter")
         stats = current_stats.get()

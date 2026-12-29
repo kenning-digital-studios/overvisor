@@ -441,7 +441,12 @@ def test_only_the_memory_reads_a_containers_state():
                     found.setdefault(p.name, set()).add(n)
     assert found.pop("ctstate.py") == {"/nodes/{node}/lxc/{vmid}/status/current", "/nodes/{node}/lxc/{vmid}/interfaces"}
     assert found == {"main.py": {"{base}/status/current", "/nodes/{g['node']}/qemu/{g['vmid']}/status/current"},
-                     "fwwrite.py": {"/nodes/{node}/qemu/{vmid}/status/current"}}
+                     "fwwrite.py": {"/nodes/{node}/qemu/{vmid}/status/current"},
+                     "moves.py": {"{base}/status/current", "/nodes/{node}/qemu/{vmid}/status/current"}}
+    # Only VMs move to another cluster: app/moves.py asks for a guest only once it is known to be one, and every path that it starts from is a VM's
+    moves = (APP / "moves.py").read_text()
+    assert "/lxc/" not in moves and set(re.findall(r'base(?:, client)? = f"([^"]+)"', moves)) <= {"/nodes/{node}/qemu/{at.vmid}", "/nodes/{node}/qemu/{vmid}/firewall"}
+    assert re.findall(r'client, base = self\.ctx\.client, f"([^"]+)"', moves) == ["/nodes/{node}/qemu/{vmid}"]
     callers = {p.name for p in APP.glob("*.py") if re.search(r"\.agent_get\(", p.read_text())}
     assert callers == {"ctstate.py", "ips.py", "fwwrite.py"}
     assert re.findall(r'\.agent_get\(f"([^"]+)"', (APP / "fwwrite.py").read_text()) == ["/nodes/{node}/qemu/{vmid}/agent/network-get-interfaces"]  # FW-01: a VM's

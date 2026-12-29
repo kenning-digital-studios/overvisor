@@ -40,7 +40,6 @@ export const getStorage = (node) => reader().then((r) => r.getStorage(node))
 export const getVm = (node, vmid) => reader().then((r) => r.getVm(node, vmid))
 /** @param {string} node @param {number} vmid @param {import('./types').RrdTimeframe} timeframe */
 export const getVmRrd = (node, vmid, timeframe) => reader().then((r) => r.getVmRrd(node, vmid, timeframe))
-export const getRemotes = () => reader().then((r) => r.getRemotes())
 /** Live metrics (status + 1-hour RRD) for running guests and nodes. */
 export const getLiveMetrics = () => reader().then((r) => r.getLiveMetrics())
 /** Backend facts (version, endpoint, freshness) when the adapter has a backend; null for the example data. */

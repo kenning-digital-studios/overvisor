@@ -43,7 +43,6 @@ describe('routes', () => {
     '/api/v1/clusters/acme-lab/vms/node2/218/rrd?timeframe=day': env(fx('vm218_rrd_hour')),
     '/api/v1/clusters/acme-lab/vms/node2/218/rrd?timeframe=week': env([]),
     '/api/v1/clusters/acme-lab/live': env({ cluster_resources: capture.cluster_resources, guests: capture.guests, nodes: capture.nodes }),
-    '/api/v1/clusters/acme-lab/remotes': env([]),
     '/api/v1/clusters/acme-lab/meta': { status: 200, body: { version: '2026.10.05-1', ref: 'a'.repeat(40), endpoint_in_use: 'https://10.20.0.22:8006', pve_version: '9.3.1', fetched_at: 1765584000.5, stale: false } },
   }
   const fetch = mockFetch(table)
@@ -59,7 +58,6 @@ describe('routes', () => {
     expect(await pve.getStorage('node4')).toEqual(fx('storage_node4'))
     expect((await pve.getVm('node2', 218)).config.name).toBe(fx('vm218_config').name)
     expect(await pve.getVmRrd('node2', 218, 'day')).toHaveLength(fx('vm218_rrd_hour').length)
-    expect(await pve.getRemotes()).toEqual([])
   })
 
   it('an empty RRD series is "not available" (null)', async () => {

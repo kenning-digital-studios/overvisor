@@ -19,7 +19,6 @@
  * @typedef {{ time: number, cpu: number, maxcpu: number, mem: number, maxmem: number, diskread: number,
  *   diskwrite: number, netin: number, netout: number }} RrdPoint
  * @typedef {'hour'|'day'|'week'} RrdTimeframe
- * @typedef {{ id: string, name: string, type: 'pve'|'pbs' }} PdmRemote
  * @typedef {{ at: number|null, label: string, resources: ClusterResource[], guests: Record<string, { name: string, node: string, type: string, status: Record<string, any>, rrd_hour: RrdPoint[] }>, nodes: Record<string, { status: Record<string, any>, rrd_hour: RrdPoint[] }> }} LiveMetrics
  */
 
@@ -34,7 +33,6 @@
  * @property {(node: string) => Promise<NodeStorage[]>} getStorage
  * @property {(node: string, vmid: number) => Promise<VmDetail|null>} getVm  null: guest exists but its config/status is not available
  * @property {(node: string, vmid: number, timeframe: RrdTimeframe) => Promise<RrdPoint[]|null>} getVmRrd  null: not available
- * @property {() => Promise<PdmRemote[]>} getRemotes
  * @property {() => Promise<LiveMetrics>} getLiveMetrics  status and 1-hour RRD per running guest (by VMID) and per node
  */
 

@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from starlette.routing import BaseRoute, Match
 
-from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, ips, netview, netwatch, netreads, netwrite, ops01, prov, sdnview, sdnwatch, sdnwrite, writes
+from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, ips, moves, netview, netwatch, netreads, netwrite, ops01, prov, sdnview, sdnwatch, sdnwrite, writes
 from .audit import Auditor, legacy_cluster
 from .state import StateStore, entry_fingerprint, read_cluster_ids, write_cluster_ids
 from .clusters import ClusterEntry, from_settings, load_registry
@@ -332,6 +332,7 @@ def create_app(
     legacy_id = legacy_cluster(settings.state_dir, default_id, {c.id for c in clusters})  # review L4: old lines stay with their cluster
     backup_servers = backupcopies.open_readers(settings, clock, wall)  # BKP-02: shared by all clusters
     runtimes: dict[str, ClusterRuntime] = {}
+    peers = moves.Peers()  # each cluster's app sees the others through it, for moving a VM there
     for i, entry in enumerate(clusters):
         cs = entry.settings(settings)
         is_default = i == 0
@@ -353,7 +354,7 @@ def create_app(
             except ConfigError as e:
                 o, reason = None, str(e)
         auditor = root_auditor.for_cluster(entry.id, legacy_id)  # every audit line carries its cluster
-        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers)
+        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers, peers)
         runtimes[entry.id] = ClusterRuntime(entry, app_c, c, o)
     logging.getLogger("overvisor.clusters").info("clusters (%s): %s", source, ", ".join(f"{k}={r.state}" for k, r in runtimes.items()))
     default_rt = runtimes[default_id]
@@ -474,6 +475,8 @@ def create_app(
 
     identity = IdentityChecks(ensure=ensure_identity, waits_for=identity_waits_for, pending_text=identity_pending_text,
                               wait=settings.read_timeout + 1.5, unconfirmed=identity_unconfirmed, status=identity_status)
+
+    peers.connect(runtimes, identity)
 
     def note_identity(rt: ClusterRuntime, rows) -> None:
         if not isinstance(rows, list):
@@ -697,7 +700,7 @@ def create_app(
 
 def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops: PveOpsClient | None,
                  ops_reason: str | None, verifier: Verifier, auditor: Auditor, clock, wall, is_default: bool,
-                 backup_servers: list) -> FastAPI:
+                 backup_servers: list, peers: moves.Peers) -> FastAPI:
     """Every pre-CLU-01 route for one cluster, unchanged, on its own app (mounted by ClusterRoute). No middleware:
     the root app's gate (peer, body size, ID token, role) has already run for every request that reaches it."""
     cache = Cache(stale_seconds=settings.stale_seconds, clock=clock, wall=wall)
@@ -1108,6 +1111,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     # OPS-01: console, nodes, HA, storage content, restore, activity, alerts (app/ops01.py)
     app.state.ops01 = ops01.register(app, helpers, verifier=verifier, check_node=check_node, known_nodes=known_nodes)
     lxc.register(app, app.state.ops01, app.state.prov)  # LXC-01: the actions for containers (/cts/…)
+    app.state.moves = moves.register(app, helpers, peers, app.state.prov)  # moving a VM to another cluster
 
     app.state.ops01.extra["only_matched"] = not is_default  # CLU-01: unmatched alerts belong to the default cluster
     # CLU-01: the cluster view and (N1-01) Proxmox's balance state (app/clusterview.py): the read token, plus this

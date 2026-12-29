@@ -23,7 +23,6 @@ export function notWiredReader(adapter) {
     getStorage: stub('getStorage'),
     getVm: stub('getVm'),
     getVmRrd: stub('getVmRrd'),
-    getRemotes: stub('getRemotes'),
     getLiveMetrics: stub('getLiveMetrics'),
   }
 }

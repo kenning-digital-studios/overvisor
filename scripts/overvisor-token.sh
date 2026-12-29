@@ -8,6 +8,7 @@
 #   scripts/overvisor-token.sh read --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host admin@10.20.0.68 --dry-run
 #   scripts/overvisor-token.sh ops  --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host admin@10.20.0.68 --dry-run
 #   scripts/overvisor-token.sh pbs  --server-id pbs-a --pbs-host root@10.20.0.44 --app-host admin@10.20.0.68 --dry-run
+#   scripts/overvisor-token.sh incoming --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host admin@10.20.0.68 --storage local-lvm --dry-run
 #
 #   read   user overvisor@pve and token overvisor@pve!console with PVEAuditor on / (read only); the cluster CA and
 #          the token go to <base-dir>/pve/<cluster-id>/; prints the clusters.json entry
@@ -16,8 +17,12 @@
 #   pbs    user overvisor@pbs and token overvisor@pbs!console on a Proxmox Backup Server (read only; the ACL lines of
 #          docs/PBS-PRIVILEGES.md); its certificate and the token go to <base-dir>/pbs/<server-id>/; prints the
 #          site.json entry
+#   incoming  only on a cluster that VMs of the other clusters may be moved INTO: roles OvervisorIncoming,
+#          OvervisorIncomingGuests, OvervisorIncomingStorage and OvervisorIncomingNet, user overvisor-incoming@pve and token
+#          overvisor-incoming@pve!move; prints the clusters.json lines. This token is sent to a node of the cluster that a
+#          VM comes from. With it one can create guests here and delete any stopped one (docs/SECURITY.md)
 #
-# options of read and ops:
+# options of read, ops and incoming:
 #   --cluster-id ID       a slug, [a-z][a-z0-9-]{1,30}: the "id" in clusters.json. Required
 #   --pve-host U@H        a node of the cluster, over ssh as root (BatchMode: a key, no password prompt). Required
 #   --app-host U@H|local  the docker host that runs overvisor, over ssh with sudo -n; "local": this computer. Required
@@ -38,6 +43,11 @@
 #                         change zones, VNets and subnets and apply them on every node (sdn_config in clusters.json).
 #                         A later run without this option takes it away again. It does not depend on --node-config
 #   --force               read only: remint the default cluster's read token (the running API's token file goes stale)
+#
+# options of incoming. Give all of them on every run: what a run does not name is taken away again
+#   --storage NAME        a storage that moved disks may go to; more than once for several. At least one
+#   --zone NAME           an SDN zone whose VNets moved network cards may use; more than once for several. The
+#                         bridges of the nodes (the zone localnetwork) are always allowed
 #
 # options of pbs:
 #   --server-id ID        a slug, [a-z][a-z0-9-]{1,30}: the "id" in site.json's backup_servers. Required
@@ -64,12 +74,14 @@ warn() { printf 'WARNING: %s\n' "$*" >&2; }
 
 KIND="" CLUSTER_ID="" PVE_HOST="" APP_HOST="" DRY_RUN=0 STANDALONE=0 STORE=file VAULT="" BASE=/etc/overvisor
 APP_DIR=/opt/overvisor DEFAULT_CLUSTER="" DEFAULT_UUID="" FORCE=0 NODE_CONFIG=0 SDN_CONFIG=0
-SERVER_ID="" PBS_HOST="" STORES=() ROTATE=0 REMOVE=0
-case "${1:-}" in read|ops|pbs) KIND=$1; shift ;; -h|--help) ;; *) usage "say read, ops or pbs first" ;; esac
+SERVER_ID="" PBS_HOST="" STORES=() ROTATE=0 REMOVE=0 STORAGES=() ZONES=()
+case "${1:-}" in read|ops|pbs|incoming) KIND=$1; shift ;; -h|--help) ;; *) usage "say read, ops, pbs or incoming first" ;; esac
 while [ $# -gt 0 ]; do
   case "$KIND:$1" in
     pbs:--cluster-id|pbs:--pve-host|pbs:--standalone|pbs:--force|pbs:--default-cluster|pbs:--default-cluster-uuid) usage "$1 is not for pbs" ;;
-    read:--node-config|pbs:--node-config|read:--sdn-config|pbs:--sdn-config) usage "$1 is for ops" ;;
+    read:--node-config|pbs:--node-config|read:--sdn-config|pbs:--sdn-config|incoming:--node-config|incoming:--sdn-config) usage "$1 is for ops" ;;
+    read:--storage|ops:--storage|pbs:--storage|read:--zone|ops:--zone|pbs:--zone) usage "$1 is for incoming" ;;
+    incoming:--server-id|incoming:--pbs-host|incoming:--datastore|incoming:--rotate|incoming:--remove) usage "$1 is for pbs" ;;
     read:--server-id|read:--pbs-host|read:--datastore|read:--rotate|read:--remove) usage "$1 is for pbs" ;;
     ops:--server-id|ops:--pbs-host|ops:--datastore|ops:--rotate|ops:--remove) usage "$1 is for pbs" ;;
   esac
@@ -82,13 +94,14 @@ while [ $# -gt 0 ]; do
     --rotate) ROTATE=1; shift ;;
     --remove) REMOVE=1; shift ;;
     -h|--help) sed -n '3,/^set -euo/{/^set -euo/d;p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    --cluster-id|--pve-host|--app-host|--secret-store|--vault|--base-dir|--app-dir|--default-cluster|--default-cluster-uuid|--server-id|--pbs-host|--datastore)
+    --cluster-id|--pve-host|--app-host|--secret-store|--vault|--base-dir|--app-dir|--default-cluster|--default-cluster-uuid|--server-id|--pbs-host|--datastore|--storage|--zone)
       [ $# -ge 2 ] || usage "$1 needs a value"
       case "$1" in
         --cluster-id) CLUSTER_ID=$2 ;; --pve-host) PVE_HOST=$2 ;; --app-host) APP_HOST=$2 ;; --secret-store) STORE=$2 ;;
         --vault) VAULT=$2 ;; --base-dir) BASE=$2 ;; --app-dir) APP_DIR=$2 ;; --default-cluster) DEFAULT_CLUSTER=$2 ;;
         --default-cluster-uuid) DEFAULT_UUID=$2 ;;
         --server-id) SERVER_ID=$2 ;; --pbs-host) PBS_HOST=$2 ;; --datastore) STORES+=("$2") ;;
+        --storage) STORAGES+=("$2") ;; --zone) ZONES+=("$2") ;;
       esac
       shift 2 ;;
     *) usage "unknown option $1" ;;
@@ -101,7 +114,7 @@ re_slug='^[a-z][a-z0-9-]{1,30}$' re_host='^[A-Za-z0-9_][A-Za-z0-9_.-]*@[A-Za-z0-
 re_dir='^(/[A-Za-z0-9_][A-Za-z0-9._-]*)+$' re_id='^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$'
 check_slug() {
   [[ $2 =~ $re_slug ]] || usage "$1 '$2' is not a slug ([a-z][a-z0-9-]{1,30})"
-  case "$2" in cluster-id|token|ops-token) usage "$1 '$2' is reserved (a file name in $BASE/pve)" ;; esac
+  case "$2" in cluster-id|token|ops-token|incoming-token) usage "$1 '$2' is reserved (a file name in $BASE/pve)" ;; esac
 }
 re_store='^[A-Za-z0-9_][A-Za-z0-9._-]{2,31}$'
 if [ "$KIND" = pbs ]; then
@@ -117,6 +130,11 @@ else
   check_slug --cluster-id "$CLUSTER_ID"
   [ -n "$PVE_HOST" ] || usage "--pve-host is required (root@<a node of the cluster>)"
   [[ $PVE_HOST =~ $re_host ]] || usage "--pve-host '$PVE_HOST' is not user@host"
+fi
+if [ "$KIND" = incoming ]; then
+  [ ${#STORAGES[@]} != 0 ] || usage "--storage is required: a storage that moved disks may go to"
+  for s in "${STORAGES[@]}"; do [[ $s =~ ^[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]$ ]] || usage "--storage '$s' is not a storage name"; done
+  for s in "${ZONES[@]+"${ZONES[@]}"}"; do [[ $s =~ ^[A-Za-z][A-Za-z0-9_-]{0,31}$ ]] || usage "--zone '$s' is not a zone name"; done
 fi
 [ -z "$DEFAULT_CLUSTER" ] || check_slug --default-cluster "$DEFAULT_CLUSTER"
 [ -n "$APP_HOST" ] || usage "--app-host is required (user@<the docker host>, or local)"
@@ -142,6 +160,15 @@ elif [ "$KIND" = read ]; then
   [ $IS_DEFAULT = 0 ] || [ $FORCE = 1 ] || die "$CLUSTER_ID's read token already exists (mounted from $BASE/pve/token); nothing to do. --force would REMINT that token and break the running API's reads until $BASE/pve/token is replaced."
   PVE_USER=overvisor@pve
   TOKEN_FILE="$DIR/token" ITEM="overvisor-pve-read-token-$CLUSTER_ID" CONTAINER_FILE="/run/secrets/pve/$CLUSTER_ID/token"
+elif [ "$KIND" = incoming ]; then
+  [ $FORCE = 0 ] || usage "--force is for read"
+  PVE_USER=overvisor-incoming@pve TOKEN_NAME=move
+  TOKEN_FILE="$DIR/incoming-token" ITEM="overvisor-pve-incoming-token-$CLUSTER_ID" CONTAINER_FILE="/run/secrets/pve/$CLUSTER_ID/incoming-token"
+  # the default cluster has no directory of its own, and must not get one: its absence is what stops an ops run that
+  # forgets --default-cluster from reminting the token of the running API
+  if [ $IS_DEFAULT = 1 ]; then
+    DIR="$BASE/pve" OWN_DIR=0 TOKEN_FILE="$BASE/pve/incoming-token" ITEM=overvisor-pve-incoming-token CONTAINER_FILE=/run/secrets/pve/incoming-token
+  fi
 else
   [ $FORCE = 0 ] || usage "--force is for read"
   PVE_USER=overvisor-ops@pve
@@ -165,6 +192,16 @@ declare -A ROLES=(
 # NET-01 and SDN-01, phase 2: only when they were asked for
 if [ $NODE_CONFIG = 1 ]; then ROLE_NAMES+=(OvervisorNode); ROLES[OvervisorNode]="Sys.Modify"; fi
 if [ $SDN_CONFIG = 1 ]; then ROLE_NAMES+=(OvervisorSdn); ROLES[OvervisorSdn]="SDN.Allocate"; fi
+# Roles for `incoming`, exactly: what Proxmox asks of the token that a move into this cluster is made with
+if [ "$KIND" = incoming ]; then
+  ROLE_NAMES=(OvervisorIncoming OvervisorIncomingGuests OvervisorIncomingStorage OvervisorIncomingNet)
+  ROLES=(
+    [OvervisorIncoming]="Sys.Incoming Sys.Audit"
+    [OvervisorIncomingGuests]="VM.Allocate VM.Config.Disk VM.Config.CPU VM.Config.Memory VM.Config.Network VM.Config.HWType VM.Config.Options VM.Config.CDROM VM.Config.Cloudinit"
+    [OvervisorIncomingStorage]="Datastore.AllocateSpace"
+    [OvervisorIncomingNet]="SDN.Use"
+  )
+fi
 
 # ---- running things -------------------------------------------------------------------------------------------------
 quote() {  # one word for a remote POSIX shell
@@ -516,6 +553,7 @@ USER_EXISTS=0
 set_user() {
   local users what=read
   [ "$KIND" = read ] || what=write
+  [ "$KIND" != incoming ] || what=incoming
   echo "2. User"
   users="$(pve pveum user list --output-format json)" || die "pveum user list failed"
   if [ "$(js 'print(int(any(u.get("userid") == a[0] for u in d)))' "$PVE_USER" <<< "$users")" = 1 ]; then
@@ -529,6 +567,7 @@ PLAN=()   # "path role propagate"
 make_plan() {
   local storages line
   if [ "$KIND" = read ]; then PLAN=("/ PVEAuditor 1"); return; fi
+  if [ "$KIND" = incoming ]; then make_incoming_plan; return; fi
   storages="$(pve pvesh get /storage --output-format json)" || die "pvesh get /storage failed"
   PLAN=("/vms OvervisorOps 1")
   storages="$(js '
@@ -547,6 +586,31 @@ for n in sorted(iso): print("/storage/%s OvervisorIsoAdmin 1" % n)' <<< "$storag
   PLAN+=("/sdn/zones/localnetwork OvervisorOps 1" "/mapping OvervisorOps 1" "/nodes OvervisorOps 1" "/ OvervisorCluster 0")
   [ $NODE_CONFIG = 0 ] || PLAN+=("/nodes OvervisorNode 1")
   [ $SDN_CONFIG = 0 ] || PLAN+=("/sdn OvervisorSdn 1")
+}
+
+make_incoming_plan() {  # the storages and zones that were named must be there: a typing mistake stops before any change
+  local list want out line
+  list="$(pve pvesh get /storage --output-format json)" || die "pvesh get /storage failed"
+  want="$(IFS=,; printf '%s' "${STORAGES[*]}")"
+  out="$(js '
+import re
+have = {str(s.get("storage", "")): set(re.split(r"[,;\s]+", str(s.get("content") or ""))) for s in d}
+for n in sorted(set(a[0].split(","))):
+    if n not in have: sys.exit("the cluster has no storage " + n)
+    if "images" not in have[n]: sys.exit("storage " + n + " does not take disks of VMs (content images)")
+    print("/storage/%s OvervisorIncomingStorage 1" % n)' "$want" <<< "$list")" || die "$PVE_HOST: cannot use these --storage. Nothing was changed."
+  PLAN=("/ OvervisorIncoming 0" "/vms OvervisorIncomingGuests 1")
+  while read -r line; do [ -z "$line" ] || PLAN+=("$line"); done <<< "$out"
+  PLAN+=("/sdn/zones/localnetwork OvervisorIncomingNet 1")
+  [ ${#ZONES[@]} != 0 ] || return 0
+  list="$(pve pvesh get /cluster/sdn/zones --output-format json)" || die "pvesh get /cluster/sdn/zones failed"
+  want="$(IFS=,; printf '%s' "${ZONES[*]}")"
+  out="$(js '
+have = {str(z.get("zone", "")) for z in d}
+for n in sorted(set(a[0].split(",")) - {"localnetwork"}):
+    if n not in have: sys.exit("the cluster has no SDN zone " + n)
+    print("/sdn/zones/%s OvervisorIncomingNet 1" % n)' "$want" <<< "$list")" || die "$PVE_HOST: cannot use these --zone. Nothing was changed."
+  while read -r line; do [ -z "$line" ] || PLAN+=("$line"); done <<< "$out"
 }
 
 # No pipe into grep -q here: grep stops at its match, printf then ends with SIGPIPE, and under pipefail a line of the plan
@@ -575,6 +639,8 @@ set_acls() {  # set_acls user|token <subject> <exists>: exactly the plan
     ! in_plan "$path" "$role" || continue
     [ "$role" != OvervisorNode ] || echo "  without --node-config this run takes the role $role away from $kind $subject: Overvisor cannot change the network of the nodes then"
     [ "$role" != OvervisorSdn ] || echo "  without --sdn-config this run takes the role $role away from $kind $subject: Overvisor cannot change SDN then"
+    [ "$role" != OvervisorIncomingStorage ] || echo "  this run does not name the storage of $path: no disk can be moved there any more"
+    [ "$role" != OvervisorIncomingNet ] || echo "  this run does not name the zone of $path: no network card can be moved there any more"
     step "remove ACL $path $role for $kind $subject (not in the plan)" pve pveum acl delete "$path" --roles "$role" "$flag" "$subject"
   done <<< "$mine"
 }
@@ -721,6 +787,7 @@ check_permissions() {
   want="$(sorted_csv <<< "$want")"
   if [ $TOKEN_EXISTS = 0 ]; then echo "  the token does not exist yet (dry run)"; return 0; fi
   perm="$(pve pveum user token permissions "$PVE_USER" "$TOKEN_NAME" --output-format json)" || die "pveum user token permissions failed"
+  if [ "$KIND" = incoming ]; then check_incoming "$perm"; return; fi
   js '
 kind, want = a[0], set(x for x in a[1].split(",") if x)
 have = {p for v in d.values() for p in v}
@@ -745,6 +812,31 @@ if m: bad.append("missing: " + ", ".join(m))
 for b in bad: print("  " + b)
 print("  FAIL" if bad else "  PASS: %d privileges" % len(have))
 sys.exit(1 if bad else 0)' "$KIND" "$want" "$DRY_RUN" <<< "$perm"
+}
+
+check_incoming() {  # check_incoming <permissions>: path by path, because this token leaves the API
+  local args=() p path role prop priv
+  for p in "${PLAN[@]}"; do
+    read -r path role prop <<< "$p"
+    for priv in ${ROLES[$role]}; do args+=("$path $priv $prop"); done
+  done
+  js '
+dry = a[0] == "1"
+want = [x.split() for x in a[1:]]
+have = sorted((path, p) for path, v in d.items() for p in v)
+for path, p in have: print("    %s %s" % (path, p))
+extra = [(path, p) for path, p in have
+         if not any(p == w and (path == q or prop == "1" and path.startswith(q + "/")) for q, w, prop in want)]
+missing = [(q, w) for q, w, prop in want if w not in (d.get(q) or {})]
+if dry and (extra or missing):
+    # a dry run changes nothing, so the token still is as it was
+    for path, p in missing: print("  after a real run the token also has: %s on %s" % (p, path))
+    for path, p in extra: print("  after a real run the token does not have any more: %s on %s" % (p, path))
+    extra, missing = [], []
+for path, p in extra: print("  not expected: %s on %s" % (p, path))
+for path, p in missing: print("  missing: %s on %s" % (p, path))
+print("  FAIL" if extra or missing else "  PASS: %d privileges" % len(have))
+sys.exit(1 if extra or missing else 0)' "$DRY_RUN" "${args[@]}" <<< "$1"
 }
 
 # ---- cluster-id records -----------------------------------------------------------------------------------------------
@@ -776,6 +868,12 @@ show_entry() {
   if [ "$KIND" = ops ]; then
     echo "Add to the entry with \"id\": \"$CLUSTER_ID\" in $BASE/clusters.json on the docker host:"
     printf '  "ops_token_id": "%s",\n  "ops_token_file": "%s"%s\n' "$TOKEN_ID" "$CONTAINER_FILE" "$([ $NODE_CONFIG = 0 ] || printf ',\n  "node_config": true')$([ $SDN_CONFIG = 0 ] || printf ',\n  "sdn_config": true')"
+    return
+  fi
+  if [ "$KIND" = incoming ]; then
+    echo "Add to the entry with \"id\": \"$CLUSTER_ID\" in $BASE/clusters.json on the docker host:"
+    printf '  "incoming_token_id": "%s",\n  "incoming_token_file": "%s"\n' "$TOKEN_ID" "$CONTAINER_FILE"
+    echo "VMs of the other clusters can then be moved into $CLUSTER_ID. Then on the docker host: cd $APP_DIR && docker compose up -d --force-recreate overvisor-api"
     return
   fi
   echo "Add this entry to $BASE/clusters.json on the docker host (fill in \"site\"):"
@@ -1208,14 +1306,14 @@ main() {
   local pass=1
   [ $DRY_RUN = 0 ] || echo "DRY RUN: reads and checks only; nothing is changed."
   echo "Cluster $CLUSTER_ID via $PVE_HOST; docker host $APP_HOST, file $TOKEN_FILE$([ "$STORE" = file ] || echo "; 1Password item $VAULT/$ITEM")"
-  [ $IS_DEFAULT = 0 ] || [ "$KIND" = ops ] || warn "$CLUSTER_ID with --force: a remint makes $BASE/pve/token (the running API) stale."
+  [ $IS_DEFAULT = 0 ] || [ "$KIND" != read ] || warn "$CLUSTER_ID with --force: a remint makes $BASE/pve/token (the running API) stale."
   preflight
   make_plan
   [ "$KIND" = read ] || set_roles
   set_user
   set_acls user "$PVE_USER" $USER_EXISTS
   set_dir
-  [ "$KIND" = ops ] || set_ca
+  [ "$KIND" != read ] || set_ca
   set_token
   set_acls token "$TOKEN_ID" $TOKEN_EXISTS
   check_permissions || pass=0

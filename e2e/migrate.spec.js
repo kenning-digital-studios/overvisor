@@ -85,13 +85,3 @@ test('a viewer can open the dialog to plan, but not migrate', async ({ page }) =
   await expect(dialog.getByTestId('migrate-check')).toHaveCount(0)
   await expect(dialog.getByTestId('migrate-submit')).toBeDisabled()
 })
-
-test('remote section explains PDM remotes; local disks need a target storage', async ({ page }) => {
-  await page.goto('/guests/291') // license1
-  await page.getByRole('button', { name: 'Migrate' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('tab', { name: /Another cluster/ }).click()
-  await expect(dialog.getByTestId('remote-empty')).toContainText('Remotes registered in Proxmox Datacenter Manager appear here')
-  await expect(dialog.getByTestId('remote-empty')).toContainText('network-bridge mapping')
-  await expect(dialog.getByTestId('migrate-submit')).toBeDisabled()
-})

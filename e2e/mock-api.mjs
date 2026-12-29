@@ -35,6 +35,7 @@ import { createSdn02 } from './mock-sdn02.mjs'
 import { createLxc01 } from './mock-lxc01.mjs'
 import { createLxc02 } from './mock-lxc02.mjs'
 import { createLxc04 } from './mock-lxc04.mjs'
+import { createMig02 } from './mock-mig02.mjs'
 import { setSite } from '../src/lib/site.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -152,7 +153,6 @@ function route(S, path, query) {
   if (path === '/cluster/ha/status') return haStatusOf(S)
   if (path === '/cluster/ha/rules') return ops01.st(S).rules
   if (path === '/storage/config') return F('storage_cfg')
-  if (path === '/remotes') return []
   if (path === '/nodes') {
     return resources.filter((r) => r.type === 'node' && (!S.oneNode || r.node === S.oneNode)).map((r) => Object.fromEntries(NODE_FIELDS.map((k) => [k, r[k]]))).sort((a, b) => a.node.localeCompare(b.node))
   }
@@ -665,10 +665,11 @@ function api(req, res, url, body) {
   if (change) return send(change.status, change.body)
   if (S.mode === 'signed_out') return send(401, { error: 'unauthenticated', detail: 'expired' })
   const net = net02.handle(S, req, url, body) ?? sdn02.handle(S, req, url, body)
-  if (net?.drop) { // cut off inside the answer: before its first byte a browser sends the request once more by itself
+  const cut = () => { // cut off inside the answer: before its first byte a browser sends the request once more by itself
     res.writeHead(200, { 'content-type': 'application/json', 'content-length': 100 })
     return res.write('{', () => req.socket.destroy())
   }
+  if (net?.drop) return cut()
   if (net) return send(net.status, net.body)
   if (url.pathname === '/api/v1/site') return send(200, SITE)
   // CLU-01: /api/v1/clusters, lab2 and edge answer here; acme-lab's routes (prefixed or the old aliases) below.
@@ -680,6 +681,9 @@ function api(req, res, url, body) {
   // BAL-01: balancing settings (acme-lab)
   const b = bal01.handle(S, req, path, body)
   if (b) return send(b.status, b.body)
+  const mv = mig02.handle(S, req, path, body) // to another cluster: mock-mig02.mjs
+  if (mv?.drop) return cut()
+  if (mv) return send(mv.status, mv.body)
   const p = provRoute(S, req, path, url.searchParams, body)
   if (p) return send(p.status, p.body)
   const w = path === '/me' || path.startsWith('/tasks') || req.method !== 'GET' || /\/migrate$/.test(path) ? writeRoute(S, req, path, url.searchParams, body) : undefined
@@ -704,6 +708,7 @@ const bal01 = createBal01({ fetchedAt, ME, STATES: JSON.parse(readFileSync(join(
 const ops01 = createOps01({ root, F, resources, capture, guestState, startTask, haStatusOf, OPS_USER, ME, sessionResources, ctTasks: lxc01.tasks, ctPlan: (...a) => lxc02.planRow(...a), ctVmMove: (...a) => lxc02.vmMove(...a), ctUnknown: (...a) => lxc02.stateUnknown(...a) })
 const lxc02 = createLxc02({ root, F, resources, startTask, haStatusOf, sessionResources, ops01, OPS_USER, toTemplate: (...a) => lxc04.convert(...a) })
 const lxc04 = createLxc04({ root, F, resources, sessionResources, startTask, ops01, prov: provRoute, add: lxc02.add, OPS_USER })
+const mig02 = createMig02({ ME, guestState, sessionResources, resources, prov: provRoute })
 
 const server = createServer((req, res) => {
   if (CLOCK_OFFSET) res.setHeader('date', new Date(Date.now()).toUTCString()) // Node writes the real time there, and the page takes the API's clock from it (netwatch.js)
@@ -785,6 +790,7 @@ const server = createServer((req, res) => {
     S.agent[Number(url.searchParams.get('vmid'))] = url.searchParams.get('reason') || undefined
     return json({ ok: true })
   }
+  if (url.pathname === '/__mock/mig02') return json(mig02.hook(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/firewall') return json(fw02.hook(sessionOf(req), url.searchParams)) // FW-01 phase 2: see mock-fw02.mjs
   if (url.pathname === '/__mock/network') { // NET-01
     const name = url.searchParams.get('case')

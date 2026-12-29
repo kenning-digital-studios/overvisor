@@ -33,7 +33,7 @@ test('guests page on live data: table, tiles, "Live · updated" label, no captur
     expect(c.method).toBe('GET')
     // CLU-01: the cluster's routes are under /api/v1/clusters/acme-lab/; /api/v1/clusters is the registry (the switcher),
     // /api/v1/site the deployment's policy (GEN-01).
-    expect(c.path).toMatch(/^\/api\/v1\/(site|clusters|clusters\/acme-lab\/(cluster\/(resources|status|ha\/status|ha\/rules)|nodes|storage\/config|live|meta|remotes|nodes\/node\d\/storage|vms\/node\d\/\d+(\/rrd\?timeframe=(hour|day|week))?|me|tasks\?since=\d+|jobs\?since=\d+|alerts|ips))$/)
+    expect(c.path).toMatch(/^\/api\/v1\/(site|clusters|clusters\/acme-lab\/(cluster\/(resources|status|ha\/status|ha\/rules)|nodes|storage\/config|live|meta|nodes\/node\d\/storage|vms\/node\d\/\d+(\/rrd\?timeframe=(hour|day|week))?|me|tasks\?since=\d+|jobs\?since=\d+|alerts|ips))$/)
   }
 })
 

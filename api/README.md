@@ -178,7 +178,7 @@ Every answer is `{"data": …, "fetched_at": <epoch s>, "stale": <bool>}`. `/met
 | `GET /api/v1/sign-out` | none: deletes the session cookies and answers 302 to the provider's sign-out address (OIDC-01). Without a valid token, or (from the app's nginx) when the API is down: 302 to `/oauth2/sign_out`, which ends our session | |
 | `GET /api/v1/tasks?since=` | `/cluster/tasks`, since (default now − 1 h, at most 7 days back); Overvisor's tasks first, with `overvisor: true` and `by` (the admin who started it, from the audit log) | 3 s |
 | `GET /api/v1/tasks/{node}/{upid}` | `/nodes/{node}/tasks/{upid}/status`; a task that has just ended drops the cached guest data | |
-| `GET /api/v1/tasks/{node}/{upid}/log?start=` | `…/log?start=&limit=500` → `[{n, t}]`. `(value hidden)` stands for a value and all that follows it: after a raw LXC option (`lxc.<name>`) or `env` with `:` or `=`, and after `unable to parse config:` or `unable to parse value of '<key>' -`, in every task and for everyone. The same holds for every other text of a task: `status`, `exitstatus`, `detail` of `/activity` and its CSV, a job step's `detail`, the reason on the Backups page, and Proxmox's text when it refuses a write: in the 502 answer (`detail` and `errors`), in the audit file and in `error` of `/audit`. An audit line from an earlier version keeps its text in the file; `/audit` and `/activity` hide the value when they read it, except where that version had taken out a line break or a colour code, so that `env` or `lxc.<name>` no longer begins a word | |
+| `GET /api/v1/tasks/{node}/{upid}/log?start=` | `…/log?start=&limit=500` → `[{n, t}]`. `(value hidden)` stands for a value and all that follows it: after a raw LXC option (`lxc.<name>`) or `env` with `:` or `=`, and after `unable to parse config:` or `unable to parse value of '<key>' -`, in every task and for everyone. The same holds for every other text of a task: `status`, `exitstatus`, `detail` of `/activity` and its CSV, a job step's `detail`, the reason on the Backups page, and Proxmox's text when it refuses a write: in the 502 answer (`detail` and `errors`), in the audit file and in `error` of `/audit`. An audit line from an earlier version keeps its text in the file; `/audit` and `/activity` hide the value when they read it, except where that version had taken out a line break or a colour code, so that `env` or `lxc.<name>` no longer begins a word. In the same places the JSON of a `tunnel command '{…}'` is shown as `{…}` (a failed move to another cluster writes the VM's whole config there), and an API token's secret as `(value hidden)` | |
 | `GET /api/v1/audit?limit=&before=` | none: the audit log, newest first (admin only) | |
 | `GET /api/v1/vms/{node}/{vmid}/pending` | `{qemu\|lxc}/{vmid}/pending`; the values of `cipassword` and of a container's `env`, raw `lxc.*` entries and unknown options are never returned | 10 s |
 | `GET /api/v1/nodes/{node}/storage?content=images\|iso\|…` | `/nodes/{node}/storage?content=` | 15 s |
@@ -994,6 +994,120 @@ sent: 409 `conflict` without `digest`. Every body takes `digest`, and a client s
 `app/lxcpolicy.py` `CALLS` is the fixed list of calls and parameters that `PveOpsClient.call` lets through for a container; for a change of its settings `check_call` reads the values too.
 The same check refuses every path with an empty, `.` or `..` segment.
 
+## Move a VM to another cluster
+
+`app/moves.py`. VMs only. Paths are relative to `/api/v1/clusters/{cid}`, where `{cid}` is the cluster that the VM is in now. Proxmox does the move (`remote_migrate`
+on the VM's node). It needs a third token of the **target** cluster, named by `incoming_token_id` and `incoming_token_file` of its entry in clusters.json (both or
+neither; another token than its read and ops token). Without them no VM can be moved into that cluster; that is the default. The browser names a cluster, a node, a VM ID,
+storages and bridges, and nothing else: a host, URL, fingerprint or token in a body is an unknown key (400).
+
+| Route | Who | Answer |
+|---|---|---|
+| `GET /vms/{node}/{vmid}/move/targets` | admin, writes configured (the gate of the migrate check) | the other clusters and their nodes |
+| `POST /vms/{node}/{vmid}/move/plan` | admin, intent header; a budget of its own, 120 a minute; changes nothing, not audited | the plan and its checks |
+| `POST /vms/{node}/{vmid}/move` | the write gate, audited | 202 `{job, upid, node}` |
+| `GET /vms/{node}/{vmid}/moved` | any signed-in user | where the VM went, or null |
+
+### targets
+
+    {"data": {"clusters": [{"id": "lab2", "name": "lab2", "site": "Lab", "ready": true, "reason": null,
+                            "nodes": [{"node": "lab-a", "ready": true, "reason": null}, {"node": "lab-b", "ready": false, "reason": "Offline"}]}]}}
+
+Every other cluster of clusters.json, in its order. `nodes` is empty when the cluster was not asked or did not answer. Reasons of a cluster: `No incoming token in clusters.json`,
+`Its incoming token file is missing or unusable`, `Misconfigured`, `The same Proxmox cluster as <id>`, `Not reachable`, `Not identified yet`, `None of its nodes is ready`. Of a node: `Offline`, `Its address is not in clusters.json`.
+
+### plan
+
+Body: `{"cluster", "node", "vmid"?: int, "storages"?: {source: target}, "bridges"?: {source: target}, "online"?: bool}`.
+
+    {"data": {
+      "source": {"node": "node1", "vmid": 200, "name": "web1", "running": true,
+                 "disks": [{"key": "scsi0", "storage": "san-vm", "size": 34359738368}],       size: bytes, null when the config has none (a cloud-init drive: then 4 MiB)
+                 "nics": [{"key": "net0", "bridge": "vmbr0", "tag": 20}]},                    bridge, tag: null when there is none
+      "target": {"cluster": "lab2", "node": "lab-a", "vmid": 200,
+                 "storages": [{"storage": "local-lvm", "type": "lvmthin", "avail": 322122547200}],   those that take disks of VMs
+                 "bridges": [{"bridge": "vmbr0", "kind": "bridge"}, {"bridge": "vnet1", "kind": "vnet"}]},
+      "storages": {"san-vm": null}, "bridges": {"vmbr0": "vmbr0"},
+      "online": true,
+      "checks": [{"id": "reach", "state": "ok", "text": "node1 reaches lab-a (10.20.0.31) on port 8006", "fix": null}, …],
+      "ready": false, "digest": "<the config's SHA1>"}}
+
+- `disks` has every volume that goes along: disks, the EFI disk, TPM state, the cloud-init drive and unused disks. `storages` and `bridges` have one entry for each storage and
+  bridge that the VM uses. One that was not sent gets the same name when the target has it, else null; one that the target does not have is null too. Null: the user must choose.
+  A key that the VM does not use is 400.
+- `vmid`: what was sent. Else the VM's own number when it is free on the target, else the target's next free one.
+- `online`: what was sent, else whether the VM runs; always false for a stopped VM.
+- `ready`: no check is `blocked` or `unknown`, and no map entry is null. `warn` does not stop a move.
+
+**Checks.** Every one is in the list, in this order, with `state` `ok`, `blocked`, `warn` or `unknown`, a `text` and, where there is one, a `fix`. A read that fails, or an answer that
+cannot be understood, is `unknown` with the reason, never `ok`.
+
+| id | blocked when |
+|---|---|
+| `reach` | the VM's node cannot connect to the target node's address |
+| `certificate` | the target's certificate does not verify with the CA in clusters.json |
+| `rights` | the incoming token lacks a privilege for this VM ID, these storages and these bridges (named with their paths). The secret itself is not tried |
+| `node` | the address belongs to another node, the target has no quorum, or its pve-manager is older than that of the VM's node |
+| `vmid` | the number is taken on the target |
+| `running` | the VM runs and `online` is false |
+| `lock` | the VM is locked |
+| `ha`, `replication`, `snapshots` | HA manages it; a replication job; any snapshot |
+| `iso` | an ISO, or the node's own CD drive, is in a drive |
+| `devices` | hostpci, usb, parallel, a serial port of the node, virtiofs (mapped or not), or a disk that is a device of the node |
+| `rootonly` | `args` or `hookscript`; `startup`, which needs Sys.Modify on `/`; `unknown` for an option of which it is not known whether the token may set it |
+| `tags` | the VM has tags, and the target registers one of them or lets users set only some (`registered-tags`, `user-tag-access` of its `cluster/options`, read only for a VM with tags) |
+| `cicustom`, `cpu_custom` | custom cloud-init files; a custom CPU model |
+| `linked` | a linked clone, or a template |
+| `space` | the disks need more than a target storage has free, less what the moves that go on have still to copy to it (Overvisor's own, since its last start) |
+| `cpu` | live, the CPU type is `host` or `max`, and the two nodes have different CPUs |
+| `machine` | live, and the target node does not have the machine version that the VM runs with |
+| `identity` | a guest with the same name or number on the target has the same identity: the original of an earlier move. `warn` when nothing in its config identifies it |
+| `groups` | (`warn`) the VM's firewall names a security group, alias or IP set that the target does not have |
+| `pending` | (`warn`) changes that wait for a restart will be lost |
+| `memory` | (`warn`) the VM has more memory than the target node has free |
+
+### move
+
+Body: `{"cluster", "node", "vmid", "storages", "bridges", "online", "digest", "after": "keep"|"delete", "confirm"?}`, all but `confirm` required. `confirm` is the VM's name, needed for
+`delete`. The API makes the whole plan again from fresh reads, then sends one request with the fingerprint of the certificate that it has just verified.
+
+202 `{"job", "upid", "node"}`. Refusals beside those of every write: 409 `conflict` (the config changed since the plan, or the VM was started or stopped), `move_blocked` with `checks` and
+`unmapped` (`{"storages": [...], "bridges": [...]}`: those without a target), `busy` (this VM, or this number on the target, is being moved), `confirm_mismatch`, `protected` (delete with protection on). Also for the plan: 400 for the VM's
+own cluster or one that is not in clusters.json, 409 `target_not_ready` with the reason in `detail`. When Proxmox's proxy lost the VM's node (502 to 504, 596 to 599), the move may have begun: 504
+`write_uncertain` with `upstream_status`.
+
+**The job** has the kind `move-cluster` and one chain with the steps `check`, `move` and `confirm`. `move` has no time limit. `confirm` reads both clusters, and only it says that the VM moved.
+`source` of the job:
+
+    {"vmid": 200, "node": "node1", "name": "web1", "online": true, "after": "keep",
+     "target": {"cluster": "lab2", "name": "lab2", "node": "lab-a", "vmid": 200},
+     "interrupted": "…",                                        where to look after a restart of the API; the steps say it then
+     "outcome": null while it runs, then
+       {"state": "leftover", "text": "Not moved. …", "commands": [{"cluster": "lab2", "node": "lab-a", "lines": ["qm unlock 200", "qm stop 200", "qm destroy 200 --purge"]}]}}
+
+| `state` | what both sides said | chain |
+|---|---|---|
+| `moved` | the VM is on the target, unlocked, and runs if it was a live move; the original is stopped and locked, or gone when delete was asked | `ok`, `warnings` when the task had some or failed |
+| `not_deleted` | the same, but the original is still there although delete was asked | `warnings` |
+| `both` | **both copies run** | `failed` |
+| `original` | nothing is on the target, and the task did not succeed; the original is there | `failed` |
+| `leftover` | a part is left on the target, which never ran; the original is there | `failed` |
+| `unclear` | anything else, told as it is; also when the task succeeded and the target does not show the VM | `failed` |
+| `unknown` | a side could not be read, or the end of the task is not known | `failed` |
+
+`text` is also the `detail` of the step `confirm`. `commands` are for a shell on the node named (a token cannot unlock a VM); empty when there is nothing that is safe to say. Commands that delete
+the copy on the target are only given when the task has ended, the original is there, and the copy on the target never ran and is known to be this VM or still waits for its data. After a restart of the API the job is `interrupted`, the detail says
+where to look, and nothing says that the VM moved.
+
+### moved
+
+    {"data": null | {"node": "node1", "vmid": 200, "uid": "…", "to": {"cluster": "lab2", "name": "lab2", "node": "lab-a", "vmid": 200}, "time": 1791187200, "user": "…",
+                     "there": true, "remove": ["qm unlock 200", "qm destroy 200 --purge"]}}
+
+Not null only while the VM is stopped, locked by a migration, and its config is the one that the move left (its digest is in the record; a record without one answers null). When the VM moves back, the
+record is removed. `there`: is that VM on the target now; null when that cannot be read. `remove`: the commands that delete the original, on
+its node; null unless `there` is true, because it may be the last copy. The records are in `moves-<cid>.json` on the state volume, the newest 200.
+
 ## Backup copies (BKP-02)
 
 `GET /api/v1/clusters/{cid}/cluster/backup-copies`, any signed-in user, read only. The example of the whole answer is
@@ -1193,8 +1307,8 @@ PBS storage's `encryption-key` and `pbs-masterkey`. Nothing else is removed (`te
 ## Guarantees
 
 - **Reads stay read-only.** The read client (`app/pve.py`) has a single request method, `get`, and uses the read token.
-- **Writes go through one door.** Write methods exist only in `app/pve_ops.py`, whose one public method, `call`, needs
-  an open audit record. `tests/test_static.py` fails the build if a write-method call appears anywhere else in `api/`
+- **Writes go through one door.** Write methods exist only in `app/pve_ops.py`, whose public methods that change
+  something all need an open audit record. `tests/test_static.py` fails the build if a write-method call appears anywhere else in `api/`
   outside the tests, if `pve_ops.py` grows another public method, or if any of its calls bypasses the audited wrapper.
 - **Fixed paths.** Paths sent to Proxmox come from fixed templates and validated values: node names from the
   cluster's own list (a strict name pattern until it is known), VMIDs 100–999999999, and the three timeframes. As a last
@@ -1203,7 +1317,8 @@ PBS storage's `encryption-key` and `pbs-masterkey`. Nothing else is removed (`te
 - **TLS is always verified.** `CERT_REQUIRED` with hostname checking, against `PVE_CA_FILE`. There is no setting,
   variable or code path that turns verification off. The client refuses a context that does not verify, and the tests
   grep the source for the usual ways to disable it.
-- **Who may call.** The tokens never leave the process: no log, error, `/meta` or response contains them. The tests
+- **Who may call.** The tokens never leave the process, with one exception: the incoming token of a target cluster goes to the
+  VM's own cluster in the one request that starts a move (above). No log, error, `/meta` or response contains any of them. The tests
   capture every log at DEBUG and every response, and check. Only the app container's gate address may call
   (middleware, 403 otherwise). uvicorn runs with `--no-proxy-headers`, so the address is the TCP peer and cannot be
   spoofed with `X-Forwarded-For`.

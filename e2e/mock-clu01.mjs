@@ -91,7 +91,7 @@ export function createClu01({ root, fetchedAt }) {
     if (v) return v
     const map = {
       '/cluster/resources': LAB2.cluster_resources, '/cluster/status': LAB2.cluster_status, '/cluster/ha/status': LAB2.ha_status,
-      '/cluster/ha/rules': LAB2.ha_rules, '/nodes': LAB2.nodes, '/storage/config': LAB2.storage_cfg, '/remotes': [],
+      '/cluster/ha/rules': LAB2.ha_rules, '/nodes': LAB2.nodes, '/storage/config': LAB2.storage_cfg,
     }
     if (rest in map) return ok(map[rest])
     if (rest === '/meta') return { status: 200, body: { version: 'mock', ref: null, endpoint_in_use: 'https://10.20.0.31:8006', pve_version: '9.2.4', fetched_at: fetchedAt(), stale: false } }

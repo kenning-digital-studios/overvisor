@@ -14,7 +14,7 @@ Only the newest version gets fixes.
 Overvisor holds a token that can start, stop, change and delete virtual machines. The aims are, in this order:
 
 1. nobody changes anything without being a signed-in member of the admin group;
-2. the tokens never leave the API container;
+2. the tokens never leave the API container, with one exception that you have to set up: "Moving a VM to another cluster" below;
 3. a mistake or a break-in reaches no further than it must;
 4. every change can be traced to a person.
 
@@ -28,7 +28,7 @@ Overvisor holds a token that can start, stop, change and delete virtual machines
 | A stolen session | It ends after 12 hours; the ID token lives about an hour and is renewed by the provider. Removing a person from the group takes effect with the next token; from the list of addresses, with the next request |
 | Manipulated input | Every route has a strict format; unknown fields, control characters and invisible characters are refused. The API builds Proxmox's parameters itself, so a value cannot add an option |
 | A break-in into the web container | It has no token. Its nginx may only call the API, which still demands a valid ID token |
-| A break-in into the API container | The attacker has both tokens: see "What remains" |
+| A break-in into the API container | The attacker has all its tokens: see "What remains" |
 | A false Proxmox server | Certificates are checked against the cluster's own CA, always |
 | A false backup server | Its certificate is checked against the one file you gave for it, and for the name you gave, before the token is sent. Always |
 | Secrets in logs | Tokens and passwords are never logged. A cloud-init password is write-only: it is sent to Proxmox and never shown again |
@@ -354,6 +354,29 @@ Then, when every node is back, once for the cluster: **undo the change in Proxmo
 
 If a node does not answer for which there are no steps, the apply changed nothing in its file. It loaded its network again all the same, so look at it on its console.
 
+## Moving a VM to another cluster
+
+Off by default. A VM can be moved into a cluster only when its entry in `clusters.json` has `incoming_token_id` and `incoming_token_file` ([CONFIG.md](CONFIG.md)). Proxmox itself copies the VM, from its node to the target.
+
+**This is the one token that leaves the API.** To start a move, the API sends the target cluster's incoming token to a node of the VM's cluster, inside that one request. Root on that node can read it, and another node of that cluster can pass the request on and see the token too. Proxmox does not
+limit the token to this move or in time. Whoever has it can, on the target cluster:
+
+- create guests;
+- **delete any stopped guest**, also a protected one, because it can turn the protection off;
+- change the settings of every guest: its hardware, disks, network cards and their firewall, and what cloud-init does at the next start;
+- take space on the storages that the token was given.
+
+It cannot start or stop a guest, open a console or take a backup. (A guest that it marks to start at boot starts when its node does.) The list of its privileges is in [PVE-PRIVILEGES.md](PVE-PRIVILEGES.md). So set it only for clusters that VMs may move into, and only from clusters
+whose root users you trust with this. To take it away, on a node of the target: `pveum user token remove overvisor-incoming@pve move`, and take the two keys out of `clusters.json`.
+
+- The token is in no log, audit line, error, job or state file of Overvisor, and the browser never gets it.
+- The browser names a cluster, a node, a VM ID, storages and bridges. It never sends a host, an address, a fingerprint or a token. The text of a check can name the target node's address.
+- The address is one of `clusters.json`. The API connects to it first and checks its certificate against that cluster's CA. The node that copies gets the fingerprint of that certificate. No verified certificate, no move.
+- Only admins can move a VM. Deleting the original afterwards needs the VM's name typed, and is refused while protection is on.
+- **Task logs.** When a move fails, Proxmox writes the VM's whole configuration into the task's log: the hash of the cloud-init password, the notes, the SSH keys. Overvisor hides it, in every task text that it shows. Proxmox's
+  own log still holds it.
+- **A kept original** is stopped and locked in the source cluster. Delete it only in the shell of the node that its page names: the other cluster's VM can have the same number.
+
 ## The backup server's token
 
 `backup_servers` in `site.json` is optional. Its token needs the right to look at datastores, and no more: whoever steals such a token can
@@ -382,7 +405,7 @@ The log contains names of people. Decide how long you keep it; Overvisor never d
 
 - **The API container is the thing to protect.** Whoever controls it can do with the VMs what the write token can.
   Revoke the tokens on a Proxmox node: `pveum user token remove overvisor-ops@pve console` and `pveum user token
-  remove overvisor@pve console`. Their permissions stay behind; the **Check** under "Removing it" in `docs/INSTALL.md` finds and clears them.
+  remove overvisor@pve console`, and on a cluster that VMs may move into `pveum user token remove overvisor-incoming@pve move`. Their permissions stay behind; the **Check** under "Removing it" in `docs/INSTALL.md` finds and clears them.
 - **Root on the Docker host**, and members of its `docker` group, can read the tokens.
 - **Everyone who may look can read every cluster's guests and settings**, also the notes of VMs, the comments of backup jobs, and the
   firewall: the rules, security groups, aliases and IP sets of the cluster, its nodes and its guests, with their comments. These can

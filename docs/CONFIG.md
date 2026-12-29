@@ -203,12 +203,28 @@ A list; the first cluster is the default one.
 | `ca` | yes | path of the CA file **in the container**: `/run/secrets/pve/<id>/pve-root-ca.pem` |
 | `read_token_id`, `read_token_file` | yes | `overvisor@pve!console`, `/run/secrets/pve/<id>/token` |
 | `ops_token_id`, `ops_token_file` | | the write token, `/run/secrets/pve/<id>/ops-token`. Without them the cluster is read-only and its backups cannot be listed |
+| `incoming_token_id`, `incoming_token_file` | | a third token, with which VMs of the other clusters are moved **into** this one: `overvisor-incoming@pve!move`, `/run/secrets/pve/<id>/incoming-token`. Both or neither; not the read or ops token. Without them no VM can be moved into this cluster. See below |
 | `alerts_url` | | another Alertmanager for this cluster; `""` for none |
 | `firewall_guard` | | what the lockout guards of the firewall, of the nodes' networks and of SDN must know. See below. Default: none, and firewalls are read only |
 | `node_config` | | `true` or `false` (default): may admins change the network of the nodes? See below |
 | `sdn_config` | | `true` or `false` (default): may admins change SDN's zones, VNets and subnets? See below |
 
 The token scripts print a finished entry, without `firewall_guard`. `node_config` is in it only after a run with `--node-config`, `sdn_config` only after one with `--sdn-config`.
+
+### `incoming_token_id` and `incoming_token_file`
+
+**The token leaves the API:** read "Moving a VM to another cluster" in [SECURITY.md](SECURITY.md) first. On the cluster that VMs may move into, run
+
+```bash
+scripts/overvisor-token.sh incoming --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host deploy@dockerhost --storage local-lvm
+```
+
+with a `--storage` for every storage that disks may go to, and a `--zone` for every SDN zone whose VNets the cards may use. It prints the two lines. For the default cluster add `--default-cluster`, as for `ops`: its file is then
+`/run/secrets/pve/incoming-token`.
+
+A move needs both clusters in `clusters.json`, the write token on the cluster that the VM is in, the target node's address in the target's `endpoints`, and a connection from the VM's node to that address and port.
+
+A version from before these two keys does not start with them: take them out before you go back.
 
 ### `firewall_guard`
 

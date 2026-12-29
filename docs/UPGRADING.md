@@ -6,9 +6,33 @@
 3. `scripts/deploy.sh <ref>`. It checks the steps again and changes nothing while one is missing.
 4. If something is wrong afterwards: `scripts/deploy.sh --rollback`. If `site.json` has the key `backup_servers` and the older version does not
    know it (before `2026.12.27-1`), take that whole line out first, an empty list too. The script stops and says so before it changes anything.
-   Likewise take `firewall_guard`, `node_config` and `sdn_config` out of `clusters.json` before you go back to a version that does not know them; the script does not check that.
+   Likewise take `firewall_guard`, `node_config`, `sdn_config`, `incoming_token_id` and `incoming_token_file` out of `clusters.json` before you go back to a version that does not know them; the script does not check that.
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
+
+## `2026.12.29-1`: moving a VM to another cluster
+
+Nothing to do. `.env`, `site.json`, `clusters.json`, the tokens and the Proxmox privileges stay as they are.
+
+- Task logs hide more: the configuration of a VM that a failed move to another cluster writes there, and tokens.
+- A job that was cut off by a restart of the API is now shown as interrupted, not as done.
+
+### Optional: to move VMs to another cluster
+
+The **Migrate** dialog of a VM has a tab **Another cluster**. No VM can be moved until the target cluster has an incoming token. **That token is sent to a node of the cluster that the VM comes from**:
+read "Moving a VM to another cluster" in `docs/SECURITY.md` first.
+
+1. Both clusters are in `clusters.json` (`docs/DEPLOY.md` §18), and the one that the VM is in has the write token.
+2. Update Overvisor to this version. An older one does not know the two keys and does not start with them.
+3. From the checkout of the new version, for the target cluster. Use the options of your first run (also `--secret-store`, `--default-cluster` or `--standalone`, if you had them), and name the storages that disks may go to, and
+   with `--zone` the SDN zones. Look at the dry run first:
+
+   ```bash
+   scripts/overvisor-token.sh incoming --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host deploy@dockerhost --storage local-lvm --dry-run
+   scripts/overvisor-token.sh incoming --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host deploy@dockerhost --storage local-lvm
+   ```
+
+4. Add the two printed lines to the target's entry in `clusters.json`, then `docker compose up -d --force-recreate overvisor-api`.
 
 ## `2026.12.28-1`: the firewall, and the networks of nodes and SDN
 

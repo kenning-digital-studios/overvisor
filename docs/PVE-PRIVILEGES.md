@@ -554,6 +554,36 @@ Some calls ask for SDN.Allocate below `/sdn` **and** Sys.Modify on `/nodes/{node
 
 So together the roles allow more than the sum of each alone. Overvisor has no route for either point. Give both only where you change both from Overvisor.
 
+## Moving a VM to another cluster
+
+Only for clusters that VMs may be moved **into**. `scripts/overvisor-token.sh incoming` makes a third identity there: user `overvisor-incoming@pve` (no password), token
+`overvisor-incoming@pve!move` (privsep 1, the same ACLs as the user). There is no PowerShell script for it. **This token leaves the API**: see "Moving a VM to another cluster" in
+[SECURITY.md](SECURITY.md).
+
+| Role | Privileges | Path | Propagate |
+|---|---|---|---|
+| `OvervisorIncoming` | Sys.Incoming, Sys.Audit | `/` | **no** |
+| `OvervisorIncomingGuests` | VM.Allocate, VM.Config.Disk, VM.Config.CPU, VM.Config.Memory, VM.Config.Network, VM.Config.HWType, VM.Config.Options, VM.Config.CDROM, VM.Config.Cloudinit | `/vms` | yes |
+| `OvervisorIncomingStorage` | Datastore.AllocateSpace | `/storage/<name>`, one for each `--storage` | yes |
+| `OvervisorIncomingNet` | SDN.Use | `/sdn/zones/localnetwork` and `/sdn/zones/<name>` for each `--zone` | yes |
+
+No other right. The script sets each role's list exactly and removes every other ACL line of this user or token, and says so. Give every `--storage` and `--zone` on every run. At the end it compares the
+token's effective privileges with this table, path by path.
+
+What the source cluster and Overvisor need. The reads of the last column are all with a read token:
+
+| Overvisor route | Proxmox call | Token | Privilege (apidoc) |
+|---|---|---|---|
+| `GET /vms/{node}/{vmid}/move/targets` | on each other cluster `GET cluster/status` | that cluster's read | Sys.Audit on `/` |
+| `POST …/move/plan` | on the target `cluster/status`, `cluster/nextid`, `cluster/resources`, `cluster/sdn/vnets`, `cluster/firewall/{groups,aliases,ipset}`, `nodes/{node}/{status,storage,network}`, `nodes/{node}/capabilities/qemu/machines`, the configs of guests with the same number or name, and `cluster/options` for a VM with tags | target's read | those of PVEAuditor on `/` |
+| | on the target `GET access/permissions?userid=` of the incoming token | target's read | Sys.Audit on `/access` (PVEAuditor on `/` has it) |
+| | on the source the VM's `config`, `status/current`, `snapshot`, `pending` and firewall, `cluster/replication`, `cluster/status`, `nodes/{node}/status` | source's read | those of PVEAuditor on `/` |
+| | on the source `GET nodes/{node}/query-url-metadata`, only for an address in `clusters.json` | source's ops | Sys.AccessNetwork on `/nodes/{node}` |
+| `POST …/move` | the plan again, then `POST nodes/{node}/qemu/{vmid}/remote_migrate` | source's ops | VM.Audit, VM.Config.Disk, VM.Migrate on `/vms/{vmid}`; VM.Allocate too to delete the original; VM.Config.Cloudinit too with `cipassword` |
+| its job, and `GET …/moved` | the guest list, the VM's `config` and `status/current`, on both clusters | both read | those of PVEAuditor on `/` |
+
+The role `OvervisorOps` has all that the source needs. The new API call is the only one that carries the incoming token.
+
 ## Privileges in the expected list that no write route strictly needs
 
 - **VM.Snapshot.Rollback**: rollback accepts VM.Snapshot alone (`any`). Kept; harmless.

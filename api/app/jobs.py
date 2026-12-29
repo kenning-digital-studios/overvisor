@@ -56,7 +56,7 @@ class Chain:
 @dataclass
 class Job:
     id: str
-    kind: str  # deploy | create-template | convert-template | create-container
+    kind: str  # deploy | create-template | convert-template | create-container | move-cluster
     title: str  # "Deploy 3 from debian-13-cloud"
     user: str
     oid: str
@@ -114,7 +114,7 @@ class JobRunner:
                     for s in c.steps:
                         if s.status in ("running", "pending"):
                             s.status = "interrupted"
-                            s.detail = s.detail or "The API restarted while this job ran; check Proxmox's task list"
+                            s.detail = s.detail or j.source.get("interrupted") or "The API restarted while this job ran; check Proxmox's task list"
                     if c.status not in ENDED:
                         c.status = "interrupted"
             self.jobs[j.id] = j
@@ -161,8 +161,8 @@ class JobRunner:
                             s.detail = s.detail or f"Stopped by an internal error ({type(e).__name__})"
                     if c.status not in ENDED:
                         c.status = "failed"
-            finally:
-                self.finish(job)
+            # Not when the API stops, which cancels this: the job stays "running" in the file, and the next start shows it as interrupted
+            self.finish(job)
         t = asyncio.get_running_loop().create_task(run())
         self._running.add(t)
         t.add_done_callback(self._running.discard)
@@ -176,8 +176,9 @@ class JobRunner:
 
     # ---- waiting for one Proxmox task ----
 
-    async def wait(self, node: str, upid: str) -> str:
-        """Poll the task's status until it ends; its exit status ("OK", "WARNINGS: 1", or an error)."""
+    async def wait(self, node: str, upid: str, *, patient: bool = False) -> str:
+        """Poll the task's status until it ends; its exit status ("OK", "WARNINGS: 1", or an error). patient: a task that may take hours: the time counts only while
+        nobody can say how it is."""
         waited = 0.0
         while True:
             try:
@@ -187,7 +188,11 @@ class JobRunner:
                 log.warning("job: reading task status failed (%s); trying again", type(e).__name__)
             if isinstance(st, dict) and st.get("status") == "stopped":
                 return str(st.get("exitstatus") or "unknown")
+            if patient and isinstance(st, dict) and st.get("status"):
+                waited = 0.0
             if waited >= self.task_timeout:
+                if patient:
+                    raise StepFailed(f"No answer about the task for {int(self.task_timeout // 60)} min; it may still run")
                 raise StepFailed(f"Still running after {int(self.task_timeout // 60)} min: left alone; follow it in "
                                  "Proxmox's task list")
             await self.sleep(self.poll_seconds)

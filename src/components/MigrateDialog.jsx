@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { AlertTriangle, Ban, CheckCircle2, Cloud, HardDrive, Loader2, Network, Server } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { IS_LIVE, getRemotes, getStorage, ops } from '../data'
+import { IS_LIVE, getStorage, ops } from '../data'
 import { formatBytes, formatPct } from '../lib/format'
 import { formatClock, formatTimestamp, zoneAbbr } from '../lib/time'
 import { placementViolations } from '../lib/placement'
@@ -13,6 +13,7 @@ import { SubmitButton, focusProblem, useWriteGate } from './Gated'
 import { useRunTask } from './VmActions'
 import { STATE_LABEL } from '../lib/health'
 import HealthBar, { STATE_TEXT } from './HealthBar'
+import MoveCluster from './MoveCluster'
 import { btnNeutral, btnPrimary, focusRing, muted } from './ui'
 
 /** A node's CPU or memory bar with its number, coloured by the health standard. */
@@ -25,8 +26,6 @@ function NodeBar({ health, label }) {
     </span>
   )
 }
-
-const nics = (config) => Object.keys(config ?? {}).filter((k) => /^net\d+$/.test(k)).sort().map((k) => ({ key: k, bridge: /bridge=([^,]+)/.exec(config[k])?.[1] ?? '?' }))
 
 export function Section({ title, icon: Icon, children, id }) {
   return (
@@ -107,7 +106,6 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
   const check = checkOf?.target === target ? checkOf : null  // never the previous target's, not for one frame
   const [round, setRound] = useState(0)  // the check again, after the API asked for the restart of a container
   const [targetPools, setTargetPools] = useState(null)
-  const [remotes, setRemotes] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const gate = useWriteGate()
@@ -119,7 +117,6 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
   const localIso = (disks ?? []).filter((d) => d.isIso && !d.shared)
   const { forNode, violations, ack, setAck } = useBrokenRules({ vm, fleet, target, along: check?.pre?.along, pending: gate.allowed && (!check || check.state === 'checking') })
 
-  useEffect(() => { getRemotes().then(setRemotes, () => setRemotes([])) }, [])
   useEffect(() => {
     setError(null)
     setTargetPools(null)
@@ -153,10 +150,9 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
   // LXC-01: a running container that HA moves along with this VM restarts; the API's check names who goes along
   const along = alongOf(check?.pre?.along)
   const restart = useHaRestart(along.restarting.length > 0, target)
-  const canSubmit = gate.allowed && mode === 'cluster' && !blocked && target && !missingStorage && (violations.length === 0 || ack) && !busy && targetPools && checked
+  const canSubmit = gate.allowed && !blocked && target && !missingStorage && (violations.length === 0 || ack) && !busy && targetPools && checked
   // UI-03: why Migrate cannot run yet, shown at the button (never only a dimmed button); a click goes to what to do.
-  const why = busy ? null : !gate.allowed ? gate.reason : mode !== 'cluster' ? 'Migrating to another cluster is not built yet.'
-    : blocked ? 'This VM cannot be migrated (see above).' : !target ? 'Choose a target node first.'
+  const why = busy ? null : !gate.allowed ? gate.reason : blocked ? 'This VM cannot be migrated (see above).' : !target ? 'Choose a target node first.'
       : check?.state === 'checking' ? `Waiting for Proxmox's check of ${target}…` : check?.state === 'error' ? "Proxmox's check could not run (see above)."
         : check?.state === 'done' && check.blockers.length ? "Proxmox's check found blockers (see above)." : !targetPools ? 'Reading the storages of the target…'
           : missingStorage ? 'Choose a target storage for every local disk.' : violations.length && !ack ? 'Confirm the HA rule warning first.' : !checked ? `Waiting for Proxmox's check of ${target}…` : null
@@ -187,7 +183,7 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
 
   return (
     <Dialog open wide onClose={onClose} title={`Migrate ${vm.name} (VM ${vm.vmid}) from ${vm.node}`} labelledBy="migrate-title"
-      footer={(
+      footer={mode === 'remote' ? undefined : (
         <>
           {!gate.allowed && <span id="migrate-gate" className={`mr-auto text-xs ${muted}`} data-testid="migrate-gate">{gate.reason}</span>}
           <button type="button" className={btnNeutral} onClick={onClose}>Cancel</button>
@@ -206,24 +202,10 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
         <div className="space-y-5">
           <div role="tablist" aria-label="Destination" className="flex flex-wrap gap-1">
             <button type="button" role="tab" aria-selected={mode === 'cluster'} className={tabCls(mode === 'cluster')} onClick={() => setMode('cluster')}><Server aria-hidden="true" className="h-4 w-4" />This cluster ({fleet.cluster})</button>
-            <button type="button" role="tab" aria-selected={mode === 'remote'} className={tabCls(mode === 'remote')} onClick={() => setMode('remote')}><Cloud aria-hidden="true" className="h-4 w-4" />Another cluster (remote)</button>
+            <button type="button" role="tab" aria-selected={mode === 'remote'} className={tabCls(mode === 'remote')} onClick={() => setMode('remote')}><Cloud aria-hidden="true" className="h-4 w-4" />Another cluster</button>
           </div>
 
-          {mode === 'remote' ? (
-            <div data-testid="remote-empty" className={`space-y-2 rounded-xl border border-dashed border-slate-300 p-5 text-sm dark:border-slate-700`}>
-              {/* CLU-01: Overvisor now has several clusters; moving a VM between them is out of scope for now. */}
-              <p className="font-semibold" data-testid="remote-not-yet">Migrate to another cluster: not yet. Overvisor shows several clusters, but moving a VM between them (remote migrate) is not built.</p>
-              {remotes === null ? <p className={muted}>Loading remotes…</p> : remotes.length === 0 ? (
-                <>
-                  <p className="font-semibold">No remote clusters yet</p>
-                  <p>Remotes registered in Proxmox Datacenter Manager appear here as migration targets. {IS_LIVE ? 'PDM is not connected yet, so there are none.' : 'This example data has one cluster and no PDM remotes.'}</p>
-                  <p className={muted}>A remote migration also asks for a target storage for every disk and a network-bridge mapping for every NIC ({nics(config).map((n) => `${n.key} on ${n.bridge}`).join(', ') || (IS_LIVE ? 'none' : 'none in the example data')}).</p>
-                </>
-              ) : (
-                <p>Remote migration is not built yet in this prototype ({remotes.length} remote{remotes.length === 1 ? '' : 's'} found).</p>
-              )}
-            </div>
-          ) : (
+          {mode === 'remote' ? <MoveCluster vm={vm} onClose={onClose} /> : (
             <>
               <Section title="Target node" icon={Server} id="mig-target">
                 <TargetNodes vm={vm} fleet={fleet} target={target} onTarget={setTarget} violationsFor={forNode} />

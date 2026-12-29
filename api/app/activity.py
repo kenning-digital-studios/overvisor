@@ -45,6 +45,7 @@ ACTIONS = {
     ("DELETE", "/api/v1/vms/{node}/{vmid}/snapshots/{name}"): "delete snapshot",
     ("POST", "/api/v1/vms/{node}/{vmid}/backup"): "backup",
     ("POST", "/api/v1/vms/{node}/{vmid}/migrate"): "migrate",
+    ("POST", "/api/v1/vms/{node}/{vmid}/move"): "move to another cluster",
     ("PUT", "/api/v1/vms/{node}/{vmid}/options"): "options",
     ("DELETE", "/api/v1/vms/{node}/{vmid}"): "delete VM",
     ("DELETE", "/api/v1/tasks/{node}/{upid}"): "stop task",

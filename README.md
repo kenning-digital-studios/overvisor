@@ -16,6 +16,7 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
 - Clusters, nodes, guests and storage at a glance: load, health, backups, alerts, and whether the cluster survives the
   loss of a node.
 - Virtual machines: start, stop, snapshot, back up, restore, migrate, edit the hardware, open the console.
+- Move a virtual machine to another cluster, live or stopped, with the checks before anything is copied. Off until the target cluster has a token for it.
 - Containers (LXC): create, edit, start, stop, snapshot, back up, restore, clone, move and delete them, and open their console. Unprivileged
   ones only: privileged containers, and those with settings that only root may make, are shown and not changed.
 - Create VMs and templates, and deploy up to ten VMs from a template with cloud-init.

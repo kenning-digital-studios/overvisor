@@ -159,6 +159,7 @@ export default function TaskTray({ guests = null }) {
                       {j.phase === 'running' && p.line && <span>{p.line}</span>}
                     </span>
                     <JobStepsCompact job={j} />
+                    {j.phase !== 'ok' && j.source?.outcome && <span className={`mt-1 block text-xs ${j.phase === 'failed' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-800 dark:text-amber-300'}`}>{j.source.outcome.text}</span>}
                   </Link>
                 </li>
               )

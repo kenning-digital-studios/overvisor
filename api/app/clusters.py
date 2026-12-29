@@ -11,6 +11,8 @@
 
 - `id`: a slug (fullmatch `[a-z][a-z0-9-]{1,30}`), unique. It is the `{cid}` in `/api/v1/clusters/{cid}/…`.
 - `ops_*` is optional: without it the cluster is read-only (writes answer 503 with that reason).
+- `incoming_token_id` and `incoming_token_file` are optional, both or neither: a third token, with which VMs of the other clusters are moved INTO this one (app/moves.py).
+  Without them none can be. It must be neither the read nor the ops token.
 - `alerts_url` is optional: the deployment's Alertmanager by default (OVERVISOR_ALERTS_URL or site.json), "" for none.
 - `node_config` is optional (NET-01 phase 2): `true` lets admins change the network of this cluster's nodes. The ops token needs the role OvervisorNode for it
   (scripts/overvisor-token.sh with --node-config). Default: false.
@@ -50,7 +52,7 @@ SITE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ,._()/-]{0,62}\Z")
 PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,250}\Z")
 DEFAULT_FILE = "/etc/overvisor/clusters.json"
 KEYS = {"id", "name", "site", "endpoints", "ca", "read_token_id", "read_token_file", "ops_token_id", "ops_token_file",
-        "alerts_url", "firewall_guard", "node_config", "sdn_config"}
+        "alerts_url", "firewall_guard", "node_config", "sdn_config", "incoming_token_id", "incoming_token_file"}
 REQUIRED = {"id", "endpoints", "ca", "read_token_id", "read_token_file"}
 
 
@@ -77,6 +79,8 @@ class ClusterEntry:
     firewall_guard: FirewallGuard | None = None  # None: not set up, so no firewall is changed
     node_config: bool = False  # NET-01 phase 2: may Overvisor change the network of this cluster's nodes?
     sdn_config: bool = False  # SDN-01 phase 2: may it change zones, VNets and subnets?
+    incoming_token_id: str | None = None  # the token that a move of a VM into this cluster is made with; None: no VM can be moved here
+    incoming_token_file: str | None = None
 
     @property
     def has_ops(self) -> bool:
@@ -191,6 +195,15 @@ def parse_registry(raw: str) -> list[ClusterEntry]:
             if oid == rid:
                 raise ConfigError(f"clusters.json: {cid}: the ops token must not be the read token (two tokens, two blast radii)")
             ofile = _path(e, "ops_token_file", cid)
+        iid, ifile = e.get("incoming_token_id"), e.get("incoming_token_file")
+        if (iid is None) != (ifile is None):
+            raise ConfigError(f"clusters.json: {cid}: incoming_token_id and incoming_token_file go together (or neither: no VM can be moved into it)")
+        if iid is not None:
+            if not isinstance(iid, str) or not TOKEN_ID_RE.fullmatch(iid):
+                raise ConfigError(f"clusters.json: {cid}: incoming_token_id must look like user@realm!tokenname")
+            ifile = _path(e, "incoming_token_file", cid)
+            if iid in (rid, oid) or ifile in (e.get("read_token_file"), ofile):
+                raise ConfigError(f"clusters.json: {cid}: the incoming token must be neither the read token nor the ops token: another cluster's node gets it")
         alerts_url = e.get("alerts_url")
         if alerts_url is not None:
             if not isinstance(alerts_url, str):
@@ -209,7 +222,8 @@ def parse_registry(raw: str) -> list[ClusterEntry]:
                                 read_token_id=rid, read_token_file=_path(e, "read_token_file", cid),
                                 ops_token_id=oid, ops_token_file=ofile, alerts_url=alerts_url,
                                 firewall_guard=_firewall_guard(e["firewall_guard"], cid) if "firewall_guard" in e else None,
-                                node_config=e.get("node_config", False), sdn_config=e.get("sdn_config", False)))
+                                node_config=e.get("node_config", False), sdn_config=e.get("sdn_config", False),
+                                incoming_token_id=iid, incoming_token_file=ifile))
     # Two clusters sharing an endpoint would send one cluster's token to the other's nodes: refuse.
     owner: dict[str, str] = {}
     for c in out:

@@ -78,7 +78,8 @@ if k == "pveversion": out("pve-manager/9.3.1/abc (running kernel: 6.14)")
 if k == "cat /etc/pve/pve-root-ca.pem": out(h["ca"])
 if k.startswith("pvesh get /cluster/status"): out(h["status"])
 if k.startswith("pvesh get /storage"):
-    out([{"storage": "local", "content": "iso,vztmpl,backup"}, {"storage": "lvm", "content": "rootdir,images"}, {"storage": "san", "content": "none"}])
+    out([{"storage": "local", "content": "iso,vztmpl,backup"}, {"storage": "lvm", "content": "rootdir,images"}, {"storage": "san", "content": "none"}] + S.get("more", []))
+if k.startswith("pvesh get /cluster/sdn/zones"): out([{"zone": "zonea"}, {"zone": "zoneb"}])
 if k.startswith("pveum role list"): out([{"roleid": r, "privs": p} for r, p in S["roles"].items()])
 if w[:2] == ["pveum", "role"]: S["roles"][w[3]] = opt(w, "--privs"); out("")
 if k.startswith("pveum user list"): out([{"userid": u} for u in S["users"]])
@@ -355,3 +356,124 @@ def test_shared_programs_and_roles_equal_the_powershell_scripts():
     for role in ("OvervisorOps", "OvervisorCluster", "OvervisorIsoAdmin"):
         want = re.findall(r"'([\w.]+)'", re.search(rf"^    {role}\s*= @\((.*?)\)$", ps, re.S | re.M)[1])
         assert re.search(rf'\[{role}\]="([^"]*)"', sh)[1].split() == want
+
+
+# ---- the token that VMs are moved into a cluster with ----
+
+GUESTS = ["VM.Allocate", "VM.Config.CDROM", "VM.Config.CPU", "VM.Config.Cloudinit", "VM.Config.Disk", "VM.Config.HWType",
+          "VM.Config.Memory", "VM.Config.Network", "VM.Config.Options"]
+
+
+def incoming_acls(world, kind="token"):
+    return {(a["path"], a["roleid"], a["propagate"]) for a in world.state["acls"]
+            if a["type"] == kind and a["ugid"].startswith("overvisor-incoming@pve")}
+
+
+def plan_of(storages, zones=()):
+    return ({("/", "OvervisorIncoming", 0), ("/vms", "OvervisorIncomingGuests", 1)}
+            | {(f"/storage/{s}", "OvervisorIncomingStorage", 1) for s in storages}
+            | {(f"/sdn/zones/{z}", "OvervisorIncomingNet", 1) for z in ("localnetwork", *zones)})
+
+
+@pytest.mark.parametrize("store", ["file", "onepassword"])
+def test_incoming_dry_run_then_full_run_then_nothing_to_change(world, store):
+    opts = ["--storage", "lvm"] + ([] if store == "file" else ["--secret-store", "onepassword", "--vault", "Infra"])
+    out = world.run("incoming", "--dry-run", *opts)
+    assert "would: mint token overvisor-incoming@pve!move" in out and world.changed() == [] and not (world.base / "pve/lab2").exists()
+    out = world.run("incoming", *opts)
+    s = world.state
+    assert {r: sorted(p.split(",")) for r, p in s["roles"].items() if r != "PVEAuditor"} == {
+        "OvervisorIncoming": ["Sys.Audit", "Sys.Incoming"], "OvervisorIncomingGuests": GUESTS,
+        "OvervisorIncomingStorage": ["Datastore.AllocateSpace"], "OvervisorIncomingNet": ["SDN.Use"]}
+    assert "overvisor-incoming@pve" in s["users"] and s["tokens"]["overvisor-incoming@pve"] == {"move": 1}
+    assert incoming_acls(world) == incoming_acls(world, "user") == plan_of(["lvm"])
+    f = world.base / "pve/lab2/incoming-token"
+    assert f.read_text() == SECRET and oct(f.stat().st_mode)[-3:] == "400"
+    assert any(c[-1].endswith(f"install-new {f} 10098 10098 0400'") or f"{f} 10098 10098 0400" in c[-1] for c in world.calls())
+    assert not (world.base / "pve/lab2/pve-root-ca.pem").exists()
+    assert "PASS: 13 privileges" in out
+    assert '"incoming_token_id": "overvisor-incoming@pve!move",\n  "incoming_token_file": "/run/secrets/pve/lab2/incoming-token"' in out
+    assert world.state["op"] == ({} if store == "file" else {"overvisor-pve-incoming-token-lab2": SECRET})
+    out = world.run("incoming", *opts)
+    assert "Nothing to change." in out and world.changed() == []
+
+
+def test_incoming_prints_what_the_registry_accepts(world):
+    from app.clusters import parse_registry
+    out = world.run("incoming", "--storage", "lvm")
+    lines = out[out.index('  "incoming_token_id"'):].split("\n")[:2]
+    e = {"id": "lab2", "endpoints": ["https://10.20.0.21:8006"], "ca": "/a", "read_token_id": "overvisor@pve!console", "read_token_file": "/b",
+         **json.loads("{" + "".join(lines) + "}")}
+    assert parse_registry(json.dumps([e]))[0].incoming_token_id == "overvisor-incoming@pve!move"
+
+
+def test_incoming_takes_away_what_the_run_does_not_name(world):
+    world.set(more=[{"storage": "vmdata", "content": "images"}])
+    world.run("incoming", "--storage", "lvm", "--storage", "vmdata", "--zone", "zonea", "--zone", "zoneb")
+    assert incoming_acls(world) == plan_of(["lvm", "vmdata"], ["zonea", "zoneb"])
+    s = world.state
+    s["roles"]["OvervisorIncomingGuests"] += ",VM.PowerMgmt"
+    for kind, who in (("user", "overvisor-incoming@pve"), ("token", "overvisor-incoming@pve!move")):
+        s["acls"].append({"path": "/", "roleid": "PVEAuditor", "type": kind, "ugid": who, "propagate": 1})
+    world.set(**s)
+    less = ("--storage", "lvm", "--zone", "zonea", "--zone", "localnetwork")
+    dry = world.run("incoming", "--dry-run", *less)
+    assert "after a real run the token does not have any more: Datastore.AllocateSpace on /storage/vmdata" in dry and world.changed() == []
+    out = world.run("incoming", *less)
+    assert "set role OvervisorIncomingGuests exactly" in out and "remove ACL / PVEAuditor" in out
+    assert "remove ACL /storage/vmdata OvervisorIncomingStorage" in out and "no disk can be moved there any more" in out
+    assert "remove ACL /sdn/zones/zoneb OvervisorIncomingNet" in out and "no network card can be moved there any more" in out
+    assert "PASS" in out and "mint token" not in out
+    assert incoming_acls(world) == incoming_acls(world, "user") == plan_of(["lvm"], ["zonea"])
+    assert "VM.PowerMgmt" not in world.state["roles"]["OvervisorIncomingGuests"]
+
+
+def test_incoming_leaves_the_other_identities_alone(world):
+    world.run("read")
+    world.run("ops")
+    others = [a for a in world.state["acls"]]
+    world.run("incoming", "--storage", "lvm")
+    assert [a for a in world.state["acls"] if not a["ugid"].startswith("overvisor-incoming@")] == others
+    assert "Nothing to change." in world.run("ops") and "Nothing to change." in world.run("read")
+
+
+def test_incoming_fails_on_any_other_right(world):
+    world.set(extra="VM.PowerMgmt")
+    out = world.run("incoming", "--storage", "lvm", ok=False)
+    assert "not expected: VM.PowerMgmt on /" in out and not (world.base / "pve/.records/lab2").exists()
+    # a right that another path may have is not allowed on this one
+    world.set(extra="VM.Allocate")
+    assert "not expected: VM.Allocate on /" in world.run("incoming", "--storage", "lvm", ok=False)
+
+
+def test_incoming_failure_after_minting_removes_the_token(world):
+    world.set(fail="write")
+    out = world.run("incoming", "--storage", "lvm", ok=False)
+    assert "was removed again" in out and world.state["tokens"]["overvisor-incoming@pve"] == {}
+
+
+@pytest.mark.parametrize("opts, why", [
+    (("--storage", "nope"), "has no storage nope"), (("--storage", "local"), "does not take disks"),
+    (("--storage", "lvm", "--zone", "nope"), "has no SDN zone nope")])
+def test_incoming_refuses_what_the_cluster_does_not_have(world, opts, why):
+    out = world.run("incoming", *opts, ok=False)
+    assert why in out and world.changed() == []
+
+
+@pytest.mark.parametrize("kind, opts, why", [
+    ("incoming", (), "--storage is required"), ("incoming", ("--storage", "a b"), "is not a storage name"),
+    ("incoming", ("--storage", "lvm,san"), "is not a storage name"), ("incoming", ("--storage", "lvm", "--zone", "../x"), "is not a zone name"),
+    ("incoming", ("--storage", "lvm", "--node-config"), "is for ops"), ("incoming", ("--storage", "lvm", "--force"), "--force is for read"),
+    ("incoming", ("--storage", "lvm", "--rotate"), "is for pbs"), ("read", ("--storage", "lvm"), "is for incoming"),
+    ("ops", ("--zone", "zonea"), "is for incoming")])
+def test_incoming_options_are_checked_before_any_host(world, kind, opts, why):
+    assert why in world.run(kind, *opts, ok=False) and world.calls() == []
+
+
+def test_incoming_on_the_default_cluster_makes_no_directory(world):
+    d = ("--default-cluster", "lab2", "--default-cluster-uuid", UUID)
+    world.run("ops", *d)
+    out = world.run("incoming", *d, "--storage", "lvm")
+    assert (world.base / "pve/incoming-token").read_text() == SECRET and not (world.base / "pve/lab2").exists()
+    assert '"incoming_token_file": "/run/secrets/pve/incoming-token"' in out
+    assert "--default-cluster lab2" in world.run("ops", ok=False)   # still refused, not reminted

@@ -369,6 +369,7 @@ class WriteHelpers:
     invalidate_guest: Callable[[int | None], None]
     path_vm: Callable[[str, str], tuple[str, int]]
     identity: Callable[[Request], Identity]
+    writes_reason: Callable[[], str]
     ctx: WriteContext  # OPS-01 reads the settings, clients, cache, auditor and clocks through this
 
 
@@ -822,7 +823,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
 
     return WriteHelpers(write_gate=write_gate, check_gate=check_gate, audited=audited, guest=guest,
                         fresh_resources=fresh_resources, config=config, confirm_name=confirm_name,
-                        task_answer=task_answer, invalidate_guest=invalidate_guest, path_vm=path_vm, identity=identity, ctx=ctx)
+                        task_answer=task_answer, invalidate_guest=invalidate_guest, path_vm=path_vm, identity=identity, writes_reason=writes_reason, ctx=ctx)
 
 
 def reasons_text(v: Any) -> list[str]:

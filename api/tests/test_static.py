@@ -75,7 +75,8 @@ def test_every_call_in_pve_ops_goes_through_the_audited_wrapper():
     authed = [fn.name for fn in ast.walk(tree) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
               for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "_send_authed"]
     # UI-02b: + backup_content, the content=backup listing (the read token cannot see backups): GET, one path
-    assert sorted(authed) == ["backup_content", "call", "migrate_precondition"]
+    # + reach: does a node reach an address of another cluster in clusters.json: GET, one path
+    assert sorted(authed) == ["backup_content", "call", "migrate_precondition", "reach"]
     call = next(fn for fn in ast.walk(tree) if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "call")
     assert "isinstance(record, AuditRecord)" in ast.unparse(call) and "record.finished" in ast.unparse(call)
     # The unaudited exception is read only: GET, on the migrate path only (review L1).
@@ -92,7 +93,9 @@ def test_every_call_in_pve_ops_goes_through_the_audited_wrapper():
             assert "._send(" not in text and "_http.request" not in text, p
     from app.pve_ops import PveOpsClient
     assert {n for n in vars(PveOpsClient) if not n.startswith("_")} == {"call", "migrate_precondition", "aclose",
-                                                                         "upload", "console", "backup_content"}
+                                                                         "upload", "console", "backup_content", "reach", "remote_migrate"}
+    reach = ast.unparse(next(fn for fn in ast.walk(tree) if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "reach"))
+    assert "self._send_authed('GET', path, " in reach and "REACH_PATH.fullmatch(path)" in reach and "endpoint not in self.move_targets" in reach
     assert "_send_authed(" not in "".join(p.read_text() for p in _py_sources() if p.name != "pve_ops.py")
     # OPS-01: the upload and the console socket need an open audit record too, checked before anything else
     for name in ("upload", "console"):
@@ -201,6 +204,9 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         "/api/v1/network/sdn", "/api/v1/network/sdn/dry-run/{node}",
         # FW-01 phase 3: who uses the objects of the cluster, and what a group's rule may name
         "/api/v1/firewall/objects", "/api/v1/firewall/choices", "/api/v1/firewall/doors", "/api/v1/firewall/watch"]}
+    # moving a VM to another cluster (app/moves.py); the plan changes nothing
+    move = {("/api/v1/vms/{node}/{vmid}/move/targets", ("GET",)), ("/api/v1/vms/{node}/{vmid}/move/plan", ("POST",)),
+            ("/api/v1/vms/{node}/{vmid}/move", ("POST",)), ("/api/v1/vms/{node}/{vmid}/moved", ("GET",))}
     writes = {
         ("/api/v1/vms/{node}/{vmid}/power", ("POST",)),
         ("/api/v1/vms/{node}/{vmid}/snapshots", ("POST",)),
@@ -258,7 +264,7 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         ("/api/v1/me/sshkeys", ("POST",)),
         ("/api/v1/me/sshkeys/{key_id}", ("DELETE",)),
     }
-    assert routes == reads | writes | OPS01_READS | OPS01_WRITES | BAL01 | FW01_WRITES | FW03_WRITES | FW04_WRITES | NET02 | SDN02
+    assert routes == reads | writes | move | OPS01_READS | OPS01_WRITES | BAL01 | FW01_WRITES | FW03_WRITES | FW04_WRITES | NET02 | SDN02
 
 
 # FW-01 phase 2 (app/fwwrite.py): a guest's firewall; `check` changes nothing (a POST with a body, behind its own gate)

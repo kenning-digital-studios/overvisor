@@ -118,8 +118,6 @@ export const fixturesAdapter = {
     const c = await loadCapture()
     return give({ at: liveAtOf(c), label: '10:00 UTC example data', resources: c.cluster_resources ?? [], guests: c.guests ?? {}, nodes: c.nodes ?? {} })
   },
-  // The example data is a single cluster with no PDM remotes.
-  getRemotes: () => Promise.resolve([]),
   // VM-01: the example data has the bridges and storages; it has no CPU models, machine types, mappings, ISO lists or
   // pending changes, and nothing can be changed in this build anyway, so those lists are empty.
   getCpuModels: () => Promise.resolve([]),

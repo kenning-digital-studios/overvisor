@@ -468,6 +468,19 @@ scripts/deploy.sh --check                                                       
 **Turning on changes** (Ask first): set `OV_WRITES=yes`, do the `ops` part of step 6, run the
 `clusters.json` block of step 8 again (only this block: the others overwrite your own edits), then `docker compose up -d --force-recreate overvisor-api`.
 
+**Moving VMs between clusters** (optional, Ask first: creates a user and a token in Proxmox). Only with several clusters in `clusters.json`
+([`docs/DEPLOY.md`](DEPLOY.md) §18), and only for a cluster that VMs may move **into**. This token is sent to a node of the other cluster: read "Moving a VM to another cluster" in
+[`docs/SECURITY.md`](SECURITY.md) first. Replace `acme-lab`, the node's address and `local-lvm` with yours:
+
+```bash
+cd /opt/overvisor
+scripts/overvisor-token.sh incoming --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host local --storage local-lvm --dry-run
+scripts/overvisor-token.sh incoming --cluster-id acme-lab --pve-host root@10.20.0.21 --app-host local --storage local-lvm
+```
+
+The real run must print `PASS`. It writes `incoming-token` beside the other two token files, with the same owner and mode, and prints two lines for that cluster's entry in `clusters.json`
+([`docs/CONFIG.md`](CONFIG.md)). Then `docker compose up -d --force-recreate overvisor-api`.
+
 **Backup copies** (optional, Ask first: creates a user and a token on the backup server). If a Proxmox Backup Server copies your backups to a
 second place, Overvisor can show for every guest whether its copy is current. Replace `10.20.0.44` with the backup server's IP address (root must
 be reachable there with your SSH key), and `pbs-a` with a short id of your choice (a letter first, then a-z, 0-9 and -):
@@ -500,7 +513,7 @@ connected, run its command above with `--remove`. Then, as root on one Proxmox n
 then the tokens, then the users. Once a token is gone, its permissions can no longer be removed by name.
 
 ```bash
-for id in overvisor@pve overvisor-ops@pve; do          # the read and the ops identity, each with its token
+for id in overvisor@pve overvisor-ops@pve overvisor-incoming@pve; do   # the read, ops and incoming identity
   pveum acl list --output-format json | ID=$id perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) {
       print "$_->{path} $_->{roleid} --$_->{type}s $_->{ugid}\n" if $_->{ugid} =~ /^\Q$ENV{ID}\E(!|\z)/ }' |
     while read -r path role kind who; do pveum acl delete "$path" --roles "$role" "$kind" "$who" </dev/null; done
@@ -510,6 +523,7 @@ pveum acl list | grep overvisor || echo "ok: no permissions left"
 
 **Only after that `ok`** delete each token and then its user: deleting the user alone leaves the token's secret line on the node, in
 `/etc/pve/priv/token.cfg`. The roles `OvervisorOps`, `OvervisorCluster` and `OvervisorIsoAdmin` stay unless you delete them too. If changes were never on, there is no second user and there are no roles.
+The last three lines are only for a cluster that VMs could be moved into.
 
 ```bash
 pveum user token remove overvisor@pve console
@@ -517,6 +531,9 @@ pveum user delete overvisor@pve
 pveum user token remove overvisor-ops@pve console
 pveum user delete overvisor-ops@pve
 for r in OvervisorOps OvervisorCluster OvervisorIsoAdmin; do pveum role delete $r; done
+pveum user token remove overvisor-incoming@pve move
+pveum user delete overvisor-incoming@pve
+for r in OvervisorIncoming OvervisorIncomingGuests OvervisorIncomingStorage OvervisorIncomingNet; do pveum role delete $r; done
 ```
 
 **Check:** `pveum user list` prints no `ignore invalid acl token`. If it does, a token or user was deleted before its permissions. Proxmox drops such a line

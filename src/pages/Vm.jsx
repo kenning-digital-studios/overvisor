@@ -28,6 +28,7 @@ import HardwareTable, { rowPanelKinds, tableRows } from '../components/HardwareT
 import HealthBar, { STATE_TEXT } from '../components/HealthBar'
 import Menu from '../components/Menu'
 import { Chip } from '../components/NodeGuests'
+import { Commands } from '../components/MoveResult'
 import MigrateDialog from '../components/MigrateDialog'
 import ConvertTemplateForm, { convertReason } from '../components/prov/ConvertTemplate'
 import ConvertToVmForm, { convertToVmReason } from '../components/prov/ConvertToVm'
@@ -53,6 +54,7 @@ import { formatBytes, formatDuration, formatPct, splitTags } from '../lib/format
 import { STATE_LABEL } from '../lib/health'
 import { fmtMiB, pendingChanges } from '../lib/hw'
 import { seeTask } from '../lib/taskStore'
+import { movedChip } from '../lib/moves'
 import { ctTaskWords, runningSince } from '../lib/tasks'
 import { formatTimestamp } from '../lib/time'
 import { usePanelRoute } from '../lib/usePanelRoute'
@@ -284,6 +286,10 @@ export default function Vm() {
     return () => clearTimeout(t)
   }, [heldNow, reading, readAgain, answer, noAnswer, noRefresh])  // each answer starts it anew
   const template = !!guest?.template
+  // The original of a VM that moved to another cluster stays here, stopped and locked
+  const wasMoving = IS_LIVE && isVm && !!detail.own && detail.data?.config?.lock === 'migrate'
+  const movedQ = useAsync(() => (wasMoving && guest ? ops.moved(guest.node, vmid) : Promise.resolve(null)), [guest?.node, vmid, wasMoving])
+  const gone = wasMoving && movedQ.own ? movedChip(movedQ.data) : null
   // Pending changes (VM-01): the header's chip, the Hardware tab and the panels.
   const pendingQ = useAsync(() => (guest && !template && (IS_LIVE || !isVm) ? getPending(guest.node, vmid) : Promise.resolve({ rows: [], digest: null })), [guest?.node, vmid, isVm, template])
   const pendingRows = pendingQ.own ? pendingQ.data?.rows : null  // never the previous guest's
@@ -383,7 +389,7 @@ export default function Vm() {
   const whyNot = (a) => (ctInfo ? ctWhy(a.id) : states[a.id].reason)
     ?? (a.id === 'console' && !IS_LIVE ? 'Prototype data: there is no VM to connect to' : null)
     ?? (a.confirm && a.confirm !== 'dialog' && !gate.allowed ? gate.reason : null)
-  const extraWhy = (a) => (a.confirm && a.confirm !== 'dialog' && !gate.allowed ? gate.reason : null)
+  const extraWhy = (a) => (a.id === 'start' && gone && movedQ.data?.there !== false ? gone.text : null) ?? (a.confirm && a.confirm !== 'dialog' && !gate.allowed ? gate.reason : null)
   // UI-07 review S1: once open, the panel stays until the person closes it. If the VM stops meanwhile it keeps the
   // reason and Connect again (gated by Console's own `running`); the console's reasons only stop it opening.
   // Re-review R1: and only on the guest it was opened for (the reset above closes it when the guest changes).
@@ -664,6 +670,7 @@ export default function Vm() {
           {kind === 'vm' && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium font-mono tabular-nums dark:bg-white/5 dark:ring-1 dark:ring-white/10">VMID {vmid}</span>}
           <StatusBadge status={vm.status} />
           {config?.lock && <Chip tone="amber" testid="vm-lock">{config.lock}</Chip>}
+          {gone && <Link to={gone.href} className={`inline-flex rounded-md hover:underline ${focusRing}`}><Chip tone={gone.tone} testid="vm-moved">{gone.text}</Chip></Link>}
           <AlertBadge vmid={vmid} />
           <span className="text-sm" data-testid="vm-node">on <Link to={`/nodes/${guest.node}`} className="font-mono font-medium hover:underline">{guest.node}</Link> <span className={`hidden sm:inline ${muted}`}>· cluster {data.cluster}</span></span>
           <CtChips ct={ct} template={kind === 'ct' && template} />
@@ -698,6 +705,7 @@ export default function Vm() {
             {barWhy.map((x, i) => <span key={x.id}>{i ? ' · ' : ''}<span id={`vm-why-${x.id}`} data-why={x.id}>{x.label}: {x.why}</span></span>)}
           </p>
         )}
+        {gone?.remove && <Commands label="Delete the original: shell of" node={guest.node} cluster={data.cluster} lines={gone.remove} testid="vm-moved-remove" />}
         {ctInfo?.state === 'unreadable' && <CtUnreadable why={ctInfo.why} />}
         {!template && kind === 'vm' && isTemplateBuild(tags) && <TemplateBuildBanner vm={vm} ostype={config?.ostype} onConvert={() => openPanel('convert')} />}
         {inline && <PowerInline key={`${vmid}-${inline.id}`} action={inline} vm={vm} onDone={() => setDialog(null)} />}

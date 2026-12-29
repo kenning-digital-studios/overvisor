@@ -32,11 +32,18 @@ ENV_NAME = re.compile(r"^\w+\Z", re.ASCII)
 LOG_VALUE = re.compile(r"""((?:^|[^\w/]|\x1b\[[0-9;]*m)(?:lxc\.[^\s:=]*|env["']?)\s*[:=]"""
                        r"""|unable to parse (?:config\s*:|value of '.*?'\s*-)).*""", re.IGNORECASE | re.DOTALL)
 HIDDEN = "(value hidden)"
+# - "tunnel command '{…}' failed": a move to another cluster that fails writes the VM's whole config there, with its password's hash, its notes and its SSH keys.
+#   Up to the last "}' failed" of the text, because a value can hold a "}'"; a text that was cut off has none, then all of it.
+TUNNEL = re.compile(r"""(tunnel command\s*['"]?)\{(?:.*\}(?=['"]\s*failed\b)|.*)""", re.IGNORECASE | re.DOTALL)
+# - an API token's secret, after "user@realm!name=" or "PVEAPIToken=", also URL-encoded; and a ticket. A user begins where a word does: tried from every letter,
+#   a long word would take time with the square of its length.
+TOKEN = re.compile(r"""((?<![\w.+-])[\w.+-]+(?:@|%40)[\w.-]+(?:!|%21)[\w.-]+(?:=|%3D)|(?:PVE)?APIToken\s*(?:[=:]|%3D)\s*(?![\w.+-]+(?:@|%40))|\bPVE[A-Z]*:[^\s:]+:(?=[0-9A-F]{8}:))[^\s,;&'"]+""", re.IGNORECASE)
 
 
 def log_line(text: Any) -> Any:
-    """A text of a task as it may be shown (rule 10): its log line, status or exit status up to the first value."""
-    return LOG_VALUE.sub(rf"\1 {HIDDEN}", text) if isinstance(text, str) else text
+    """A text of a task as it may be shown (rule 10): its log line, status or exit status up to the first value, without a
+    config that a move to another cluster wrote into it, and without the secret of a token."""
+    return LOG_VALUE.sub(rf"\1 {HIDDEN}", TOKEN.sub(rf"\1{HIDDEN}", TUNNEL.sub(r"\1{…}", text))) if isinstance(text, str) else text
 
 
 def _secret(key: str) -> bool:

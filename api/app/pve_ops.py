@@ -12,6 +12,8 @@
 - One exception, read only: `migrate_precondition` sends `GET /nodes/{node}/{qemu|lxc}/{vmid}/migrate` (the migrate dialog's
   check). apidoc requires VM.Migrate on /vms/{vmid} for it, which the read token (PVEAuditor) does not have, so it
   uses this token; it is GET only, on that one path, and not audited (it changes nothing).
+- `reach` is a second one: does a node reach an address of another cluster in clusters.json?
+- `remote_migrate` is a `call` whose body holds the token of another cluster (app/moves.py).
 - OPS-01 adds two more ways out, both needing an open AuditRecord like `call`: `upload` (an ISO or template streamed
   as multipart to `storage/{s}/upload`, never held in memory) and `console` (the websocket to `vncwebsocket`, wrapped
   in ConsoleSocket so nothing outside this module touches the connection). vncproxy, vncwebsocket and upload have no
@@ -30,7 +32,7 @@ import ssl
 import time
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Callable
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 import websockets
@@ -51,6 +53,7 @@ SAFE_TEXT = re.compile("^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029]{0,81
 MULTILINE_KEYS = frozenset({"description", "ssh-public-keys"})  # `description` of a guest and a snapshot; one key per line (LXC-01: lxcpolicy reads each)
 # UI-02b: GET storage/{s}/content?content=backup, the one other read made with the ops token (below).
 BACKUP_CONTENT_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/content\Z")
+REACH_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/query-url-metadata\Z")
 MIGRATE_CHECK_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:qemu|lxc)/[0-9]{3,9}/migrate\Z")
 UPLOAD_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/upload\Z")
 CONSOLE_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:qemu|lxc)/[0-9]{3,9}/vncwebsocket\Z")
@@ -68,6 +71,10 @@ SDN_SUBNET_PATH = re.compile(r"^/cluster/sdn/vnets/[A-Za-z][A-Za-z0-9]{1,7}/subn
 # DELETE storage/{s}/content/{volume}: the volume ID percent-encoded into one path segment (OPS-01).
 VOLUME_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/content/"
                          r"[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]%3A(iso|vztmpl)%2F[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\Z")
+
+
+# Proxmox's proxy passed the request on and got no answer from the node. Not 595: it could not connect, so nothing was passed on
+PROXY_LOST = frozenset({502, 503, 504, 596, 597, 598, 599})
 
 
 class PveWriteUncertain(PveUnreachable):
@@ -110,6 +117,26 @@ def _clip(v: Any, n: int = 300) -> str:
     return "".join(ch for ch in s if ch.isprintable())[:n].strip()
 
 
+@dataclass(frozen=True)
+class MoveTo:
+    """Where a VM goes: an address of clusters.json, the certificate it showed after it was verified, and the token of that cluster, by the name of its file."""
+    endpoint: str
+    fingerprint: str
+    token_id: str
+    token_file: str
+
+
+FINGERPRINT_RE = re.compile(r"^[0-9A-F]{2}(?::[0-9A-F]{2}){31}\Z")
+MAP_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}\Z")
+
+
+def _pairs(m: dict[str, str]) -> str:
+    """Always source:target for each one. A single name, or `1`, would be Proxmox's "everything"."""
+    if not m or not all(MAP_ID_RE.fullmatch(x) for pair in m.items() for x in pair):
+        raise ValueError("not a map of storages or bridges")
+    return ",".join(f"{a}:{b}" for a, b in sorted(m.items()))
+
+
 class PveOpsClient:
     def __init__(
         self,
@@ -135,6 +162,7 @@ class PveOpsClient:
         self._tls = tls
         self.__secret = token_secret
         self._file_warned = False
+        self.move_targets: frozenset[str] = frozenset()  # the addresses of the other clusters in clusters.json (app/moves.py): no other is ever named to a node
         self._http = httpx.AsyncClient(
             verify=tls,
             timeout=httpx.Timeout(connect=connect_timeout, read=read_timeout, write=read_timeout, pool=connect_timeout),
@@ -193,6 +221,18 @@ class PveOpsClient:
             form["target"] = target
         return await self._send_authed("GET", path, form)
 
+    async def reach(self, node: str, endpoint: str) -> str:
+        """What `node` says when it opens `endpoint`, an address of another cluster in clusters.json: Proxmox's own words. Read only, not audited.
+        GET …/query-url-metadata (Sys.AccessNetwork, which the read token does not have), only this path and only such an address. It sends no token there."""
+        path = f"/nodes/{node}/query-url-metadata"
+        if not REACH_PATH.fullmatch(path) or endpoint not in self.move_targets:
+            raise ValueError("unsafe request")
+        try:
+            await self._send_authed("GET", path, {"url": f"{endpoint}/", "verify-certificates": "0"})
+        except PveWriteRefused as e:
+            return e.message
+        return ""
+
     async def backup_content(self, node: str, storage: str, vmid: int | None = None) -> Any:
         """UI-02b: GET …/storage/{storage}/content?content=backup[&vmid=]: read only, not audited (as the migrate check).
 
@@ -244,6 +284,25 @@ class PveOpsClient:
         form = form_of(params)
         check_call(method, path, form)  # LXC-01, rule 4: the calls about containers are a fixed list
         return await self._send_authed(method, path, form, only)
+
+    async def remote_migrate(self, record: AuditRecord, node: str, vmid: int, to: MoveTo, target_vmid: int, *, storages: dict[str, str], bridges: dict[str, str],
+                             online: bool, delete: bool, only: str | None = None) -> Any:
+        """POST …/qemu/{vmid}/remote_migrate: Proxmox copies the VM to another cluster. The one request that carries another cluster's token: its secret is read
+        from the file now, goes into this body and nowhere else, and an answer that repeats it is cut. `only`: the node's own address, when it is known."""
+        self._check_record(record)
+        if to.endpoint not in self.move_targets or not FINGERPRINT_RE.fullmatch(to.fingerprint):
+            raise ValueError("unsafe request")
+        u = urlsplit(to.endpoint)
+        secret = read_token(to.token_file)
+        try:
+            return await self.call(record, "POST", f"/nodes/{node}/qemu/{vmid}/remote_migrate", {
+                "target-endpoint": f"host={u.hostname},port={u.port},apitoken=PVEAPIToken={to.token_id}={secret},fingerprint={to.fingerprint}", "target-vmid": target_vmid,
+                "target-storage": _pairs(storages), "target-bridge": _pairs(bridges), "online": online, "delete": delete}, only=only)
+        except PveWriteRefused as e:
+            if e.status in PROXY_LOST:
+                raise PveWriteUncertain("Proxmox's proxy lost the VM's node: the move may have begun", e.status) from None
+            errors = {k: "not accepted" if k == "target-endpoint" else v.replace(secret, "…") for k, v in e.errors.items()}
+            raise PveWriteRefused(e.status, e.message.replace(secret, "…"), errors) from None
 
     async def _send(self, method: str, path: str, form: dict[str, str], only: str | None = None,
                     upload: tuple[str, int, AsyncIterator[bytes]] | None = None, prefer: str | None = None) -> Any:

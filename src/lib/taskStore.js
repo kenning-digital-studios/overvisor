@@ -49,7 +49,7 @@ function onJobEnded(j) {
   if (!j.mine) return
   const tone = j.phase === 'ok' ? 'ok' : j.phase === 'warnings' ? 'warn' : 'error'
   const failed = (j.chains ?? []).flatMap((c) => c.steps.filter((s) => s.status === 'failed').map((s) => `${c.name}: ${s.detail ?? s.label}`))
-  toast({ tone, title: `${j.title}: ${RESULT_TEXT[j.phase]}`, body: failed[0], job: j.id })
+  toast({ tone, title: `${j.title}: ${RESULT_TEXT[j.phase]}`, body: (j.phase !== 'ok' && j.source?.outcome?.text) || failed[0], job: j.id })
 }
 
 function onEnded(e) {
