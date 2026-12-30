@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from '../lib/router'
 import { JobSteps, StepIcon, stepLook } from '../components/prov/JobSteps'
+import JobStop from '../components/JobStop'
 import { MoveOutcome } from '../components/MoveResult'
 import { TaskLogDialog } from '../components/TaskTray'
 import { Loading, PageError, card, focusRing, muted } from '../components/ui'
@@ -41,6 +42,7 @@ export default function Job() {
           <StepIcon status={job.status === 'interrupted' ? 'interrupted' : job.status} className="h-6 w-6" />
           <h1 className="text-2xl font-semibold">{job.title}</h1>
           <span className="text-sm font-medium" data-testid="job-status" aria-live="polite">{stepLook(job.status).text}</span>
+          <JobStop job={job} className="ml-auto" />
         </div>
         <div role="progressbar" aria-label="Progress" aria-valuenow={running ? p.pct : 100} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
           <span className={`block h-full ${job.phase === 'failed' ? 'bg-rose-600' : 'bg-cobalt dark:bg-cobalt-soft'}`} style={{ width: `${running ? p.pct : 100}%` }} />

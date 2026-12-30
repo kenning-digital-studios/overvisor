@@ -37,6 +37,7 @@ import { createLxc01 } from './mock-lxc01.mjs'
 import { createLxc02 } from './mock-lxc02.mjs'
 import { createLxc04 } from './mock-lxc04.mjs'
 import { createMig02 } from './mock-mig02.mjs'
+import { createImp01 } from './mock-imp01.mjs'
 import { setSite } from '../src/lib/site.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -688,6 +689,8 @@ function api(req, res, url, body) {
   const mv = mig02.handle(S, req, path, body) // to another cluster: mock-mig02.mjs
   if (mv?.drop) return cut()
   if (mv) return send(mv.status, mv.body)
+  const im = imp01.handle(S, req, path, url.searchParams, body) // import: mock-imp01.mjs
+  if (im) return send(im.status, im.body)
   const p = provRoute(S, req, path, url.searchParams, body)
   if (p) return send(p.status, p.body)
   const w = path === '/me' || path.startsWith('/tasks') || req.method !== 'GET' || /\/migrate$/.test(path) ? writeRoute(S, req, path, url.searchParams, body) : undefined
@@ -714,6 +717,7 @@ const ops01 = createOps01({ root, F, resources, capture, guestState, startTask, 
 const lxc02 = createLxc02({ root, F, resources, startTask, haStatusOf, sessionResources, ops01, OPS_USER, toTemplate: (...a) => lxc04.convert(...a) })
 const lxc04 = createLxc04({ root, F, resources, sessionResources, startTask, ops01, prov: provRoute, add: lxc02.add, OPS_USER })
 const mig02 = createMig02({ ME, guestState, sessionResources, resources, prov: provRoute })
+const imp01 = createImp01({ F, ops01, ME, prov: provRoute, startTask, sessionResources })
 
 const server = createServer((req, res) => {
   if (CLOCK_OFFSET) res.setHeader('date', new Date(Date.now()).toUTCString()) // Node writes the real time there, and the page takes the API's clock from it (netwatch.js)
@@ -796,6 +800,7 @@ const server = createServer((req, res) => {
     S.agent[Number(url.searchParams.get('vmid'))] = url.searchParams.get('reason') || undefined
     return json({ ok: true })
   }
+  if (url.pathname === '/__mock/imp01') return json(imp01.hook(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/mig02') return json(mig02.hook(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/firewall') return json(fw02.hook(sessionOf(req), url.searchParams)) // FW-01 phase 2: see mock-fw02.mjs
   if (url.pathname === '/__mock/network') { // NET-01

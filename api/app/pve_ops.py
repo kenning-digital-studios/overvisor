@@ -14,7 +14,7 @@
   uses this token; it is GET only, on that one path, and not audited (it changes nothing).
 - `reach` is a second one: does a node reach an address of another cluster in clusters.json?
 - `remote_migrate` is a `call` whose body holds the token of another cluster (app/moves.py).
-- OPS-01 adds two more ways out, both needing an open AuditRecord like `call`: `upload` (an ISO or template streamed
+- OPS-01 adds two more ways out, both needing an open AuditRecord like `call`: `upload` (an ISO, template or import file streamed
   as multipart to `storage/{s}/upload`, never held in memory) and `console` (the websocket to `vncwebsocket`, wrapped
   in ConsoleSocket so nothing outside this module touches the connection). vncproxy, vncwebsocket and upload have no
   `proxyto` in apidoc, so they go to the node's own endpoint (`only=` / `prefer=`).
@@ -57,7 +57,7 @@ REACH_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/query-url-metada
 MIGRATE_CHECK_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:qemu|lxc)/[0-9]{3,9}/migrate\Z")
 UPLOAD_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/upload\Z")
 CONSOLE_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:qemu|lxc)/[0-9]{3,9}/vncwebsocket\Z")
-UPLOAD_FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\Z")  # what may go into the multipart header
+UPLOAD_FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+=-]{0,250}\Z")  # what may go into the multipart header
 VNC_TICKET = re.compile(r"^[!-~]{1,512}\Z")  # printable ASCII, no space (apidoc: maxLength 512)
 # FW-01: …/firewall/ipset/{name}/{cidr}: the address, network or alias percent-encoded into one path segment. Never `.` or
 # `..`: httpx takes those out of the path, and the call would name the set.
@@ -70,7 +70,8 @@ HA_SID_PATH = re.compile(r"^/cluster/ha/resources/(?:vm:[0-9]{3,9}(/migrate|/rel
 SDN_SUBNET_PATH = re.compile(r"^/cluster/sdn/vnets/[A-Za-z][A-Za-z0-9]{1,7}/subnets/[A-Za-z][A-Za-z0-9]{1,7}-[0-9a-f.:]{2,39}-[0-9]{1,3}\Z")
 # DELETE storage/{s}/content/{volume}: the volume ID percent-encoded into one path segment (OPS-01).
 VOLUME_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/content/"
-                         r"[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]%3A(iso|vztmpl)%2F[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\Z")
+                         r"[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]%3A(?:(iso|vztmpl)%2F[A-Za-z0-9][A-Za-z0-9._+-]{0,250}"
+                         r"|import%2F(?:[A-Za-z0-9._-]|%2B|%3D){1,250}\.(?:ova|qcow2|raw|vmdk))\Z")
 
 
 # Proxmox's proxy passed the request on and got no answer from the node. Not 595: it could not connect, so nothing was passed on

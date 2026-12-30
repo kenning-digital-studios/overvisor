@@ -39,12 +39,13 @@ and the Realm.* privileges, and no ACL is placed on `/access` or below it. The s
 |---|---|---|---|
 | `/vms` | OvervisorOps | yes | every `/vms/{vmid}` check below |
 | `/storage/<name>`, one line per storage whose content includes images, rootdir, iso, vztmpl, backup, import or snippets | OvervisorOps | yes | disk allocation, backups, ISO/template upload and download |
-| `/storage/<name>` for each storage with iso or vztmpl content (for example `local`) | OvervisorIsoAdmin | yes | deleting ISOs and templates (OPS-01) |
+| `/storage/<name>` for each storage with iso or vztmpl content (for example `local`) | OvervisorIsoAdmin | yes | deleting ISOs and templates (OPS-01), and import files on these storages |
 | `/sdn/zones/localnetwork` | OvervisorOps | yes | SDN.Use on the bridges a NIC uses (create, clone, edit network) |
 | `/mapping` | OvervisorOps | yes | Mapping.Use on `/mapping/pci/<id>` and `/mapping/usb/<id>` |
 | `/nodes` | OvervisorOps | yes | Sys.PowerMgmt (node reboot/shutdown), Sys.AccessNetwork (download-url), Sys.Audit (disks, other users' tasks) |
 | `/nodes` | OvervisorNode, only with `--node-config` | yes | Sys.Modify on every node: staging, throwing away and applying a change of its network (NET-01) |
 | `/sdn` | OvervisorSdn, only with `--sdn-config` | yes | SDN.Allocate on all of SDN: its lock, staging, throwing away and applying (SDN-01) |
+| `/storage/<ESXi storage>`, **optional, by hand** | OvervisorIsoAdmin | yes | import of VMs from that ESXi host (see "Import from an ESXi host") |
 | `/` | OvervisorCluster | **no** | HA (Sys.Console on `/`), maintenance mode and SMART (Sys.Modify and Sys.Audit on `/`) |
 
 Storages with content `none` get nothing. The script reads the storage list when it runs: run it again after adding a
@@ -175,6 +176,77 @@ No new role, privilege or ACL. `GET /api/v1/nodes/updates` reads with the **read
 | `GET nodes/{node}/apt/update`, `GET nodes/{node}/apt/versions` | Sys.Audit | `/nodes/{node}` |
 | `GET nodes/{node}/tasks?typefilter=aptupdate&limit=1` | Sys.Audit, to see tasks of other users | `/nodes/{node}` |
 | `GET cluster/status`, `GET cluster/ha/status/current` | Sys.Audit | `/` |
+
+## Import of VMs
+
+Import from a file needs no new role, privilege or ACL. Import from an ESXi host needs one optional ACL, below.
+
+### What is read
+
+Both routes are for viewers and use the **read** token.
+
+| Overvisor route | Proxmox call | Privilege (apidoc) | Path |
+|---|---|---|---|
+| `GET /nodes/{node}/storage/{s}/content?content=import` | `GET nodes/{node}/storage/{s}/content?content=import` | Datastore.Audit or AllocateSpace | `/storage/{s}` |
+| `GET /nodes/{node}/storage/{s}/import?volume=` | the list above; for an OVA or ESXi VM `GET nodes/{node}/storage/{s}/import-metadata?volume=` | read access to the volume (apidoc names no privilege; PVEAuditor's Datastore.Audit) | `/storage/{s}` |
+| | for an OVA also `GET nodes/{node}/storage?content=images`, to name the working storages | Datastore.Audit or AllocateSpace | `/storage/<s>` |
+
+### Planning and importing
+
+For admins. The plan changes nothing and reads with the read token; the import makes the same checks again and then makes one change with the ops token.
+
+| Overvisor route | Proxmox call | Token | Privilege (apidoc) | Path |
+|---|---|---|---|---|
+| `POST /imports/plan`, `POST /imports` | the calls above; `GET cluster/resources`, `cluster/ha/status/current`, `storage`, `pools`, `cluster/nextid`, `nodes/{node}/storage`, `nodes/{node}/network` | read | those of PVEAuditor on `/` | |
+| `POST /imports` | `POST nodes/{node}/qemu` with `import-from` in each disk, and `import-working-storage` for an OVA | ops | VM.Allocate | `/vms/{vmid}` (or `/pool/{pool}`) |
+| | the file it reads | ops | Datastore.Audit or AllocateSpace | `/storage/<source>` |
+| | the new disks (also the EFI disk and the TPM) and the unpacked OVA | ops | Datastore.AllocateSpace | `/storage/<target>`, `/storage/<working>` |
+| | each network card | ops | SDN.Use | `/sdn/zones/localnetwork/<bridge>` |
+
+The VM is not started, and Overvisor removes nothing when it fails.
+
+### Import from an ESXi host
+
+Optional, only for who wants to import from an ESXi host. A disk of a VM on an ESXi host belongs to no VM, and Proxmox asks for **Datastore.Allocate on
+that storage** to import it. The token scripts do not grant it there. Without it Proxmox refuses the import, and Overvisor says so.
+
+Give the existing role `OvervisorIsoAdmin` on that one storage, to the write user **and** its token (with privsep the token has only what both were given).
+As root on one node of the cluster, with the storage's name instead of `esx-lab`:
+
+```bash
+pveum acl modify /storage/esx-lab --roles OvervisorIsoAdmin --users overvisor-ops@pve --propagate 1
+pveum acl modify /storage/esx-lab --roles OvervisorIsoAdmin --tokens 'overvisor-ops@pve!console' --propagate 1
+```
+
+To take it back:
+
+```bash
+pveum acl delete /storage/esx-lab --roles OvervisorIsoAdmin --users overvisor-ops@pve
+pveum acl delete /storage/esx-lab --roles OvervisorIsoAdmin --tokens 'overvisor-ops@pve!console'
+```
+
+**A later `ops` run of the token scripts takes this permission away again**, and says `remove ACL` for it: they remove every ACL line of this user and
+token that they did not plan. After such a run, give it again with the two commands above.
+
+With it, the write token, also a stolen one, has Datastore.Allocate on that storage. In apidoc this also lets it read the storage's settings and ask to
+delete volumes on it. It does not let it add, change or remove a storage: that needs the privilege on `/storage`, which Overvisor does not have.
+
+| Overvisor route | Proxmox call | Token | Privilege | Path |
+|---|---|---|---|---|
+| `GET /nodes/{node}/storage/{s}/import?volume=` | also `GET storage`, for the host's address and whether its certificate is checked | read | Datastore.Audit | `/storage/{s}` |
+| `POST /imports`, `POST /imports/batch` | `POST nodes/{node}/qemu` with `import-from` in each disk | ops | **Datastore.Allocate**, and the others of the table above | `/storage/<ESXi storage>` |
+| `POST /imports/{job}/stop` | none | | | |
+
+### Files
+
+| Overvisor route (`content=import`) | Proxmox call | Token | Privilege (apidoc) | Path |
+|---|---|---|---|---|
+| `POST /nodes/{node}/storage/{s}/upload` | `POST nodes/{node}/storage/{s}/upload` | ops | Datastore.AllocateTemplate | `/storage/{s}` |
+| `POST /nodes/{node}/storage/{s}/download-url` | `POST nodes/{node}/storage/{s}/download-url` | ops | Datastore.AllocateTemplate and Sys.AccessNetwork | `/storage/{s}`, `/nodes/{node}` |
+| `DELETE /nodes/{node}/storage/{s}/content` | `DELETE nodes/{node}/storage/{s}/content/{volume}` | ops | Datastore.Allocate | `/storage/{s}` |
+
+Datastore.Allocate is in `OvervisorIsoAdmin`, which the token scripts grant only on storages that hold `iso` or `vztmpl`. On a storage that holds `import`
+but neither, Proxmox refuses the deletion: delete the file on the node, or keep import files on a storage that also holds ISO images or templates.
 
 ## BAL-01 routes (balancing settings)
 

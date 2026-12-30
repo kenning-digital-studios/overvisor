@@ -481,6 +481,11 @@ def cmd_api_log(a) -> int:
         print(f"no access line for {a.path} in the API log (the request never reached overvisor-api)")
         return 1
     rec = seen[-1]
+    if a.route and [rec.get(k) for k in ("method", "status", "route", "auth")] == ["WEBSOCKET", 404, "unmatched", "missing token"]:
+        # Where a cluster has `access`, the router itself refuses a websocket without a sign-in, as for a cluster that does not exist
+        # (api/app/main.py, ws_access; "missing token" is its note only then). An upgrade that was dropped on the way is a GET.
+        print("reached overvisor-api as a websocket; a cluster has `access`, so without a sign-in it is told nothing (404)")
+        return 0
     problems = []
     if str(rec.get("status")) != str(a.status):
         problems.append(f"status {rec.get('status')}, expected {a.status}")

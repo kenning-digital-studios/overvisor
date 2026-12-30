@@ -134,16 +134,10 @@ export function withOstype(form, ostype, touched = true) {
 
 const int = (s) => (/^\d+$/.test(String(s)) ? Number(s) : NaN)
 
-/**
- * The POST /api/v1/vms body, or the errors to fix ({field: element id, msg}). ctx.storages and ctx.bridges (VM-01's
- * shapes) let VM-01's disk and NIC checks run; without them those checks skip what they cannot know. ctx.virtioIso:
- * the virtio-win ISO found for the target node (PROV-02), used when the form names none.
- * @param {any} f @param {'vm'|'template'} mode @param {{ names: Set<string>, usedIds: Set<number>, storages?: any[], bridges?: any[], virtioIso?: string }} ctx
- */
-export function toCreateBody(f, mode, ctx) {
-  /** @type {Array<{field: string, msg: string}>} */
-  const errors = []
-  const err = (field, msg) => errors.push({ field, msg })
+/** @typedef {(field: string, msg: string) => any} Err */
+
+/** What a VM is called: { name, vmid, tags, pool }, checked. New VM and Import. @param {any} f @param {{ names: Set<string>, usedIds: Set<number> }} ctx @param {Err} err */
+export function identityOf(f, ctx, err) {
   const name = f.name.trim()
   if (!name) err('vm-name', 'Name: required')
   else if (!DNS_LABEL_RE.test(name)) err('vm-name', 'Name: letters, digits and -, not at either end, at most 63 (it becomes the hostname)')
@@ -154,17 +148,37 @@ export function toCreateBody(f, mode, ctx) {
     if (!(vmid >= 100 && vmid <= 999999999)) err('vm-id', 'VM ID: 100 to 999999999')
     else if (ctx.usedIds.has(vmid)) err('vm-id', `VM ID: ${vmid} is in use`)
   }
-  const tags = f.tags.split(/[\s,;]+/).filter(Boolean).map((t) => t.toLowerCase())
+  const tags = f.tags.split(/[\s,;]+/).filter(Boolean).map((/** @type {string} */ t) => t.toLowerCase())
   for (const t of tags) if (!TAG_RE.test(t)) err('vm-tags', `Tags: “${t}” is not a tag (letters, digits, _ + . -)`)
   if (new Set(tags).size !== tags.length) err('vm-tags', 'Tags: a tag repeats')
   if (f.pool && !POOL_RE.test(f.pool)) err('vm-pool', 'Pool: not a pool name')
-  if (mode === 'vm' && !f.iso) err('vm-iso', 'ISO: choose the installer to boot (or deploy from a template instead)')
+  return { name, vmid, tags, pool: f.pool }
+}
+
+/** Cores, sockets and memory (MiB), checked. @param {any} f @param {Err} err */
+export function sizeOf(f, err) {
   const cores = int(f.cores)
   const sockets = int(f.sockets)
   const memory = int(f.memory)
   if (!(cores >= 1 && cores <= 128)) err('vm-cores', 'Cores: 1 to 128')
   if (!(sockets >= 1 && sockets <= 4)) err('vm-sockets', 'Sockets: 1 to 4')
   if (!(memory >= 16 && memory <= 4194304)) err('vm-memory', 'Memory: 16 MiB or more')
+  return { cores, sockets, memory }
+}
+
+/**
+ * The POST /api/v1/vms body, or the errors to fix ({field: element id, msg}). ctx.storages and ctx.bridges (VM-01's
+ * shapes) let VM-01's disk and NIC checks run; without them those checks skip what they cannot know. ctx.virtioIso:
+ * the virtio-win ISO found for the target node (PROV-02), used when the form names none.
+ * @param {any} f @param {'vm'|'template'} mode @param {{ names: Set<string>, usedIds: Set<number>, storages?: any[], bridges?: any[], virtioIso?: string }} ctx
+ */
+export function toCreateBody(f, mode, ctx) {
+  /** @type {Array<{field: string, msg: string}>} */
+  const errors = []
+  const err = (field, msg) => errors.push({ field, msg })
+  const { name, vmid, tags } = identityOf(f, ctx, err)
+  if (mode === 'vm' && !f.iso) err('vm-iso', 'ISO: choose the installer to boot (or deploy from a template instead)')
+  const { cores, sockets, memory } = sizeOf(f, err)
   let balloon = null
   if (f.balloonOn) {
     balloon = int(f.balloon)

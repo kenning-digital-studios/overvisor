@@ -67,6 +67,10 @@ ACTIONS = {
     ("POST", "/api/v1/nodes/{node}/storage/{storage}/download-url"): "download from URL",
     ("DELETE", "/api/v1/nodes/{node}/storage/{storage}/content"): "delete file",
     ("POST", "/api/v1/vms/{node}/restore"): "restore",
+    ("POST", "/api/v1/imports"): "import VM",
+    ("POST", "/api/v1/imports/batch"): "import VMs",
+    ("POST", "/api/v1/imports/batch#import"): "import VM",
+    ("POST", "/api/v1/imports/{job_id}/stop"): "stop import",
     # FW-01 phase 2 (app/fwwrite.py)
     ("PUT", "/api/v1/vms/{node}/{vmid}/firewall/options"): "firewall options",
     ("POST", "/api/v1/vms/{node}/{vmid}/firewall/rules"): "firewall rule add",

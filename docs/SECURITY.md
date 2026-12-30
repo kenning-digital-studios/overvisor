@@ -195,6 +195,30 @@ console, and change its HA settings, resources, networks, volumes, options and f
 `docs/PVE-PRIVILEGES.md` lists what the write token could do in Proxmox if it were stolen. `Permissions.Modify` and
 `User.Modify` are not among it.
 
+## Files that are imported
+
+An OVA, a disk image or a VM on an ESXi host can come from anywhere. Overvisor treats the file and everything in it as untrusted.
+
+- **Overvisor does not open the file.** It does not unpack or parse it: it asks Proxmox for a description of it. Proxmox reads the file, so a flaw in how
+  Proxmox reads it is not something Overvisor can stop. Keep Proxmox up to date, and take files only from a source you trust.
+- **A file is named from Proxmox's own list.** The volume in a request must be in that storage's list at that moment.
+- **From the description only known keys are passed on.** Each text is checked and cut, each number and choice checked; the rest is dropped. The page shows all of it as
+  text only, never as HTML or a link. A warning that Overvisor does not know is shown as it is, as text.
+- **Viewers see it.** Names of VMs, disks and files in a description can say more than you expect.
+- **An ESXi host** is added in Proxmox, by root ([INSTALL.md](INSTALL.md) "Connect an ESXi host"). Overvisor has no field for its address or password
+  and never sees the password. It shows the host's address, not the user name, also to viewers. With `skip-cert-verification` Proxmox does not check the
+  host's certificate, so somebody in between could pose as the host; the page says **Certificate not checked**.
+- **Import from ESXi needs a permission that is off by default**: Datastore.Allocate on that one storage
+  ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md) "Import from an ESXi host"). Take it back after the move.
+- **Bringing a file in** is for admins and follows the rules for ISO images: a fixed form of name with `.ova`, `.qcow2`, `.raw` or `.vmdk`; a URL is https, with a
+  public-looking host, and needs a checksum; a deletion needs the name typed.
+- **An import never takes a disk path from the browser.** The request names the volume and the choices. The API reads the description again and takes the disks
+  from there; if it differs from the one that was planned, nothing is sent. Where a disk is read from must begin with that volume and hold only characters that
+  Proxmox allows, without `..` or a comma. Target and working storage and bridge must be on the node at that moment.
+- **Only a fixed set of VM settings is sent.** A file cannot bring `args`, a host device or a hook script along, and the VM is not started.
+- **What is on the disks is not checked.** An imported VM runs whatever it held before. Look at its network cards before you start it; if you do not trust it, give
+  it a bridge that reaches nothing. New MAC addresses are the default.
+
 ## The lockout guard
 
 A wrong firewall rule can cut off a node, the cluster or Overvisor. So every change of a firewall is judged first, on what Proxmox says at that moment. "Blocked" and

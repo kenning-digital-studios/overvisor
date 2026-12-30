@@ -537,6 +537,46 @@ It counts from the next request; a console window that is already open stays ope
 the list nobody gets in, and `docker logs overvisor-api` names the line. If the list was changed in another way, for example moved away and written
 anew, oauth2-proxy may keep the old one and refuse somebody new. Then run `docker compose restart oauth2-proxy` in `/opt/overvisor`.
 
+**Import of VMs** (optional). On the **Storage** page, the contents of a storage have an **Import** tab when it holds the content type **Import** (Proxmox:
+**Datacenter**, **Storage**, edit the storage, **Content**). Use a storage that also holds ISO images or container templates, else Overvisor cannot delete
+the files ([`docs/PVE-PRIVILEGES.md`](PVE-PRIVILEGES.md) "Import of VMs"). If the storage had no content before, run the `ops` part of step 6 again.
+
+- **What it takes:** `.ova`, `.qcow2`, `.raw` and `.vmdk`, not a lone `.ovf`. An upload is 16 GiB at most, and the node needs room for the file twice while
+  it uploads. A larger file comes by URL, or copy it into the storage's `import` folder on the node. A URL needs the file's checksum, and the name
+  that you give the file there is at most 64 letters, digits, `.`, `_` and `-`.
+- **OVA files** also need a working storage: see [`docs/UPGRADING.md`](UPGRADING.md) "a working storage, for OVA files".
+- **The import** makes a new VM and does not start it; the file stays. For Linux the dialog proposes VirtIO; for Windows and other systems a SATA disk and an E1000E
+  network card, which start without extra drivers. A UEFI VM gets a new EFI disk without keys, so Secure Boot is off.
+- **Free space:** for a `.qcow2` or `.vmdk` file the size of the disk is not known beforehand; it can be larger than the file.
+- **From an ESXi host:** see "Connect an ESXi host" below.
+
+**Connect an ESXi host** (optional; Ask first: adds a storage in Proxmox and a permission for the write token). Proxmox reads the host's VMs itself, as a
+storage of type `esxi`. Tested: Proxmox reading a host with the free edition of ESXi 8.0 U3e. Other versions and editions, and vCenter, are not tested.
+
+1. As root on one node (the storage counts for the whole cluster). `<name>` is the storage's name in Proxmox, for example `esx-lab`; `<address>` is the
+   ESXi host's; `<user>` is a user of that host:
+
+   ```bash
+   pvesm add esxi <name> --server <address> --username <user> --password
+   ```
+
+   It asks for the password. Do not write the password after `--password`: it would stay in the shell's history. **Overvisor never sees it**: it has
+   no field for it, and never asks you for it.
+2. Only if the host's certificate cannot be checked, for example because the host made it itself, add `--skip-cert-verification 1`. Proxmox then does not
+   know whether it talks to your host: somebody on the network in between could pose as it, learn the password, and give you other disks. Use it
+   only on a network that you trust. The **Import** tab then shows **Certificate not checked**.
+3. To import, the write token also needs a permission on this one storage. It is not part of step 6: give it by hand, see
+   [`docs/PVE-PRIVILEGES.md`](PVE-PRIVILEGES.md) "Import from an ESXi host". Looking at the VMs needs no new permission.
+
+**Check:** `pvesm list <name>` shows the VMs of the host. In Overvisor, open **Storage**, `<name>`, **Import**.
+
+Shut a VM down on the ESXi host before you import it: a VM that runs is refused. Proxmox remembers the state for 30 seconds, so wait that long after you
+start or stop one. The host and its VMs are not changed by an import.
+
+**After the move**, when nothing more is to come from the host: first take the permission back (the two commands in the same section of
+PVE-PRIVILEGES.md), then, as root on one node, `pvesm remove <name>`. This removes the storage from Proxmox, not anything on the ESXi host.
+The VMs that were imported have their own copies of the disks and stay.
+
 **Removing it** (Ask first): `docker compose down` in `/opt/overvisor`, and remove the site from the reverse proxy. If a backup server is
 connected, run its command above with `--remove`. Then, as root on one Proxmox node of each cluster, take away the permissions first,
 then the tokens, then the users. Once a token is gone, its permissions can no longer be removed by name.

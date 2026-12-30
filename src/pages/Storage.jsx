@@ -375,7 +375,7 @@ export default function Storage() {
         </table>
       </div>
       <p className={`text-xs ${muted}`}>Sizes in binary units (1 GiB = 1024³ bytes). Sort, filters, column layout and expanded rows are kept across reloads.</p>
-      {IS_LIVE && fleet.data && <StorageContent fleet={fleet.data} initialQuery={params.get('content') ?? ''} />}
+      {IS_LIVE && fleet.data && <StorageContent fleet={fleet.data} initialQuery={params.get('content') ?? ''} tab={params.get('tab')} onTab={(tab) => update({ tab })} />}
     </div>
   )
 }

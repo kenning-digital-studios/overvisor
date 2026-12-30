@@ -859,6 +859,60 @@ makes a later one wait, and only for `IDENTITY_DEADLINE` (20 s) after start-up; 
 recorded id is re-made when that entry answers. If the file cannot be written, the API logs a warning and the check
 uses only what it reads in this run; entries naming no registry entry, or not a cluster-id, are ignored with a warning.
 
+## Import a VM from elsewhere
+
+Proxmox reads and converts an OVA, a disk image or a VM of an ESXi host (a storage of type `esxi`). Code: `app/imports.py`.
+
+**`GET /api/v1/nodes/{node}/storage/{storage}/import?volume=<volume ID>`** (viewer, read token, not cached): the storage's list `content?content=import`, then `import-metadata` of that volume
+(asked without the storage's name), and for an OVA the node's storages with content `images`.
+
+    {volid, name, kind: ova|disk|esxi, format, size, seen, vm: null|{name, ostype, cores, sockets, memory, bios, scsihw}, disks: [{key, file, size}],
+     nets: [{key, model, mac}], needs_working, working: [{storage, avail, shared}], problems: [{code, level: stop|warn, text, fix}], host?}
+
+- `host`, only for `kind: esxi`: `{server, unchecked_certificate}` from the settings of the storage, never the user name. `unchecked_certificate` is true with `skip-cert-verification`.
+- **The answer of Proxmox comes out of the file, so it is not trusted.** Only the keys above are read. A number is a number in range, a name one of a list; what is not becomes a default and the problem
+  `unknown_value`. Other texts lose control and invisible characters and are cut. A disk must be in this OVA (`<volume>/<name>`, one name of Proxmox's characters) or on this ESXi host (`.vmdk`), without `,` and `..`; any other is
+  left out with `disk_unsupported`. A `.vmx` file names its disks itself: one in another folder than the VM's gets a warning (`other`), as it may be another VM's. Its volume ID is never in the answer.
+- `volume` must stand in the storage's list at that moment, else 404.
+- `vm` is null for a plain disk image, and for a file with the problem `not_readable`. The disk's `size` of a `.qcow2` or `.vmdk` image is null: the list has only the size of the file. `model` of a card is `unknown`
+  when it is not one of Proxmox's.
+- The order of `disks`: the boot disk, then by controller and number. Proxmox's answer has no order.
+- `seen` is the SHA-256 of the checked description with the volume IDs of its disks, and the file's size and time. The node's storages are not in it.
+- Problems with `level: stop`: `no_working_storage`, `guest_running`, `no_disk`, `not_readable`. With `warn`: `disk_unsupported`, `disk_size_unknown`, `efi_state_lost`, `cdrom_ignored`, `nvme_unsupported`,
+  `serial_ignored`, `name_changed`, `unknown_value`, `other` (a warning of Proxmox that Overvisor does not know, as text).
+- Both reads, and the list of the Import tab (`content?content=import`), go through `node_get`: Proxmox answers 500 for a damaged file or an ESXi host that is off, and that must not mark the endpoint bad. The node silent or
+  not reached: 502 `pve_error`; for the list the text names the storage.
+
+**`POST /api/v1/imports/plan`** (the plan gate, as `/vms/plan`) and **`POST /api/v1/imports`** (the write gate; audited) take the same body; unknown keys are refused:
+
+    {node, storage, volume, seen, name, vmid?, ostype, cores, sockets, memory, bios, controller: virtio-scsi|sata|pvscsi|lsi, target, working?,
+     disks: [{key, storage?, take?}], nets: [{key: net0…net7, bridge, vlan?, model: virtio|e1000e|e1000|vmxnet3, keep_mac?}], pool?, tags?, agent}
+
+- **No path and no volume of a disk comes from the browser.** Both routes read the description again, compare `seen` (409 `import_changed`) and take the disks from there. `disks` names every disk of the description by its
+  key; with `take: false` it is left out. The new keys follow the controller (`scsi0`…, `sata0`…; SATA holds 6). The VM starts from the first disk that is taken.
+- **Sent**: `POST nodes/{node}/qemu` with the parameters of the create form (`create_params`; CPU `x86-64-v2-AES`), and here `<bus>N=<storage>:0,import-from=<volume>`, `netN`, `boot` and for an OVA `import-working-storage`.
+  UEFI: `q35` and a new `efidisk0` on `target`, without enrolled keys, so Secure Boot is off; Windows 11 then gets a TPM 2.0. BIOS: `pc`. Never `start`, `live-restore`, `args`, `hostpci`, `hookscript`, `archive`.
+  The create form (`POST /vms`) still refuses `import-from`.
+- **Checked**: node online, its memory and bridges, name and VM ID free, pool, `target` and every disk's storage active on the node with content `images`, `working` file-based (may be left out when there is only one), and the
+  space: the full sizes on the targets, the largest disk on the working storage, both when that is the same one.
+- **The plan answers** `{node, vmid, bytes, working_bytes, warnings, params, call}`. **The import answers** 202 `{upid, node, vmid, job, warnings}`; the job (kind `import`, one step) follows the task without a limit of time. If the
+  task fails, the step says whether a VM is left: only a VM on that node with that name is called so, as somebody else can have the ID by then. Nothing is removed, and the source file stays.
+- When Proxmox's proxy loses the node (502, 503, 504, 596 to 599), or there is no answer: 504 `write_uncertain` with the VM ID and the node, and it is not sent again. One MAC address cannot be kept for two cards (400).
+- **Refusals**: 400 `bad_request`, `no_node`; 404 `not_found` (the file is gone); 409 `import_changed`, `name_taken`, `vmid_taken`, `no_space` (with `storage`, `needed`, `avail`), `not_importable` (with `code`: that of the problem).
+- **A VM of an ESXi host** (`.vmx`, only on a storage of type `esxi`) takes the same body without `working`. One that runs is refused with `guest_running`; Proxmox keeps the state for 30 s, so one that was started a moment ago can pass.
+  The write token needs Datastore.Allocate on that storage (docs/PVE-PRIVILEGES.md, "Import from an ESXi host"). Without it: 502 `pve_unauthorized`, and the text says so.
+- The audit line's target has `node`, `volume`, `name`, and after the call `vmid` and `job`. In its `params` a disk's or card's `key` is called `slot`, because the log takes out every field named like a credential.
+
+**`POST /api/v1/imports/batch`** (the write gate; audited): `{items: [<body of /imports>, …]}`, 1 to 20 VMs of one ESXi storage for one node; the whole request may have 64 KB.
+
+- **All are planned first.** If one is refused, nothing starts, and the answer is that of `/imports` with `index` (from 0) and the VM's name before the text. A field of a wrong form is named as everywhere: `items.2.cores`. No volume, VM ID, name or kept
+  MAC address may be there twice. The space is checked for the sum on each storage. VM IDs that are null are given one after another; one that a running job has for a VM that it has not begun is not given again.
+- **202 `{job, vms: [{vmid, name, node, warnings}]}`**: one job, kind `import`, with one chain for each VM, one after another. Just before each one the whole plan is made again, so a VM that changed, runs or no longer fits is refused then.
+  A failure does not stop the next ones. When it is not known whether an import still runs (no answer to the call, or none about the task), the rest is skipped: nothing is begun beside it.
+- **`POST /api/v1/imports/{job}/stop`** (the write gate; audited): the VMs that wait are skipped with "stopped by <who>", the running one goes on. 200 `{job, skipped: <number>}`; 404 when it is no import of this cluster; 409 `nothing_to_stop`.
+  A job with a skipped VM ends as `failed`, as for a deployment.
+- Audit: a line for the request with `names`, `vmids` and `job`, one for each call to Proxmox (route `…/batch#import`), and one for the stop with the names that were left out.
+
 ## Create a container (LXC-01 phase 4)
 
 `app/lxccreate.py`. Gate, audit and the last check are those of the other container routes. No Proxmox privilege is new.

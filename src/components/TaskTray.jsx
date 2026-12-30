@@ -9,6 +9,7 @@ import { JobStepsCompact } from './prov/JobSteps'
 import { formatTimestamp } from '../lib/time'
 import Dialog from './Dialog'
 import { GatedButton } from './Gated'
+import JobStop from './JobStop'
 import Tooltip from './Tooltip'
 import { btnNeutral, ease, focusRing, muted } from './ui'
 
@@ -161,6 +162,7 @@ export default function TaskTray({ guests = null }) {
                     <JobStepsCompact job={j} />
                     {j.phase !== 'ok' && j.source?.outcome && <span className={`mt-1 block text-xs ${j.phase === 'failed' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-800 dark:text-amber-300'}`}>{j.source.outcome.text}</span>}
                   </Link>
+                  <JobStop job={j} className="px-4 pb-2.5" />
                 </li>
               )
             })}

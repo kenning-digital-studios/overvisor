@@ -224,7 +224,10 @@ def docker_exec(st, container, cmd):
                 key_ok = False
             if not key_ok:  # uvicorn's websockets handshake: 400 before the app, no access line
                 out(rc=1, err="wget: server returned error: HTTP/1.1 400 Bad Request\n")
-            if SC.get("gate_ws_routed", {}).get(form, True):
+            if SC.get("gate_ws_access"):  # a cluster has `access`: the router answers before the console's handler
+                log.append(json.dumps({"user": "-", "auth": SC["gate_ws_access"], "method": "WEBSOCKET", "cluster": "acme-lab",
+                                       "route": "unmatched", "path": path, "status": 404}))
+            elif SC.get("gate_ws_routed", {}).get(form, True):
                 log.append(json.dumps({"user": "-", "auth": "missing token", "method": "WEBSOCKET",
                                        "route": "/api/v1/vms/{node}/{vmid}/console/ws", "path": path, "status": 401}))
             else:  # the upgrade was dropped on the way: a plain GET that matches no route

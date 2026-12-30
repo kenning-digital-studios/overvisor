@@ -30,7 +30,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.datastructures import Headers
 from starlette.routing import BaseRoute, Match
 
-from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, ips, moves, netview, netwatch, netreads, netwrite, ops01, prov, sdnview, sdnwatch, sdnwrite, writes
+from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, imports, ips, moves, netview, netwatch, netreads, netwrite, ops01, prov, sdnview, sdnwatch, sdnwrite, writes
 from .audit import Auditor, legacy_cluster
 from .state import StateStore, entry_fingerprint, read_cluster_ids, write_cluster_ids
 from .clusters import ClusterEntry, Roles, checked_access, from_settings, load_registry
@@ -45,7 +45,7 @@ from .redact import redact
 from . import lxc, lxcview
 
 MAX_BODY = 64 * 1024  # ACT-01: 64 KB per request (uploads come in OPS-01 on their own location)
-# OPS-01: the one route whose body is a file (ISO or template upload), streamed through, 16 GiB at most.
+# OPS-01: the one route whose body is a file (upload of an ISO, a template or an import file), streamed through, 16 GiB at most.
 UPLOAD_PATH_RE = re.compile(r"^/api/v1/(?:clusters/[a-z][a-z0-9-]{1,30}/)?nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/upload\Z")
 UPLOAD_MAX = 16 * 2**30
 ME_PATH_RE = re.compile(r"^/api/v1/(?:clusters/[a-z][a-z0-9-]{1,30}/)?me\Z")  # needs a valid token, no role
@@ -872,7 +872,9 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
 
     @app.get("/api/v1/storage/config")
     async def storage_config():
-        return envelope(await cached("storage_cfg", "storage", lambda: client.get("/storage")))
+        async def read():  # without the user name that Proxmox signs in with to a file server, a backup server or an ESXi host
+            return [{k: v for k, v in x.items() if k != "username"} if isinstance(x, dict) else x for x in await client.get("/storage") or []]
+        return envelope(await cached("storage_cfg", "storage", read))
 
     @app.get("/api/v1/nodes/{node}/storage")
     async def node_storage(node: str, content: str | None = None):
@@ -1148,6 +1150,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     # OPS-01: console, nodes, HA, storage content, restore, activity, alerts (app/ops01.py)
     app.state.ops01 = ops01.register(app, helpers, verifier=verifier, check_node=check_node, known_nodes=known_nodes)
     lxc.register(app, app.state.ops01, app.state.prov)  # LXC-01: the actions for containers (/cts/…)
+    imports.register(app, app.state.ops01, app.state.prov)  # a VM from an OVA, a disk image or an ESXi host
     app.state.moves = moves.register(app, helpers, peers, app.state.prov)  # moving a VM to another cluster
 
     app.state.ops01.extra["only_matched"] = not is_default  # CLU-01: unmatched alerts belong to the default cluster

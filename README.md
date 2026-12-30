@@ -22,6 +22,8 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
 - Create VMs and templates, and deploy up to ten VMs from a template with cloud-init.
 - High availability: resources, rules, balancing and maintenance mode.
 - The updates of all nodes in one table: the packages that wait, a newer kernel that waits for a restart, and how old the package lists are.
+- Import from VMware: upload an OVA or a disk image (`.vmdk`, `.qcow2`, `.raw`), or connect an ESXi host in Proxmox. See what a VM holds and what would be
+  a problem, and import it as a new VM; from an ESXi host also several in one job.
 - One page for backups: guests that are late, never backed up or in no backup job, the jobs and their last runs, and the
   backups kept of deleted guests.
 - One page for the Proxmox firewall: which rules really filter, why the others do not, and what still reaches each node. Change the firewall of a

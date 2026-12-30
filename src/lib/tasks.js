@@ -354,7 +354,7 @@ export function jobProgress(j) {
   const finished = chains.reduce((n, c) => n + c.steps.filter((s) => !['pending', 'running'].includes(s.status)).length, 0)
   return {
     pct: total ? Math.round((finished / total) * 100) : 0,
-    line: chains.length > 1 ? `${done} of ${chains.length} VMs done${cur && step ? ` · ${step.label.toLowerCase()} ${cur.name}` : ''}` : (step ? `${step.label}…` : null),
+    line: chains.length > 1 ? `${done} of ${chains.length} VMs done${cur && step ? ` · ${j.kind === 'import' ? 'importing' : step.label.toLowerCase()} ${cur.name}` : ''}` : (step ? `${step.label}…` : null),
   }
 }
 

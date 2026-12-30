@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
+from app import main
 from tests.deployharness import PRE_CLU01_CONTAINER, PRE_CLU01_SITE, Rig
 
 
@@ -187,3 +191,32 @@ def test_smoke_reads_no_secret_and_changes_nothing(rig):
     # nginx -T is the only way it looks at host nginx; it never opens a file under /etc/overvisor
     assert ["-n", "nginx", "-T"] in res.cmds("sudo")
     assert not [c for c in res.calls if any("/etc/overvisor" in a for a in c["argv"])]
+
+
+def test_a_cluster_with_access_says_nothing_to_a_websocket_without_a_sign_in(rig):
+    """The router refuses it as if the cluster did not exist, before the console's handler. It came as a websocket: nothing was dropped."""
+    rig.set(gate_ws_access="missing token")
+    res = smoke(rig)
+    assert res.rc == 0, res.out
+    assert res.out.count("told nothing (404)") == 2
+
+
+def test_an_unknown_cluster_is_still_a_failure(rig):
+    rig.set(gate_ws_access="not_found")
+    res = smoke(rig)
+    assert res.rc == 1
+    assert len([x for x in fails(res) if x.startswith("API: websocket upgrade") and "status 404" in x]) == 2
+
+
+def test_the_router_writes_the_line_that_the_smoke_test_reads(monkeypatch):
+    """The two are written apart: the router's real access line goes through the real reader."""
+    path = "/api/v1/clusters/acme-lab/vms/smoke/1/console/ws"
+    tool = Path(__file__).resolve().parents[2] / "scripts" / "deploytool.py"
+    for note, rc in (("missing token", 0), ("not_found", 1)):
+        lines: list[str] = []
+        monkeypatch.setattr(main.access_log, "info", lines.append)
+        main.ws_access({"path": path, "overvisor.cluster": "acme-lab"}, 404, note, None)
+        assert len(lines) == 1
+        r = subprocess.run([sys.executable, str(tool), "api-log", "--path", path, "--route", "/api/v1/vms/{node}/{vmid}/console/ws", "--status", "401"],
+                           input=lines[0] + "\n", capture_output=True, text=True)
+        assert r.returncode == rc, r.stdout + r.stderr

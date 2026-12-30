@@ -10,6 +10,41 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.30-3`: import of VMs
+
+Nothing to do. `.env`, `site.json`, `clusters.json`, the tokens and the Proxmox privileges stay as they are. Only import from an ESXi host needs an
+optional step, below.
+
+- On the **Storage** page, a storage with the content type **Import** has an **Import** tab among its contents. It lists OVA files, disk images (`.qcow2`, `.raw`, `.vmdk`) and the
+  VMs of an ESXi host that Proxmox has as storage. **Details** shows what an OVA or ESXi VM holds and the problems that an import of it would have.
+- Admins can upload such a file there, fetch it from a URL, delete it, and **Import** an OVA, a disk image or a VM of an ESXi host as a new VM, which is
+  not started. Up to 20 VMs of one ESXi host can be imported in one job, one after another.
+- No tab? No storage has that content type: tick **Import** in the storage's content in Proxmox ([INSTALL.md](INSTALL.md) "Import of VMs").
+- Deleting an import file works only on a storage that also holds ISO images or container templates.
+
+If a cluster has `access`, `scripts/deploy.sh --check` of `2026.12.30-2` says that two smoke tests failed (`API: websocket upgrade`, status 404). Nothing is
+wrong with the console: the test did not know that such a cluster tells nobody without a sign-in that it is there. This version's test does.
+
+### Optional: a working storage, for OVA files
+
+To import an OVA, Proxmox unpacks its disks on a **working storage**: one on the node that is file based (a directory, NFS or CIFS) and holds **Disk
+image**. A plain disk image needs none. A node after a default installation of Proxmox has no such storage. To make `local` one:
+
+1. In Proxmox: **Datacenter**, **Storage**, `local`, **Edit**. In **Content**, tick **Disk image** in addition to what is ticked. Proxmox then also
+   offers `local` for the disks of other VMs.
+2. It needs free space for the largest disk of the OVA, at its full size.
+
+The token needs nothing new for `local`. After you give content to a storage that had none, run `scripts/overvisor-token.sh ops` again.
+
+### Optional: import from an ESXi host
+
+1. As root on one node, add the host as a storage: [INSTALL.md](INSTALL.md) "Connect an ESXi host". Tested: Proxmox reading a host with the free edition of
+   ESXi 8.0 U3e.
+2. To import, give the write token Datastore.Allocate on that storage, with the two commands in [PVE-PRIVILEGES.md](PVE-PRIVILEGES.md) "Import from an ESXi
+   host". A later `ops` run of the token script takes it away again.
+
+Going back needs nothing: an older version does not import from ESXi. Take the permission back if you no longer want it.
+
 ## `2026.12.30-2`: roles per cluster
 
 Nothing to do. `.env`, `site.json`, `clusters.json`, the tokens and the Proxmox privileges stay as they are, and until a cluster has `access`, who sees and changes what is as before.

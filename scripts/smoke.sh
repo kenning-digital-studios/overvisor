@@ -158,7 +158,7 @@ for form in old cluster; do
     fail "host nginx: 2 MiB upload ($form form) -> ${code:-no answer}: $why"
   fi
   if why="$(printf '%s\n' "$log" | python3 "$tool" api-log --path "$ws" --route '/api/v1/vms/{node}/{vmid}/console/ws' --status 401)"; then
-    ok "API: websocket upgrade ($form form) reached the console handler, refused for auth: $why"
+    ok "API: websocket upgrade ($form form) refused for auth: $why"
   else fail "API: websocket upgrade ($form form) $ws: $why"; fi
   if why="$(printf '%s\n' "$log" | python3 "$tool" api-log --path "$up" --status 401)"; then
     ok "API: 2 MiB upload ($form form) passed the size gates, refused for auth: $why"

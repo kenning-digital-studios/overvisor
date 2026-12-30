@@ -204,7 +204,9 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         # SDN-01: zones, VNets, subnets and the dry run, read only
         "/api/v1/network/sdn", "/api/v1/network/sdn/dry-run/{node}",
         # FW-01 phase 3: who uses the objects of the cluster, and what a group's rule may name
-        "/api/v1/firewall/objects", "/api/v1/firewall/choices", "/api/v1/firewall/doors", "/api/v1/firewall/watch"]}
+        "/api/v1/firewall/objects", "/api/v1/firewall/choices", "/api/v1/firewall/doors", "/api/v1/firewall/watch",
+        # what a file or a VM of an ESXi host holds (app/imports.py)
+        "/api/v1/nodes/{node}/storage/{storage}/import"]}
     # moving a VM to another cluster (app/moves.py); the plan changes nothing
     move = {("/api/v1/vms/{node}/{vmid}/move/targets", ("GET",)), ("/api/v1/vms/{node}/{vmid}/move/plan", ("POST",)),
             ("/api/v1/vms/{node}/{vmid}/move", ("POST",)), ("/api/v1/vms/{node}/{vmid}/moved", ("GET",))}
@@ -262,6 +264,11 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         ("/api/v1/cts", ("POST",)),
         ("/api/v1/cts/{node}/{vmid}/template", ("POST",)),
         ("/api/v1/nodes/{node}/storage/{storage}/appliances", ("POST",)),
+        # a VM from an OVA, a disk image or an ESXi host (app/imports.py); the plan changes nothing
+        ("/api/v1/imports/plan", ("POST",)),
+        ("/api/v1/imports", ("POST",)),
+        ("/api/v1/imports/batch", ("POST",)),
+        ("/api/v1/imports/{job_id}/stop", ("POST",)),
         ("/api/v1/me/sshkeys", ("POST",)),
         ("/api/v1/me/sshkeys/{key_id}", ("DELETE",)),
     }

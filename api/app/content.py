@@ -2,8 +2,11 @@
 """OPS-01 §4 and §5: storage content (ISOs, container templates, backups) and restore.
 
 Reads (read token; backups with the ops token, see below):
-    GET /api/v1/nodes/{node}/storage/{storage}/content?content=iso|vztmpl|backup[&vmid=]
+    GET /api/v1/nodes/{node}/storage/{storage}/content?content=iso|vztmpl|backup|import[&vmid=]
     GET /api/v1/vms/{node}/{vmid}/backups              the VM's backups on every backup location the node can see
+
+`import` is what a VM can be made from: files in a storage's `import` folder, and the VMs of an ESXi host that is a storage
+of type esxi. Both come from outside, so a row is made of checked parts only (import_rows).
 
 Backups (UI-02b): Proxmox lists a backup volume only to a token with VM.Backup and
 Datastore.AllocateSpace, which PVEAuditor (the read token) lacks: it sees none. So the content=backup GETs, and only
@@ -17,9 +20,10 @@ Writes (admin, audited, ops token):
     POST   /api/v1/nodes/{node}/storage/{storage}/upload?content=&filename=[&checksum=&checksum_algorithm=]
            the request body is the file itself (Content-Length required, 16 GiB at most). It is streamed to
            storage/{s}/upload as multipart, chunk by chunk: the API holds a few hundred KB at a time, never the file.
-    POST   /api/v1/nodes/{node}/storage/{storage}/download-url   https only; a checksum is required for ISOs
-    DELETE /api/v1/nodes/{node}/storage/{storage}/content        {volume, confirm}: ISOs and templates only, the file
-           name typed to confirm (Datastore.Allocate, which the script grants only on ISO/template storages)
+    POST   /api/v1/nodes/{node}/storage/{storage}/download-url   https only; a checksum is required for ISOs and import files
+    DELETE /api/v1/nodes/{node}/storage/{storage}/content        {volume, confirm}: ISOs, templates and import files only (never a
+           VM of an ESXi host, and nothing is written to such a storage), the file name typed to confirm (Datastore.Allocate,
+           which the script grants only on ISO/template storages)
     POST   /api/v1/vms/{node}/restore                            POST nodes/{node}/qemu with `archive`
 
 Restore: to a new VM id (the default) or over an existing VM (`overwrite`, force=1), which needs the VM's name typed
@@ -39,21 +43,39 @@ from starlette.requests import ClientDisconnect
 
 from .auth import Identity
 from .cache import Result
-from .pve import PveError
+from .inputs import text_problem
+from .pve import PveError, PveHttpError, PveNoAnswer
 from .pve_ops import UploadIncomplete
 from .writes import STORAGE_ID_RE, Strict, WriteRefused
 
 UPLOAD_MAX = 16 * 2**30
-CONTENT_TYPES = ("iso", "vztmpl", "backup")
+CONTENT_TYPES = ("iso", "vztmpl", "backup", "import")
 FILE_RE = {
     "iso": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\.(iso|img)\Z"),
     "vztmpl": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,250}\.(tar\.gz|tar\.xz|tar\.zst|tgz)\Z"),
+    # Proxmox's characters for an import file, and at most 250 of them (an .ovf is only a description: not on its own)
+    "import": re.compile(r"^(?=.{1,250}\Z)(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._+=-]*\.(ova|qcow2|raw|vmdk)\Z"),
 }
+FILE_RULE = {
+    "iso": "letters, digits, . _ + -, ending in .iso or .img",
+    "vztmpl": "letters, digits, . _ + -, ending in .tar.gz, .tar.xz, .tar.zst or .tgz",
+    "import": "at most 250 letters, digits, . _ + = -, ending in .ova, .qcow2, .raw or .vmdk",
+}
+# The file name of a download is part of its task's ID, where pve.UPID allows only these: with another name the download would run,
+# and nobody could follow it.
+TASK_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}\Z")
 CHECKSUM_LEN = {"md5": 32, "sha1": 40, "sha224": 56, "sha256": 64, "sha384": 96, "sha512": 128}
 HEX_RE = re.compile(r"^[0-9a-fA-F]{32,128}\Z")
 # A backup volume: file backups (vzdump-qemu-…) or PBS snapshots (backup/vm/<id>/<time>).
 BACKUP_VOLID_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]):backup/([A-Za-z0-9._:+/-]{1,240})\Z")
 TEMPLATE_VOLID_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]):(iso|vztmpl)/([A-Za-z0-9][A-Za-z0-9._+-]{0,250})\Z")
+# What a storage lists as `import`, after "<storage>:": a file (Proxmox's own characters for its name), or a VM of an ESXi host as
+# <datacenter>/<datastore>/<path>.vmx, where every part may have spaces and other letters.
+IMPORT_FILE_RE = re.compile(r"^import/([A-Za-z0-9._+=-]{1,250}\.(ova|ovf|qcow2|raw|vmdk))\Z", re.IGNORECASE | re.ASCII)
+IMPORT_VM_RE = re.compile(r"^[^/]+/[^/]+/(?:[^/]+/)*([^/]+)\.vmx\Z", re.IGNORECASE)
+IMPORT_VOLID_MAX = 1024
+# The import files that can be deleted: also one that somebody put there with another first character.
+IMPORT_VOLID_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]):(import)/([A-Za-z0-9._+=-]{1,250}\.(?:ova|qcow2|raw|vmdk))\Z")
 CONTENT_KEYS = ("volid", "format", "size", "ctime", "content", "vmid", "notes", "protected", "subtype", "encrypted")
 URL_HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+\Z")
 URL_RE = re.compile(r"^https://[!#-~]{1,2040}\Z")  # printable ASCII, no space, quote or control character
@@ -141,7 +163,7 @@ def check_checksum(algorithm: str | None, checksum: str | None, required: bool) 
         raise ValueError("checksum and checksum_algorithm go together")
     if algorithm is None:
         if required:
-            raise ValueError("an ISO downloaded from a URL needs its checksum")
+            raise ValueError("an ISO or an import file downloaded from a URL needs its checksum")
         return
     if algorithm not in CHECKSUM_LEN:
         raise ValueError("checksum_algorithm is md5, sha1, sha224, sha256, sha384 or sha512")
@@ -150,11 +172,11 @@ def check_checksum(algorithm: str | None, checksum: str | None, required: bool) 
 
 
 class DownloadBody(Strict):
-    """POST storage/{s}/download-url: url (https), filename, content iso|vztmpl, checksum + checksum-algorithm.
+    """POST storage/{s}/download-url: url (https), filename, content iso|vztmpl|import, checksum + checksum-algorithm.
     verify-certificates is never sent (Proxmox's default, 1) and compression is not offered."""
     url: str = Field(min_length=12, max_length=2048)
     filename: str = Field(min_length=5, max_length=255)
-    content: Literal["iso", "vztmpl"]
+    content: Literal["iso", "vztmpl", "import"]
     checksum: str | None = Field(default=None, max_length=128)
     checksum_algorithm: Literal["md5", "sha1", "sha224", "sha256", "sha384", "sha512"] | None = None
 
@@ -166,13 +188,15 @@ class DownloadBody(Strict):
     @model_validator(mode="after")
     def _rest(self):
         if not FILE_RE[self.content].fullmatch(self.filename):
-            raise ValueError(f"filename: letters, digits, . _ + -, ending in {'.iso or .img' if self.content == 'iso' else '.tar.gz, .tar.xz, .tar.zst or .tgz'}")
-        check_checksum(self.checksum_algorithm, self.checksum, required=self.content == "iso")
+            raise ValueError(f"filename: {FILE_RULE[self.content]}")
+        if self.content == "import" and not TASK_NAME_RE.fullmatch(self.filename):
+            raise ValueError("filename: for a download at most 64 letters, digits, . _ -, without + and =: choose another name, it does not have to be the one in the URL")
+        check_checksum(self.checksum_algorithm, self.checksum, required=self.content != "vztmpl")
         return self
 
 
 class DeleteContentBody(Strict):
-    """DELETE storage/{s}/content/{volume}: an ISO or a template, with its file name typed to confirm."""
+    """DELETE storage/{s}/content/{volume}: an ISO, a template or an import file, with its file name typed to confirm."""
     volume: str = Field(min_length=5, max_length=320)
     confirm: str | None = Field(default=None, min_length=1, max_length=255)
 
@@ -217,6 +241,37 @@ def shape_content(rows) -> list[dict]:
             row["size"] = x["approximate-size"]
         out.append(row)
     return sorted(out, key=lambda r: (-(r.get("ctime") or 0), str(r.get("volid"))))
+
+
+def _count(v) -> int | None:
+    """A size or a time from Proxmox, which sends some numbers as text. None when it is not one a browser can hold."""
+    if isinstance(v, bool) or not isinstance(v, (int, str)) or not re.fullmatch(r"[0-9]{1,16}", str(v), re.ASCII):
+        return None
+    return n if (n := int(v)) < 2**53 else None
+
+
+def import_rows(rows, storage: str) -> list[dict]:
+    """content=import: volid, name, format, size (0: not known), ctime. A row whose volume ID is not one of the two forms, or
+    is of another storage, is left out: its ID could not be used, and a shortened one would name something else."""
+    out = []
+    for x in rows if isinstance(rows, list) else []:
+        volid = x.get("volid") if isinstance(x, dict) else None
+        if (not isinstance(volid, str) or len(volid) > IMPORT_VOLID_MAX or not volid.startswith(f"{storage}:")
+                or text_problem(volid)):
+            continue
+        rest = volid[len(storage) + 1:]
+        if any(part in (".", "..") for part in rest.split("/")):
+            continue
+        if m := IMPORT_FILE_RE.fullmatch(rest):
+            name, fmt = m[1], m[2].lower()
+        elif m := IMPORT_VM_RE.fullmatch(rest):
+            given = x.get("name")
+            name = given if isinstance(given, str) and given.strip() and not text_problem(given) else m[1]
+            name, fmt = name[:128], "vmx"
+        else:
+            continue
+        out.append({"volid": volid, "name": name, "format": fmt, "size": _count(x.get("size")) or 0, "ctime": _count(x.get("ctime"))})
+    return sorted(out, key=lambda r: (-(r["ctime"] or 0), r["name"], r["volid"]))
 
 
 def backup_location_id(st: dict) -> tuple:
@@ -290,7 +345,15 @@ def register(app: FastAPI, o) -> None:
         params = {"content": content}
         if vmid is not None:
             params["vmid"] = str(vmid)
-        rows = await client.get(f"/nodes/{node}/storage/{storage}/content", params) or []
+        path = f"/nodes/{node}/storage/{storage}/content"
+        if content == "import":  # an ESXi host that is off fails or holds this read: that says nothing about the cluster
+            try:
+                return import_rows(await client.node_get(path, params) or [], storage)
+            except (PveNoAnswer, PveHttpError) as e:
+                if isinstance(e, PveHttpError) and e.status != 500:
+                    raise
+                raise WriteRefused(502, "pve_error", f"{storage} did not answer. If it is an ESXi host, check that it is on and that {node} reaches it") from None
+        rows = await client.get(path, params) or []
         # only volumes of this storage (as VM-01's isos route since PROV-01's L2)
         return shape_content([r for r in rows if isinstance(r, dict) and str(r.get("volid", "")).startswith(f"{storage}:")])
 
@@ -298,7 +361,7 @@ def register(app: FastAPI, o) -> None:
     async def content_list(node: str, storage: str, content: str = "iso", vmid: str | None = None):
         node = await check_node(node)
         if content not in CONTENT_TYPES:
-            raise WriteRefused(400, "bad_request", "content is iso, vztmpl or backup")
+            raise WriteRefused(400, "bad_request", "content is iso, vztmpl, backup or import")
         id_ = kit.ctx.check_vmid(vmid) if vmid is not None else None
         await o.storage_on(node, storage, content)
         if content == "backup":
@@ -392,6 +455,11 @@ def register(app: FastAPI, o) -> None:
         # BKP-01: the Backups page and the cluster tile read their own listing
         kit.ctx.cache.invalidate(lambda k: k.startswith(("storage:", "view:backups")) or k == "view:overview")
 
+    async def takes_files(node: str, storage: str, content: str) -> None:
+        """storage_on, and not an ESXi host: that one holds `import` too, but Proxmox only reads from it."""
+        if (await o.storage_on(node, storage, content)).get("type") == "esxi":
+            raise WriteRefused(400, "bad_request", f"{storage} is an ESXi host: Proxmox only reads from it. Use a storage that holds files")
+
     async def exists(node: str, storage: str, content: str, name: str) -> bool:
         return any(str(r.get("volid")) == f"{storage}:{content}/{name}" for r in await list_content(node, storage, content))
 
@@ -403,9 +471,9 @@ def register(app: FastAPI, o) -> None:
                      who: Identity = Depends(kit.write_gate)):
         node = await check_node(node)
         if content not in FILE_RE:
-            raise WriteRefused(400, "bad_request", "content is iso or vztmpl")
+            raise WriteRefused(400, "bad_request", "content is iso, vztmpl or import")
         if not FILE_RE[content].fullmatch(filename):
-            raise WriteRefused(400, "bad_request", "filename: letters, digits, . _ + -, with the right extension")
+            raise WriteRefused(400, "bad_request", f"filename: {FILE_RULE[content]}")
         try:
             check_checksum(checksum_algorithm, checksum, required=False)
         except ValueError as e:
@@ -433,7 +501,7 @@ def register(app: FastAPI, o) -> None:
                 raise ValueError("the browser went away") from None
 
         async def run(rec):
-            await o.storage_on(node, storage, content)
+            await takes_files(node, storage, content)
             if await exists(node, storage, content, filename):
                 raise WriteRefused(409, "exists", f"{storage} already has {filename}: delete it first or pick another name")
             fields = {"content": content}
@@ -457,7 +525,7 @@ def register(app: FastAPI, o) -> None:
         node = await check_node(node)
 
         async def run(rec):
-            await o.storage_on(node, storage, body.content)
+            await takes_files(node, storage, body.content)
             if await exists(node, storage, body.content, body.filename):
                 raise WriteRefused(409, "exists", f"{storage} already has {body.filename}")
             p = {"url": body.url, "filename": body.filename, "content": body.content}
@@ -472,14 +540,14 @@ def register(app: FastAPI, o) -> None:
     async def delete_content(request: Request, node: str, storage: str, body: DeleteContentBody,
                              who: Identity = Depends(kit.write_gate)):
         node = await check_node(node)
-        m = TEMPLATE_VOLID_RE.fullmatch(body.volume)
+        m = TEMPLATE_VOLID_RE.fullmatch(body.volume) or IMPORT_VOLID_RE.fullmatch(body.volume)
         if not m or m[1] != storage or ".." in body.volume:
-            raise WriteRefused(400, "bad_request", f"Only ISOs and templates on {storage} can be deleted here "
-                                                   f"({storage}:iso/… or {storage}:vztmpl/…)")
+            raise WriteRefused(400, "bad_request", f"Only ISOs, templates and import files (.ova, .qcow2, .raw, .vmdk) on {storage} can be "
+                                                   f"deleted here ({storage}:iso/…, {storage}:vztmpl/… or {storage}:import/…)")
         kind, name = m[2], m[3]
 
         async def run(rec):
-            await o.storage_on(node, storage, kind)
+            await takes_files(node, storage, kind)
             if not await exists(node, storage, kind, name):
                 raise WriteRefused(404, "not_found", f"No {body.volume}")
             if body.confirm != name:

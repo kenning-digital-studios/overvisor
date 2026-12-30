@@ -258,8 +258,10 @@ export function createOpsClient(opts = {}) {
     setCrs: (body) => call('PUT', '/cluster/balance/crs', body),
     /** @param {Record<string, any>} body */
     haManager: async () => (await call('GET', '/cluster/ha/manager')).data ?? {},
-    /** @param {string} node @param {string} storage @param {'iso'|'vztmpl'|'backup'} content */
+    /** @param {string} node @param {string} storage @param {'iso'|'vztmpl'|'backup'|'import'} content */
     content: async (node, storage, content) => (await call('GET', `/nodes/${node_(node)}/storage/${storage_(storage)}/content${qs({ content })}`)).data ?? [],
+    /** What an importable file or ESXi VM holds. @param {string} node @param {string} storage @param {string} volume a volid of that storage's list */
+    importDescription: async (node, storage, volume) => (await call('GET', `/nodes/${node_(node)}/storage/${storage_(storage)}/import${qs({ volume })}`)).data,
     /** @param {string} node @param {number} vmid @returns {Promise<{ backups: any[], errors: any[] }>} */
     backups: async (node, vmid) => (await call('GET', `/vms/${node_(node)}/${vmid_(vmid)}/backups`)).data,
     /** @param {{ limit?: number, cursor?: string|null, user?: string, vmid?: number|string, node?: string, type?: string, failed?: boolean }} [q] */
@@ -310,7 +312,7 @@ export function createOpsClient(opts = {}) {
      * Upload a file as the request body (streamed by the browser; the API streams it on to Proxmox). XHR, not fetch,
      * for the upload progress. Resolves with {upid, node}.
      * @param {string} node @param {string} storage
-     * @param {{ file: Blob, content: 'iso'|'vztmpl', filename: string, checksum?: string, checksum_algorithm?: string }} what
+     * @param {{ file: Blob, content: 'iso'|'vztmpl'|'import', filename: string, checksum?: string, checksum_algorithm?: string }} what
      * @param {{ onProgress?: (sent: number, total: number) => void, signal?: AbortSignal }} [hooks]
      * @returns {Promise<TaskStarted>}
      */
@@ -353,6 +355,14 @@ export function createOpsClient(opts = {}) {
     planCreate: async (body) => (await call('POST', '/vms/plan', body)).data,
     /** @param {any} body @returns {Promise<{upid?: string, job?: string, node: string, vmid: number, placement: any, warnings: string[]}>} */
     createVm: (body) => call('POST', '/vms', body),
+    /** Changes nothing. @param {import('../lib/imports').ImportBody} body */
+    planImport: async (body) => (await call('POST', '/imports/plan', body)).data,
+    /** @param {import('../lib/imports').ImportBody} body @returns {Promise<{upid?: string, job?: string, node: string, vmid: number}>} */
+    createImport: (body) => call('POST', '/imports', body),
+    /** Several VMs of one ESXi host in one job; a refusal names the VM by its `index`. @param {import('../lib/imports').ImportBody[]} items @returns {Promise<{ job: string, vms?: Array<{ vmid: number, name: string, node: string, warnings: string[] }> }>} */
+    createImports: (items) => call('POST', '/imports/batch', { items }),
+    /** The running VM goes on, the ones after it are skipped. @param {string} id */
+    stopImports: (id) => call('POST', `/imports/${job_(id)}/stop`),
     /** @param {string} node @param {number} vmid @param {{ confirm: string }} body @returns {Promise<TaskStarted>} */
     convertToTemplate: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/template`, body),
     // PROV-02: a template back to a VM (only where its disks are not base images and nothing links to them).
@@ -395,14 +405,14 @@ export function createPrototypeOps() {
     regenerateCloudinit: refuse, revertPending: refuse,
     listTasks: async () => [], taskStatus: refuse, taskLog: async () => [],
     // OPS-01: the example data have no node details, HA configuration, storage content, activity or alerts.
-    nodeDetail: refuse, nodeRrd: refuse, maintenancePlan: refuse, haResources: refuse, haManager: refuse, content: refuse,
+    nodeDetail: refuse, nodeRrd: refuse, maintenancePlan: refuse, haResources: refuse, haManager: refuse, content: refuse, importDescription: refuse,
     balanceSettings: refuse, setCrs: refuse,
     backups: refuse, activity: refuse, activityCsvUrl: () => '#', alerts: async () => ({ data: [], configured: false, stale: false }),
     consoleTicket: refuse, consoleUrl: () => '', setMaintenance: refuse, nodePower: refuse, haAdd: refuse, haUpdate: refuse,
     haRemove: refuse, haMove: refuse, ruleAdd: refuse, ruleUpdate: refuse, ruleRemove: refuse, haArm: refuse, haDisarm: refuse,
     downloadUrl: refuse, deleteContent: refuse, restore: refuse, upload: refuse,
     appliances: refuse, downloadAppliance: refuse,
-    nextId: refuse, templates: refuse, pools: refuse, planCreate: refuse, createVm: refuse,
+    nextId: refuse, templates: refuse, pools: refuse, planCreate: refuse, createVm: refuse, planImport: refuse, createImport: refuse, createImports: refuse, stopImports: refuse,
     convertToTemplate: refuse, planConvertToVm: refuse, convertToVm: refuse, planDeploy: refuse, deploy: refuse, listJobs: async () => [], getJob: refuse,
     sshKeys: refuse, addSshKey: refuse, deleteSshKey: refuse,
     ct: {

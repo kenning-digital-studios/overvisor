@@ -463,7 +463,7 @@ A job marked `interrupted` was running when the API restarted: look at the VM in
 
 ## 16. Console, uploads and alerts
 
-The console of a VM or a container and uploads of ISO files need the websocket and upload rules of the reverse proxy (§8). With host nginx
+The console of a VM or a container and uploads of ISO, template and import files need the websocket and upload rules of the reverse proxy (§8). With host nginx
 the two `location ~` blocks of `deploy/nginx-overvisor.conf` are those rules, and `scripts/deploy.sh` checks them in the
 running configuration. Uploads are streamed. The target Proxmox node needs room for the file in `/var/tmp`.
 

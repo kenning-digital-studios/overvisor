@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The header's "New" button: New VM · Deploy from template · New container (LXC-01) · New template (PROV-01). A menu button with arrow keys.
+// The header's "New" button: New VM · Import VM (admins only: a viewer has nothing to do there) · Deploy from template · New container (LXC-01) · New template (PROV-01). A menu button with arrow keys.
 // Without an ops token every entry stays in the list, disabled, with the reason under it (as in components/Menu.jsx).
-import { Box, ChevronDown, Copy, LayoutTemplate, Plus } from 'lucide-react'
+import { Box, ChevronDown, Copy, Import, LayoutTemplate, Plus } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from '../../lib/router'
 import { IS_LIVE } from '../../data'
@@ -11,6 +11,7 @@ import { ease, focusRing, muted } from '../ui'
 
 const ITEMS = [
   { to: '/new/vm', label: 'New VM', sub: 'From an installer ISO', icon: Plus, testid: 'new-vm' },
+  { to: '/storage?tab=import#storage-content', label: 'Import VM', sub: 'From an OVA, a disk image or an ESXi host', icon: Import, testid: 'new-import', admin: true },
   { to: '/deploy', label: 'Deploy from template', sub: 'Clone 1–10 VMs, with cloud-init', icon: Copy, testid: 'new-deploy' },
   { to: '/new/container', label: 'New container', sub: 'From a container template', icon: Box, testid: 'new-container' },
   { to: '/new/template', label: 'New template', sub: 'A VM to install and generalise, then convert', icon: LayoutTemplate, testid: 'new-template' },
@@ -20,6 +21,7 @@ export default function NewMenu() {
   const { me } = useMe()
   const gate = writeGate(me)
   const reason = newReason(me)
+  const list = ITEMS.filter((it) => !it.admin || me?.roles?.includes('admin'))
   const id = useId()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -36,8 +38,8 @@ export default function NewMenu() {
   const onKey = (e) => {
     const i = items.current.indexOf(document.activeElement)
     if (e.key === 'Escape') { setOpen(false); button.current?.focus() }
-    if (e.key === 'ArrowDown') { e.preventDefault(); items.current[(i + 1) % ITEMS.length]?.focus() }
-    if (e.key === 'ArrowUp') { e.preventDefault(); items.current[(i - 1 + ITEMS.length) % ITEMS.length]?.focus() }
+    if (e.key === 'ArrowDown') { e.preventDefault(); items.current[(i + 1) % list.length]?.focus() }
+    if (e.key === 'ArrowUp') { e.preventDefault(); items.current[(i - 1 + list.length) % list.length]?.focus() }
   }
   return (
     <div className="relative" onKeyDown={onKey}>
@@ -49,7 +51,7 @@ export default function NewMenu() {
       </Tooltip>
       {open && (
         <div role="menu" aria-label="New" className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl bg-white p-1 shadow-2xl ring-1 ring-slate-200 dark:bg-surface dark:ring-white/10">
-          {ITEMS.map((it, i) => {
+          {list.map((it, i) => {
             const Icon = it.icon
             return (
               <button key={it.to} ref={(el) => { items.current[i] = el }} type="button" role="menuitem" data-testid={it.testid}

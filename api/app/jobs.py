@@ -56,7 +56,7 @@ class Chain:
 @dataclass
 class Job:
     id: str
-    kind: str  # deploy | create-template | convert-template | create-container | move-cluster
+    kind: str  # deploy | create-template | convert-template | create-container | move-cluster | import
     title: str  # "Deploy 3 from debian-13-cloud"
     user: str
     oid: str

@@ -228,7 +228,7 @@ test('the New menu without an ops token: every entry disabled with the reason, b
     await expect(page.getByTestId('whoami')).toContainText('Admin')
     const url = page.url()
     await page.getByTestId('new-menu').click()
-    for (const [id, name] of [['new-vm', 'New VM'], ['new-deploy', 'Deploy from template'], ['new-template', 'New template']]) {
+    for (const [id, name] of [['new-vm', 'New VM'], ['new-import', 'Import VM'], ['new-deploy', 'Deploy from template'], ['new-template', 'New template']]) {
       const item = page.getByTestId(id)
       await expect(item).toHaveAttribute('aria-disabled', 'true')
       await expect(item).toHaveAccessibleName(name)
@@ -240,6 +240,8 @@ test('the New menu without an ops token: every entry disabled with the reason, b
       expect(page.url()).toBe(url)
     }
     await page.getByTestId('new-vm').press('ArrowDown')
+    await expect(page.getByTestId('new-import')).toBeFocused()
+    await page.keyboard.press('ArrowDown')
     await expect(page.getByTestId('new-deploy')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('new-vm')).toHaveCount(0)
@@ -249,6 +251,7 @@ test('the New menu without an ops token: every entry disabled with the reason, b
   await page.goto('/c/acme-lab/guests')
   await page.getByTestId('new-menu').click()
   await expect(page.getByTestId('new-vm')).toContainText('From an installer ISO')
+  await expect(page.getByTestId('new-import')).toHaveCount(0)
   await page.getByTestId('new-vm').click()
   await expect(page.getByTestId('gate-reason')).toContainText('Needs overvisor-admins')
 })

@@ -43,8 +43,13 @@ NETWORK_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/network\Z")
 SDN_PATH = re.compile(r"^/(?:cluster/sdn/(?:controllers|fabrics/all|route-maps/entries|prefix-lists|dry-run|vnets/[A-Za-z][A-Za-z0-9]{1,7}/(?:subnets|firewall/options))"
                       r"|nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/sdn/zones/[A-Za-z][A-Za-z0-9]{1,7}/content)\Z")
 DRY_RUN_PATH = "/cluster/sdn/dry-run"
-# Reads that the node itself answers, asked for every node at once: a failure is that node's, not the endpoint's.
-NODE_READ_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:apt/update|apt/versions|tasks)\Z")
+# Reads that the node itself answers, asked for every node at once: a failure is that node's, not the endpoint's. So is one of a storage's
+# content or of a foreign VM in it: a damaged file or an ESXi host that is off is a 500.
+NODE_READ_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:apt/update|apt/versions|tasks"
+                            r"|storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/(?:content|import-metadata))\Z")
+# The file or VM that import-metadata describes: app/imports.py takes it from Proxmox's own list. The one parameter `volume`, for this path only.
+IMPORT_PATH = re.compile(r"^/nodes/[^/]+/storage/[^/]+/import-metadata\Z")
+IMPORT_VOLUME = re.compile(r"^(?!.*\.\.)[^,\x00-\x1f\x7f-\x9f\u2028\u2029]{1,1024}\Z")
 NODE_PARAM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z")
 # LXC-01: the same question about a container, which Proxmox answers itself (VM.Audit; no agent).
 CT_INTERFACES_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/lxc/[1-9][0-9]{2,8}/interfaces\Z")
@@ -206,7 +211,8 @@ class PveClient:
             raise ValueError("unsafe path")
         for k, v in (params or {}).items():
             value = SCHEDULE_RE if (path, k) == (SCHEDULE_PATH, "schedule") else NODE_PARAM if (path, k) == (DRY_RUN_PATH, "node") else \
-                PERMISSION_PARAMS.get(k, SAFE_PARAM) if path == PERMISSIONS_PATH else SAFE_PARAM
+                PERMISSION_PARAMS.get(k, SAFE_PARAM) if path == PERMISSIONS_PATH else \
+                IMPORT_VOLUME if k == "volume" and IMPORT_PATH.fullmatch(path) else SAFE_PARAM
             if not SAFE_PARAM.fullmatch(k) or not value.fullmatch(str(v)):
                 raise ValueError("unsafe query parameter")
         stats = current_stats.get()
