@@ -239,6 +239,24 @@ def test_one_that_is_refused_stops_all(admin, upstream, audit_dir, index, change
     assert audit_lines(audit_dir)[-1]["result"]["status"] == r.status_code
 
 
+@pytest.mark.parametrize("volumes, title", [((WEB,), "Import 1 VM from esx-lab"), ((WEB, WIKI), "Import 2 VMs from esx-lab")])
+def test_the_title_counts_the_vms(admin, volumes, title):
+    assert wait_job(admin, batch(admin, bodies(admin, *volumes))["job"])["title"] == title
+
+
+def test_the_space_is_what_proxmox_calls_available(admin, lab, upstream):
+    """Not total minus used: a file system keeps some back."""
+    lab.images[0].update(total=100 * GIB, used=90 * GIB, avail=2 * GIB)
+    assert batch(admin, bodies(admin, WEB, target="san-vm"), 409)["avail"] == 2 * GIB
+    lab.images[0].update(avail=3 * GIB)
+    batch(admin, bodies(admin, WEB, target="san-vm"))
+
+
+def test_uefi_with_lsi_has_a_code_of_its_own(admin, lab):
+    lab.things[WEB][1]["warnings"].append({"type": "ovmf-with-lsi-unsupported"})
+    assert [(p["code"], p["level"]) for p in look(admin, WEB)["problems"]] == [("efi_state_lost", "warn"), ("lsi_uefi", "warn")]
+
+
 def test_a_batch_of_one_has_an_index_too(admin):
     assert batch(admin, [body_for(admin, WEB, target="nowhere")], 400)["index"] == 0
 
@@ -396,10 +414,36 @@ def test_stop_lets_the_running_one_end(admin, upstream, audit_dir, gate):
     gate()
     job = wait_job(admin, out["job"])
     assert states(job) == ["ok", "skipped", "skipped"] and len(writes_sent(upstream)) == 1
+    assert job["status"] == "stopped" and job["source"]["outcome"]["text"] == f"Stopped by {job['user']}: 1 of 3 VMs imported"
     assert all("stopped by" in d and job["user"] in d for d in details(job)[1:])
     [line] = [x for x in audit_lines(audit_dir) if x["route"].endswith("/stop") and x["phase"] == "result" and x["result"]["status"] == 200]
     assert line["target"] == {"job": out["job"], "names": ["wiki", "mail"]}
     assert "stop import" in {r["action"] for r in admin.get("/api/v1/activity").json()["data"]}
+
+
+def test_a_stopped_job_in_which_a_vm_failed_is_failed(admin, upstream, gate):
+    upstream.cluster.exitstatus = "import failed"
+    out = batch(admin, bodies(admin))
+    wait_writes(admin, upstream, 1)
+    stop(admin, out["job"])
+    gate()
+    job = wait_job(admin, out["job"])
+    assert states(job) == ["failed", "skipped", "skipped"] and job["status"] == "failed" and "outcome" not in job["source"]
+
+
+def test_a_stopped_job_after_a_restart_and_for_an_older_api(admin, upstream, gate):
+    from app.jobs import JobRunner
+    out = batch(admin, bodies(admin))
+    wait_writes(admin, upstream, 1)
+    stop(admin, out["job"])
+    gate()
+    before = wait_job(admin, out["job"])
+    runner = admin.app.state.prov.jobs
+    [row] = [x for x in runner.store.load_jobs() if x["id"] == out["job"]]
+    # what an older API knows: the fields of a job from before, and no word that is new to its page
+    assert row["status"] == "failed" and set(row) == {"id", "kind", "title", "user", "oid", "node", "created", "chains", "status", "ended", "source"}
+    again = JobRunner(runner.store, lambda: 1.0, poll_seconds=1, task_timeout=1, read_status=None)
+    assert again.get(out["job"]).public() == before
 
 
 def test_there_is_nothing_to_stop(admin, upstream, gate):

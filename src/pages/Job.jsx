@@ -45,8 +45,9 @@ export default function Job() {
           <JobStop job={job} className="ml-auto" />
         </div>
         <div role="progressbar" aria-label="Progress" aria-valuenow={running ? p.pct : 100} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
-          <span className={`block h-full ${job.phase === 'failed' ? 'bg-rose-600' : 'bg-cobalt dark:bg-cobalt-soft'}`} style={{ width: `${running ? p.pct : 100}%` }} />
+          <span className={`block h-full ${job.phase === 'failed' ? 'bg-rose-600' : job.phase === 'stopped' ? 'bg-slate-400 dark:bg-slate-500' : 'bg-cobalt dark:bg-cobalt-soft'}`} style={{ width: `${running ? p.pct : 100}%` }} />
         </div>
+        {job.phase === 'stopped' && job.source?.outcome && <p className="text-sm" data-testid="job-outcome">{job.source.outcome.text}</p>}
         <p className={`text-sm ${muted}`}>
           {running ? (p.line ?? 'Starting…') : job.ended ? `Ended ${formatTimestamp(job.ended)}` : ''}
           {job.user ? ` · by ${job.user}` : ''}{job.created ? ` · started ${formatTimestamp(job.created)}` : ''}

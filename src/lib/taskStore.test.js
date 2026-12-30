@@ -173,3 +173,11 @@ describe('LXC-01: a change whose task Proxmox does not name', () => {
     } finally { setCurrentCluster(null) }
   })
 })
+
+it('a job that a person stopped: a neutral message with who and how many', async () => {
+  const text = 'Stopped by ann: 1 of 3 VMs imported'
+  api.job = { id: 'j2', kind: 'import', title: 'Import 3 VMs from esxi-lab', status: 'stopped', created: START, chains: [], source: { stopped_by: 'ann', outcome: { text } } }
+  trackJob('j2', { title: 'Import 3 VMs from esxi-lab' })
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(toasts).toMatchObject([{ tone: 'info', title: 'Import 3 VMs from esxi-lab: Stopped', body: text }])
+})

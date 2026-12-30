@@ -7,13 +7,12 @@ import { ops } from '../data'
 import { formatBytes } from '../lib/format'
 import { outcomeUnknown } from '../lib/fwforms'
 import { fmtMiB } from '../lib/hw'
-import { CONTROLLERS, NETS_MAX, NET_MODELS, addNet, driverNote, effective, filledFrom, importBody, importForm, importNodes, kindOf, newWarnings, osOptions, readDescription, rowName, stopOf, withOwn } from '../lib/imports'
-import { diskStorages } from '../lib/newVm'
+import { CONTROLLERS, NETS_MAX, NET_MODELS, addNet, driverNote, effective, filledFrom, importBody, importForm, importNodes, kindOf, newWarnings, osOptions, problemsWith, readDescription, rowName, stopOf, storageOption, withOwn } from '../lib/imports'
 import { useMe } from '../lib/session'
 import { trackJob, trackTask } from '../lib/taskStore'
 import { toast } from '../lib/toasts'
 import { useAsync } from '../lib/useAsync'
-import { onlineNodes, useBridges, useNextId, usePlan, usePools } from '../lib/useProv'
+import { onlineNodes, useBridges, useImportTargets, useNextId, usePlan, usePools } from '../lib/useProv'
 import { ParamTable } from '../pages/NewVm'
 import Dialog from './Dialog'
 import { SubmitButton, focusFirstProblem, focusProblem, useWriteGate } from './Gated'
@@ -123,14 +122,14 @@ export default function ImportDialog({ fleet, node: from, storage, row, onClose 
     setForm(importForm(d))
   }, [d, filled])
 
-  const storages = useMemo(() => diskStorages(fleet, node), [fleet, node])
+  const { storages, reading: readingStorages } = useImportTargets(fleet, node)
   const bridges = bridgeList.own ? bridgeList.data?.byNode[node]?.map((b) => b.iface) ?? null : null
   const ctx = useMemo(() => ({
     node, targets: storages.map((s) => s.storage), bridges,
     names: new Set(fleet.guests.map((g) => String(g.name ?? '').toLowerCase())), usedIds: new Set(fleet.guests.map((g) => g.vmid)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [node, storages, fleet, bridges?.join(',')])
-  const reading = !d || filled !== filledFrom(d) || !bridgeList.own || (bridgeList.loading && !bridgeList.data)
+  const reading = !d || readingStorages || filled !== filledFrom(d) || !bridgeList.own || (bridgeList.loading && !bridgeList.data)
   const stop = stopOf(d)
   const { body, errors } = form && d && !reading ? importBody(form, d, storage, ctx) : { body: null, errors: [] }
   const plan = usePlan((x) => ops.planImport(x.body), gate.allowed && body && !stop && !unsure ? { body, round } : null)
@@ -151,7 +150,7 @@ export default function ImportDialog({ fleet, node: from, storage, row, onClose 
   const answer = body && !plan.busy ? plan : { plan: null, error: null }
   const refusal = refused ?? answer.error
   // One list: what the description says, what the plan warns of, why it was refused.
-  const problems = shown ? [...shown.problems, ...newWarnings(shown, answer.plan?.warnings ?? []).map((text) => ({ code: 'plan', level: 'warn', text, fix: null })),
+  const problems = shown ? [...problemsWith(shown, e?.controller), ...newWarnings(shown, answer.plan?.warnings ?? []).map((text) => ({ code: 'plan', level: 'warn', text, fix: null })),
     ...(refusal ? [{ code: refusal.code ?? 'refused', level: 'stop', text: messageOf(refusal), fix: typeof refusal.body?.fix === 'string' ? refusal.body.fix : null }] : [])] : []
   const block = planBlock({ busy, busyText: 'Starting…', errors, plan })
   const readError = got.error ?? got.refreshError
@@ -227,12 +226,12 @@ export default function ImportDialog({ fleet, node: from, storage, row, onClose 
             <Group id="imp-storage" title="Disks">
               <div className={grid}>
                 <Field id="imp-target" label="Target storage" error={fieldError('imp-target')}>
-                  {(a) => <Select {...a} value={e.target} onChange={(target) => set({ target })} testid="imp-target" options={withOwn(storages.map((s) => ({ value: s.storage, label: `${s.storage} (${formatBytes(s.avail)} free)` })), e.target)} />}
+                  {(a) => <Select {...a} value={e.target} onChange={(target) => set({ target })} testid="imp-target" options={withOwn(storages.map(storageOption), e.target)} />}
                 </Field>
                 {shown.needs_working && shown.working.length > 0 && (
                   <Field id="imp-working" label="Working storage (to unpack)" error={fieldError('imp-working')}>
                     {(a) => <Select {...a} value={e.working} onChange={(working) => set({ working })} testid="imp-working"
-                      options={withOwn([...(e.working ? [] : [{ value: '', label: 'Choose…' }]), ...shown.working.map((w) => ({ value: w.storage, label: `${w.storage} (${formatBytes(w.avail)} free)` }))], e.working)} />}
+                      options={withOwn([...(e.working ? [] : [{ value: '', label: 'Choose…' }]), ...shown.working.map(storageOption)], e.working)} />}
                   </Field>
                 )}
               </div>

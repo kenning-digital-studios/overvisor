@@ -6,7 +6,8 @@ import {
   addressErrors, chooseNode, createParams, defaultsFor, expandNames, ipconfig, linkedCloneBlockers, parseCidr, sshKeyProblem,
 } from './prov'
 import { fakeKey } from './fakeKey.test-util.js'
-import { EMPTY, childUpids, jobProgress, jobsEnded, jobsToPoll, reduce, runningCount, toPoll, visible, visibleJobs } from './tasks'
+import { stepLook } from '../components/prov/JobSteps'
+import { EMPTY, RESULT_TEXT, childUpids, jobProgress, jobsEnded, jobsToPoll, reduce, runningCount, toPoll, visible, visibleJobs } from './tasks'
 
 describe('the shared cases (also checked by api/tests/test_prov.py)', () => {
   it.each(cases.create_params.map((c) => [c.name, c]))('create params: %s', (_n, c) => {
@@ -89,6 +90,15 @@ describe('jobs in the task tray', () => {
     expect(jobsEnded(s2, reduce(s2, { type: 'jobs', jobs: [job('ok', 'ok')] }))).toEqual([])
     expect(s2.jobs['0123456789abcdef'].mine).toBe(true)
     expect(reduce(s1, { type: 'job', job: job('interrupted', 'interrupted') }).jobs['0123456789abcdef'].phase).toBe('failed')
+  })
+
+  it('a job that a person stopped is neither good nor bad, and does not run any more', () => {
+    const s2 = reduce(s1, { type: 'job', job: job('stopped', 'ok') })
+    expect(jobsEnded(s1, s2).map((j) => [j.phase, RESULT_TEXT[j.phase]])).toEqual([['stopped', 'Stopped']])
+    expect(runningCount(s2)).toBe(0)
+    expect(jobsToPoll(s2)).toEqual([])
+    expect(stepLook('stopped')).toMatchObject({ text: 'Stopped' })
+    expect(stepLook('stopped').cls).not.toMatch(/rose|emerald|amber/)
   })
 
   it('prune keeps jobs of the last hour and mine', () => {

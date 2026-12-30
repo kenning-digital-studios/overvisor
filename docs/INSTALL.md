@@ -547,7 +547,9 @@ the files ([`docs/PVE-PRIVILEGES.md`](PVE-PRIVILEGES.md) "Import of VMs"). If th
 - **OVA files** also need a working storage: see [`docs/UPGRADING.md`](UPGRADING.md) "a working storage, for OVA files".
 - **The import** makes a new VM and does not start it; the file stays. For Linux the dialog proposes VirtIO; for Windows and other systems a SATA disk and an E1000E
   network card, which start without extra drivers. A UEFI VM gets a new EFI disk without keys, so Secure Boot is off.
-- **Free space:** for a `.qcow2` or `.vmdk` file the size of the disk is not known beforehand; it can be larger than the file.
+- **Target storage:** the dialog proposes the one with the most available space. One that can also be the working storage comes last.
+- **Free space:** the dialog shows what Proxmox calls available, which can be less than total minus used. For a `.qcow2` or `.vmdk` file the size of the
+  disk is not known beforehand; it can be larger than the file.
 - **From an ESXi host:** see "Connect an ESXi host" below.
 
 **Connect an ESXi host** (optional; Ask first: adds a storage in Proxmox and a permission for the write token). Proxmox reads the host's VMs itself, as a

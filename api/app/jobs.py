@@ -15,6 +15,8 @@ chain in the background and the UI follows the job: `GET /api/v1/jobs/{id}`, one
   that may have reached Proxmox without an answer (504 `write_uncertain`) is never sent again either.
 - Jobs live in memory and are saved to the state volume after every change (app/state.py). After a restart they are
   shown as they were, a running one as "interrupted": nothing resumes it.
+- A person can stop an import of several VMs (app/imports.py): `source.stopped_by`. If nothing in it failed, the job ends as "stopped".
+  It is saved as "failed", because an older API and its page do not know the word; reading it again makes it "stopped" from `source`.
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ class Job:
     node: str  # the node of the first chain (the tray's "on")
     created: float
     chains: list[Chain]
-    status: str = "running"  # running | ok | warnings | failed | interrupted
+    status: str = "running"  # running | ok | warnings | failed | stopped | interrupted
     ended: float | None = None
     source: dict = field(default_factory=dict)  # {"vmid": 901, "node": "node4", "name": …} for deploy
     shown: str = ""  # OIDC-01: the name for other people (Identity.shown), when it is not `user`
@@ -81,13 +83,22 @@ class Job:
         d.pop("role_from")
         if not self.shown:  # an API from before OIDC-01 (after a rollback) refuses a field it does not know
             d.pop("shown")
+        if self.status == "stopped":  # as above: an older page would call it "Waiting"
+            d["status"] = "failed"
         return d
+
+    def stopped(self) -> bool:
+        """A person stopped the VMs that did not run, and none of the others failed."""
+        return "stopped_by" in self.source and not any(c.status in ("failed", "interrupted") for c in self.chains)
 
 
 def job_from_dict(d: dict) -> Job | None:
     try:
         chains = [Chain(**{**c, "steps": [Step(**s) for s in c["steps"]]}) for c in d["chains"]]
-        return Job(**{**d, "chains": chains, "oid": d.get("oid", "")})
+        job = Job(**{**d, "chains": chains, "oid": d.get("oid", "")})
+        if job.status == "failed" and job.stopped():
+            job.status = "stopped"
+        return job
     except (KeyError, TypeError):
         return None
 
@@ -172,7 +183,7 @@ class JobRunner:
 
     def finish(self, job: Job) -> None:
         states = [c.status for c in job.chains]
-        job.status = ("failed" if any(s in ("failed", "skipped", "interrupted") for s in states)
+        job.status = ("stopped" if job.stopped() else "failed" if any(s in ("failed", "skipped", "interrupted") for s in states)
                       else "warnings" if "warnings" in states else "ok")
         job.ended = self.wall()
         self.save()

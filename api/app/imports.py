@@ -63,7 +63,7 @@ WARNINGS: dict[str, tuple[str, str, str, str | None]] = {
     "nvme-unsupported": ("nvme_unsupported", "warn", "A disk is on an NVMe controller, which Proxmox does not import",
                          "Move the disk to a SCSI or SATA controller in VMware and export it again"),
     "serial-port-socket-only": ("serial_ignored", "warn", "A serial port is not copied as it is: Proxmox has serial ports only as sockets", None),
-    "ovmf-with-lsi-unsupported": ("other", "warn", "UEFI cannot start from an LSI controller in Proxmox", "Choose another disk controller"),
+    "ovmf-with-lsi-unsupported": ("lsi_uefi", "warn", "UEFI cannot start from an LSI controller in Proxmox", "Choose another disk controller"),
 }
 
 
@@ -705,7 +705,7 @@ def register(app: FastAPI, o, prov) -> None:
                 raise WriteRefused(400, "bad_request", f"{first.storage} is no ESXi host: import files one by one")
             made = await plan(items, batch=True)
             vms = [{"vmid": m["vmid"], "name": x.name, "node": m["node"], "warnings": m["warnings"]} for x, m in zip(items, made)]
-            job = runner.new(kind="import", title=f"Import {len(vms)} VMs from {first.storage}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid,
+            job = runner.new(kind="import", title=f"Import {len(vms)} VM{'' if len(vms) == 1 else 's'} from {first.storage}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid,
                              chains=[Chain(vmid=v["vmid"], name=v["name"], node=v["node"], steps=[Step("import", f"Import as VM {v['vmid']}")]) for v in vms])
             rec.base["target"] = {**rec.base["target"], "vmids": [v["vmid"] for v in vms], "job": job.id}
             fixed = [x.model_copy(update={"vmid": v["vmid"]}) for x, v in zip(items, vms)]
@@ -740,6 +740,9 @@ def register(app: FastAPI, o, prov) -> None:
             except StepFailed:
                 chain.status = "failed"
             runner.save()
+        if job.stopped():
+            done = sum(c.status in ("ok", "warnings") for c in job.chains)
+            job.source["outcome"] = {"text": f"Stopped by {job.source['stopped_by']}: {done} of {len(job.chains)} VMs imported"}
 
     def skip(chain: Chain, why: str) -> None:
         chain.status = "skipped"
@@ -758,6 +761,7 @@ def register(app: FastAPI, o, prov) -> None:
             waiting = [c for c in job.chains if c.status == "pending"] if job.status == "running" else []
             if not waiting:
                 raise WriteRefused(409, "nothing_to_stop", "No VM of this import is waiting any more: the one that runs goes on")
+            job.source["stopped_by"] = who.shown
             for c in waiting:
                 skip(c, f"Not run: stopped by {who.shown}")
             rec.base["target"] = {**rec.base["target"], "names": [c.name for c in waiting]}

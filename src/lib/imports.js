@@ -5,7 +5,7 @@
 
 import { formatBytes } from './format'
 import { identityOf, sizeOf } from './newVm'
-import { OSTYPES, isWindows } from './prov'
+import { FILE_BASED, OSTYPES, isWindows } from './prov'
 
 /** @typedef {{ code: string, level: 'stop'|'warn', text: string, fix: string|null }} Problem */
 /**
@@ -70,6 +70,9 @@ export function readDescription(d) {
 /** The first problem that forbids the import. @param {Description|null|undefined} d */
 export const stopOf = (d) => d?.problems.find((p) => p.level === 'stop') ?? null
 
+/** What there is to say with this disk controller: that UEFI does not start from LSI is only true of LSI. @param {Description} d @param {string|undefined} controller */
+export const problemsWith = (d, controller) => d.problems.filter((p) => p.code !== 'lsi_uefi' || controller === 'lsi')
+
 /** The warnings of a plan that the description does not say already: a disk of unknown size is in both. @param {Description} d @param {string[]} warnings */
 export function newWarnings(d, warnings) {
   const sizeSaid = d.problems.some((p) => p.code === 'disk_size_unknown')
@@ -97,6 +100,24 @@ export const importNodes = (cfg, online, from) => (Number(cfg?.shared) || cfg?.t
 /** A value that is not among the options stays on screen, and the error at the field says why it can not be used. @param {Array<{ value: string, label: string }>} options @param {string} value */
 export const withOwn = (options, value) => (value && !options.some((o) => o.value === value) ? [{ value, label: `${value} (not here)` }, ...options] : options)
 
+/** @typedef {{ storage: string, type: string, avail: number|null }} Target */
+/**
+ * The storages for the disks of a new VM, the default first: the one with the most room, and one that can be a working storage only after all others.
+ * @param {Array<{ storage: string, type: string }>} storages those of the fleet on the node
+ * @param {any[]|null} rows what the node says of them, with the room that Proxmox calls available; null: not read, then no room is told
+ * @param {string[]} [order] the order that is on screen already: new figures do not change it
+ * @returns {Target[]}
+ */
+export function importTargets(storages, rows, order = []) {
+  const live = rows && new Map(rows.filter((r) => Number(r.active) === 1 && Number(r.enabled ?? 1) !== 0).map((r) => [r.storage, count(r.avail)]))
+  const place = (/** @type {Target} */ s) => (order.includes(s.storage) ? order.indexOf(s.storage) : order.length)
+  return storages.filter((s) => !live || live.has(s.storage)).map((s) => ({ storage: s.storage, type: s.type, avail: live?.get(s.storage) ?? null }))
+    .sort((a, b) => place(a) - place(b) || Number(FILE_BASED.has(a.type)) - Number(FILE_BASED.has(b.type)) || (b.avail ?? -1) - (a.avail ?? -1))
+}
+
+/** A target or working storage to choose, with its room. @param {{ storage: string, avail: number|null }} s */
+export const storageOption = (s) => ({ value: s.storage, label: s.avail == null ? s.storage : `${s.storage} (${formatBytes(s.avail)} free)` })
+
 export const CONTROLLERS = [{ value: 'virtio-scsi', label: 'VirtIO SCSI' }, { value: 'sata', label: 'SATA' }, { value: 'pvscsi', label: 'VMware PVSCSI' }, { value: 'lsi', label: 'LSI Logic' }]
 export const NET_MODELS = [{ value: 'virtio', label: 'VirtIO' }, { value: 'e1000e', label: 'E1000E' }, { value: 'e1000', label: 'E1000' }, { value: 'vmxnet3', label: 'VMXNET3' }]
 export const SATA_MAX = 6
@@ -109,7 +130,7 @@ export const NETS_MAX = 8
  *   disks: Array<{ key: string, storage: string, take: boolean }>, nets: NetForm[], pool: string, tags: string, agent: boolean,
  * }} ImportForm  controller, target, working and a disk's storage: '' = the default
  * @typedef {{ node: string, storage: string, volume: string, seen: string|null } & Record<string, any>} ImportBody
- * @typedef {{ node: string, targets: string[], bridges: string[]|null, names: Set<string>, usedIds: Set<number> }} FormCtx  `bridges` null: not read
+ * @typedef {{ node: string, targets: string[], bridges: string[]|null, names: Set<string>, usedIds: Set<number> }} FormCtx  `targets`: the default first; `bridges` null: not read
  */
 
 /** @param {string} key @returns {NetForm} */
@@ -237,7 +258,7 @@ export function batchOf(vms, f, storage, ctx) {
     const name = f.names[v.volid] ?? form?.name ?? v.name
     const vmid = f.ids[v.volid] ?? ''
     /** @type {BatchRow} */
-    const row = { volid: v.volid, name, vmid, size: d && disksSize(d), out: null, body: null, errors: [], warnings: d?.problems.filter((p) => p.level === 'warn') ?? [] }
+    const row = { volid: v.volid, name, vmid, size: d && disksSize(d), out: null, body: null, errors: [], warnings: d && form ? problemsWith(d, importDefaults(form.ostype).controller).filter((p) => p.level === 'warn') : [] }
     if (!d || !form) return { ...row, out: { text: v.error ?? 'It could not be read', fix: null } }
     if (stop) return { ...row, out: stop }
     const made = importBody({ ...form, name, vmid, target, nets: form.nets.map((n) => ({ ...n, bridge, vlan: f.vlan })) }, d, storage, { ...ctx, names, usedIds })

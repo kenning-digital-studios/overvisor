@@ -12,6 +12,7 @@ const ICON = {
   warnings: { icon: TriangleAlert, cls: 'text-amber-700 dark:text-amber-300', text: 'Done with warnings' },
   failed: { icon: CircleX, cls: 'text-rose-700 dark:text-rose-300', text: 'Failed' },
   skipped: { icon: MinusCircle, cls: 'text-slate-400 dark:text-slate-500', text: 'Skipped' },
+  stopped: { icon: MinusCircle, cls: 'text-slate-500 dark:text-slate-400', text: 'Stopped' },
   interrupted: { icon: CircleX, cls: 'text-rose-700 dark:text-rose-300', text: 'Interrupted (the API restarted)' },
 }
 export const stepLook = (status) => ICON[status] ?? ICON.pending

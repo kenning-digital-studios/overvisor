@@ -838,7 +838,7 @@ stops its VM's chain; in a deploy, the VMs after it are skipped (they would clon
 template never run at the same time. Before each clone the name and VM ID are checked again; an ID taken meanwhile
 moves to the next free one (the step says so). A write that may have reached Proxmox without an answer is not sent
 again. Jobs are kept in memory and in `jobs.json` on the state volume (newest 100); a job that was running when the
-API restarted is `interrupted`. The UI shows a job as one tray entry with its steps and a progress page `/jobs/{id}`.
+API restarted is `interrupted`; an import that a person stopped is `stopped`. The UI shows a job as one tray entry with its steps and a progress page `/jobs/{id}`.
 
 **State volume** (`OVERVISOR_STATE_DIR`): `sshkeys-<oid>.json` per person, `jobs.json` (the default cluster's jobs)
 and `jobs-<cid>.json` (each other cluster's, CLU-01), written atomically (temp file, fsync, rename, 0640). If it is
@@ -879,7 +879,7 @@ Proxmox reads and converts an OVA, a disk image or a VM of an ESXi host (a stora
 - The order of `disks`: the boot disk, then by controller and number. Proxmox's answer has no order.
 - `seen` is the SHA-256 of the checked description with the volume IDs of its disks, and the file's size and time. The node's storages are not in it.
 - Problems with `level: stop`: `no_working_storage`, `guest_running`, `no_disk`, `not_readable`. With `warn`: `disk_unsupported`, `disk_size_unknown`, `efi_state_lost`, `cdrom_ignored`, `nvme_unsupported`,
-  `serial_ignored`, `name_changed`, `unknown_value`, `other` (a warning of Proxmox that Overvisor does not know, as text).
+  `serial_ignored`, `lsi_uefi` (the page shows it only while LSI is chosen), `name_changed`, `unknown_value`, `other` (a warning of Proxmox that Overvisor does not know, as text).
 - Both reads, and the list of the Import tab (`content?content=import`), go through `node_get`: Proxmox answers 500 for a damaged file or an ESXi host that is off, and that must not mark the endpoint bad. The node silent or
   not reached: 502 `pve_error`; for the list the text names the storage.
 
@@ -894,7 +894,7 @@ Proxmox reads and converts an OVA, a disk image or a VM of an ESXi host (a stora
   UEFI: `q35` and a new `efidisk0` on `target`, without enrolled keys, so Secure Boot is off; Windows 11 then gets a TPM 2.0. BIOS: `pc`. Never `start`, `live-restore`, `args`, `hostpci`, `hookscript`, `archive`.
   The create form (`POST /vms`) still refuses `import-from`.
 - **Checked**: node online, its memory and bridges, name and VM ID free, pool, `target` and every disk's storage active on the node with content `images`, `working` file-based (may be left out when there is only one), and the
-  space: the full sizes on the targets, the largest disk on the working storage, both when that is the same one.
+  space: the full sizes on the targets, the largest disk on the working storage, both when that is the same one, against what Proxmox calls available (`avail`, not total minus used).
 - **The plan answers** `{node, vmid, bytes, working_bytes, warnings, params, call}`. **The import answers** 202 `{upid, node, vmid, job, warnings}`; the job (kind `import`, one step) follows the task without a limit of time. If the
   task fails, the step says whether a VM is left: only a VM on that node with that name is called so, as somebody else can have the ID by then. Nothing is removed, and the source file stays.
 - When Proxmox's proxy loses the node (502, 503, 504, 596 to 599), or there is no answer: 504 `write_uncertain` with the VM ID and the node, and it is not sent again. One MAC address cannot be kept for two cards (400).
@@ -910,7 +910,8 @@ Proxmox reads and converts an OVA, a disk image or a VM of an ESXi host (a stora
 - **202 `{job, vms: [{vmid, name, node, warnings}]}`**: one job, kind `import`, with one chain for each VM, one after another. Just before each one the whole plan is made again, so a VM that changed, runs or no longer fits is refused then.
   A failure does not stop the next ones. When it is not known whether an import still runs (no answer to the call, or none about the task), the rest is skipped: nothing is begun beside it.
 - **`POST /api/v1/imports/{job}/stop`** (the write gate; audited): the VMs that wait are skipped with "stopped by <who>", the running one goes on. 200 `{job, skipped: <number>}`; 404 when it is no import of this cluster; 409 `nothing_to_stop`.
-  A job with a skipped VM ends as `failed`, as for a deployment.
+  If no VM of it failed, the job ends as `stopped`, with `source`: `{stopped_by, outcome: {text: "Stopped by <who>: 1 of 3 VMs imported"}}`; else as `failed`. A job with a VM that was skipped for another reason is `failed`, as
+  for a deployment. `jobs.json` has a stopped job as `failed` with that `source`, so an older API reads and shows it as before.
 - Audit: a line for the request with `names`, `vmids` and `job`, one for each call to Proxmox (route `…/batch#import`), and one for the stop with the names that were left out.
 
 ## Create a container (LXC-01 phase 4)

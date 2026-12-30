@@ -2,13 +2,16 @@
 // Import for the mock API (e2e/mock-api.mjs): the list of what can be imported and the description of one file, as api/app/imports.py answers.
 // All made up. GET /__mock/imp01 changes this session: ?working=none|one|two (storages for unpacking an OVA), ?full=1 (no space on the target),
 // ?change=<file> (its description is another one from now on), ?lost=1 (the next import is made, and its answer is lost), ?esxi=1 (an ESXi host as
-// storage esxi-lab), ?esxi_off=1 (that host does not answer), ?empty=1 (no files on the storage local), ?odd=1 (an OVA whose text tries things, and a warning and a level that this version does not know).
+// storage esxi-lab), ?esxi_off=1 (that host does not answer), ?lsi=1 (the UEFI VMs of that host have an LSI controller), ?avail=<storage>:<GiB> (what Proxmox calls
+// available there, less than total minus used), ?empty=1 (no files on the storage local), ?odd=1 (an OVA whose text tries things, and a warning and a level that this version does not know).
 import { createHash } from 'node:crypto'
 
 const GIB = 1024 ** 3
 const T0 = 1791000000
 const problem = (code, level, text, fix = null) => ({ code, level, text, fix })
 const EFI = problem('efi_state_lost', 'warn', 'The EFI settings are not in the file', 'Choose the boot entry in the firmware menu if the VM does not start')
+
+const LSI = problem('lsi_uefi', 'warn', 'UEFI cannot start from an LSI controller in Proxmox', 'Choose another disk controller')
 
 const vm = (name, ostype, cores, memory, more = {}) => ({ name, ostype, cores, sockets: 1, memory, bios: 'seabios', scsihw: null, ...more })
 const FILES = {
@@ -67,6 +70,7 @@ export function createImp01({ F, ops01, ME, prov, startTask, sessionResources })
     const needs = f.d.kind === 'ova'
     const d = { volid, name, format: formatOf(path), size: Math.round(f.size ?? 0) || null, ...f.d, needs_working: needs, working: needs ? working(S) : [] }
     if (needs && d.disks.length && !d.working.length) d.problems = [problem('no_working_storage', 'stop', 'No storage on this node can unpack the file', 'Allow the content "Disk image" on a folder storage, like local'), ...d.problems]
+    if (esxi && s.lsi && d.vm.bios === 'ovmf') d.problems = [...d.problems, LSI]
     if (esxi) d.host = { server: ESXI_STORAGE.server, unchecked_certificate: true }
     return { ...d, seen: createHash('sha256').update(JSON.stringify([d.vm, d.disks, d.nets])).digest('hex') }
   }
@@ -122,7 +126,7 @@ export function createImp01({ F, ops01, ME, prov, startTask, sessionResources })
       plans.push({ node, params, warnings, vmid: b.vmid ?? next })
     }
     const chains = plans.map((p) => ({ vmid: p.vmid, name: p.params.name, node: p.node, status: 'pending', steps: [prov.step('import', `Import as VM ${p.vmid}`)] }))
-    const job = prov.newJob(S, 'import', `Import ${items.length} VMs`, chains)
+    const job = prov.newJob(S, 'import', `Import ${items.length} VM${items.length === 1 ? '' : 's'} from ${items[0].storage}`, chains)
     ;(async () => {
       for (const [i, c] of chains.entries()) {
         if (c.status !== 'pending') continue
@@ -130,6 +134,10 @@ export function createImp01({ F, ops01, ME, prov, startTask, sessionResources })
         await prov.runStep(S, c, c.steps[0], c.node, 'qmcreate', c.vmid, IMPORTING, effect(S, c.node, c.vmid, plans[i].params)).then(() => { c.status = 'ok' }, () => { c.status = 'failed' })
       }
       prov.finishJob(job)
+      if (job.source?.stopped_by && !chains.some((c) => c.status === 'failed')) {
+        job.status = 'stopped'
+        job.source.outcome = { text: `Stopped by ${job.source.stopped_by}: ${chains.filter((c) => c.status === 'ok').length} of ${chains.length} VMs imported` }
+      }
     })()
     return { status: 202, body: { job: job.id, vms: plans.map((p) => ({ vmid: p.vmid, name: p.params.name, node: p.node, warnings: p.warnings })) } }
   }
@@ -137,6 +145,7 @@ export function createImp01({ F, ops01, ME, prov, startTask, sessionResources })
   function stop(S, id) {
     const job = S.jobs.get(id)
     if (!job) return refuse(404, 'not_found', 'No such job')
+    job.source = { stopped_by: ME[S.role].user }
     for (const c of job.chains) if (c.status === 'pending') { c.status = 'skipped'; Object.assign(c.steps[0], { status: 'skipped', detail: `Not run: stopped by ${ME[S.role].user}` }) }
     return ok({ job: id })
   }
@@ -183,6 +192,7 @@ export function createImp01({ F, ops01, ME, prov, startTask, sessionResources })
     if (req.method !== 'GET') return write(S, req, path, query, body)
     if (S.imp.esxi && path === '/storage/config') return ok([...F('storage_cfg'), ESXI_STORAGE])
     if (S.imp.esxi && (m = /^\/nodes\/(node\d)\/storage$/.exec(path)) && !query.get('content')) return ok([...(F(`storage_${m[1]}`) ?? []), { storage: ESXI_STORAGE.storage, type: 'esxi', content: 'import', active: 1, enabled: 1, shared: 1, used: 0, total: 0, avail: 0 }])
+    if (S.imp.avail && (m = /^\/nodes\/(node\d)\/storage$/.exec(path)) && query.get('content') === 'images') return ok((F(`storage_${m[1]}`) ?? []).filter((r) => r.content.includes('images')).map((r) => ({ ...r, avail: S.imp.avail[r.storage] ?? r.avail })))
     if (S.imp.esxi && path === `/nodes/${path.split('/')[2]}/storage/${ESXI_STORAGE.storage}/content` && S.imp.off) return refuse(502, 'pve_error', `${ESXI_STORAGE.storage} did not answer. If it is an ESXi host, check that it is on and that ${path.split('/')[2]} reaches it`)
     if (S.imp.esxi && path === `/nodes/${path.split('/')[2]}/storage/${ESXI_STORAGE.storage}/content`) return ok(Object.keys(ESXI).map((p) => ({ volid: `${ESXI_STORAGE.storage}:${p}`, name: p.split('/').pop().replace(/\.vmx$/, ''), format: 'vmx', size: 0 })))
     if ((m = /^\/nodes\/(node\d)\/storage\/([A-Za-z0-9_.-]+)\/import$/.exec(path))) {
@@ -200,6 +210,8 @@ export function createImp01({ F, ops01, ME, prov, startTask, sessionResources })
     const f = s.details[params.get('change')]
     if (f) s.details[params.get('change')] = { ...f, d: { ...f.d, vm: { ...f.d.vm, cores: 7 } } }
     if (params.has('esxi')) s.esxi = params.get('esxi') === '1'
+    if (params.has('lsi')) s.lsi = params.get('lsi') === '1'
+    for (const a of params.getAll('avail')) s.avail = { ...s.avail, [a.split(':')[0]]: Number(a.split(':')[1]) * GIB }
     if (params.has('esxi_off')) s.off = params.get('esxi_off') === '1'
     if (params.get('empty') === '1') ops01.st(S).content.local = ops01.st(S).content.local.filter((r) => r.content !== 'import')
     if (params.get('odd') === '1') {

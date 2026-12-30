@@ -6,12 +6,11 @@ import { useMemo, useRef, useState } from 'react'
 import { ops } from '../data'
 import { formatBytes } from '../lib/format'
 import { outcomeUnknown } from '../lib/fwforms'
-import { batchForm, batchOf, importNodes, newWarnings, readDescription, rowName, safeText, withOwn } from '../lib/imports'
-import { diskStorages } from '../lib/newVm'
+import { batchForm, batchOf, importNodes, newWarnings, readDescription, rowName, safeText, storageOption, withOwn } from '../lib/imports'
 import { trackJob } from '../lib/taskStore'
 import { toast } from '../lib/toasts'
 import { useAsync } from '../lib/useAsync'
-import { onlineNodes, useBridges } from '../lib/useProv'
+import { onlineNodes, useBridges, useImportTargets } from '../lib/useProv'
 import Dialog from './Dialog'
 import { SubmitButton, focusFirstProblem, focusProblem, useWriteGate } from './Gated'
 import { Chip } from './NodeGuests'
@@ -65,9 +64,9 @@ export default function ImportManyDialog({ fleet, node: from, storage, rows: pic
   const refusedRef = useRef(null)
   const got = useAsync(() => describeAll(node, storage, vms), [node, storage])
   const bridgeList = useBridges([node])
-  const storages = useMemo(() => diskStorages(fleet, node), [fleet, node])
+  const { storages, reading: readingStorages } = useImportTargets(fleet, node)
   const bridges = bridgeList.own ? bridgeList.data?.byNode[node]?.map((b) => b.iface) ?? null : null
-  const reading = !got.own || got.loading || !bridgeList.own || (bridgeList.loading && !bridgeList.data)
+  const reading = !got.own || got.loading || readingStorages || !bridgeList.own || (bridgeList.loading && !bridgeList.data)
   const known = got.own && got.data ? got.data : null
 
   const batch = batchOf(known ?? [], form, storage, {
@@ -109,11 +108,11 @@ export default function ImportManyDialog({ fleet, node: from, storage, rows: pic
     try {
       const out = await ops.createImports(items)
       if (!out?.job) { setUnsure(new Error('The answer names no job')); return }
-      const title = items.length === 1 ? `Import ${items[0].name}` : `Import ${count(items.length)}`
+      const title = `Import ${count(items.length)} from ${storage}`
       trackJob(out.job, { kind: 'import', title, chains: items.map((b, i) => ({ vmid: out.vms?.[i]?.vmid ?? b.vmid ?? '', name: b.name, node: b.node, status: 'pending', steps: [] })) })
       // the plan is made with the import here, so what it warns of is told now
       const warned = items.flatMap((b, i) => { const d = known.find((v) => v.volid === b.volume)?.d; return d ? newWarnings(d, out.vms?.[i]?.warnings ?? []).map((w) => `${b.name}: ${safeText(w)}`) : [] })
-      toast({ tone: warned.length ? 'warn' : 'info', title: `Importing ${count(items.length)} on ${node}`, body: ['One after another. The VMs are not started.', ...warned].join(' '), job: out.job })
+      toast({ tone: warned.length ? 'warn' : 'info', title: `Importing ${count(items.length)} on ${node}`, body: [items.length === 1 ? 'The VM is not started.' : 'One after another. The VMs are not started.', ...warned].join(' '), job: out.job })
       onStarted?.()
       onClose()
     } catch (err) {
@@ -140,7 +139,7 @@ export default function ImportManyDialog({ fleet, node: from, storage, rows: pic
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1.6fr_1fr_6rem]">
           <Field id="imp-node" label="Node"><Select id="imp-node" value={node} onChange={(n) => { setRefused(null); setNode(n) }} options={nodes} testid="many-node" /></Field>
           <Field id="imp-target" label="Target storage" error={fieldError('imp-target')}>
-            {(a) => <Select {...a} value={batch.target} onChange={(target) => set({ target })} testid="many-target" options={withOwn(storages.map((s) => ({ value: s.storage, label: `${s.storage} (${formatBytes(s.avail)} free)` })), batch.target)} />}
+            {(a) => <Select {...a} value={batch.target} onChange={(target) => set({ target })} testid="many-target" options={withOwn(storages.map(storageOption), batch.target)} />}
           </Field>
           <Field id="imp-bridge" label="Bridge" error={fieldError('imp-bridge')}>
             {(a) => <Select {...a} value={batch.bridge} onChange={(bridge) => set({ bridge })} testid="many-bridge" options={withOwn((bridges ?? []).map((b) => ({ value: b, label: b })), batch.bridge)} />}
@@ -184,7 +183,7 @@ export default function ImportManyDialog({ fleet, node: from, storage, rows: pic
         {known && !reading && (left > 0 || refused) && <button type="button" className={btnNeutral} onClick={again} data-testid="many-again"><RotateCw aria-hidden="true" className="h-4 w-4" />Check again</button>}
         {known && taken > 0 && (
           <div className="space-y-1 text-sm" data-testid="many-sum">
-            <p>{count(taken)} on <span className="font-mono">{node}</span>: {formatBytes(batch.bytes)}{unknownSize ? ' and disks of unknown size' : ''} on <span className="font-mono">{batch.target || '—'}</span>. They are not started and get new MAC addresses.</p>
+            <p>{count(taken)} on <span className="font-mono">{node}</span>: {formatBytes(batch.bytes)}{unknownSize ? ' and disks of unknown size' : ''} on <span className="font-mono">{batch.target || '—'}</span>. {taken === 1 ? 'It is not started and gets new MAC addresses' : 'They are not started and get new MAC addresses'}.</p>
             <p className={muted}>Linux gets VirtIO; other systems get SATA and E1000E, which start without extra drivers.</p>
           </div>
         )}

@@ -28,6 +28,8 @@ export const BUS_MAX = { scsi: 31, virtio: 16, sata: 6, ide: 4 }
 export const THIN_TYPES = new Set(['lvmthin', 'zfspool', 'rbd', 'dir', 'nfs', 'cifs', 'btrfs', 'glusterfs', 'cephfs'])
 const LINKED_TYPES = new Set(['lvmthin', 'zfspool', 'rbd', 'btrfs'])
 const LINKED_IF_QCOW2 = new Set(['dir', 'nfs', 'cifs', 'glusterfs', 'cephfs'])
+/** Storages with a path: those with disk images can be the working storage of an import (as app/imports.py). */
+export const FILE_BASED = new Set([...LINKED_IF_QCOW2, 'btrfs'])
 
 /** One line on full vs linked, for the deploy form. */
 export const CLONE_TRADEOFF = {

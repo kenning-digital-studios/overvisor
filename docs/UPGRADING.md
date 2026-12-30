@@ -10,6 +10,11 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.30-4`: small fixes to the import of VMs
+
+- Nothing to do.
+- The fix of the smoke test for a cluster with `access` is in `2026.12.30-3`.
+
 ## `2026.12.30-3`: import of VMs
 
 Nothing to do. `.env`, `site.json`, `clusters.json`, the tokens and the Proxmox privileges stay as they are. Only import from an ESXi host needs an

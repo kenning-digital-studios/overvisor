@@ -36,6 +36,16 @@ def test_a_job_that_the_stop_of_the_api_ends_is_interrupted_not_ok(tmp_path, sou
     assert all(word in s.detail for s in job.chains[0].steps)
 
 
+@pytest.mark.parametrize("states, source, status", [
+    (("ok", "skipped"), {"stopped_by": "ann"}, "stopped"), (("warnings", "skipped"), {"stopped_by": "ann"}, "stopped"), (("skipped", "skipped"), {"stopped_by": "ann"}, "stopped"),
+    (("failed", "skipped"), {"stopped_by": "ann"}, "failed"), (("interrupted", "skipped"), {"stopped_by": "ann"}, "failed"), (("ok", "skipped"), {}, "failed"), (("ok", "ok"), {}, "ok")])
+def test_how_a_job_ends_and_is_read_again(tmp_path, states, source, status):
+    r = runner(tmp_path)
+    job = r.new(kind="x", title="x", user="u", oid="o", chains=[Chain(vmid=200 + i, name=f"web{i}", node="node1", steps=[], status=s) for i, s in enumerate(states)], source=source)
+    r.finish(job)
+    assert job.status == status and runner(tmp_path).get(job.id) == job
+
+
 def test_a_patient_wait_has_no_limit_while_the_task_answers(tmp_path):
     answers = [{"status": "running"}] * 100 + [{"status": "stopped", "exitstatus": "OK"}]
 

@@ -54,7 +54,7 @@ function onJobEnded(j) {
   for (const c of j.chains ?? []) invalidate({ vmid: c.vmid, node: c.node })
   invalidate({ vmid: null, node: null })
   if (!j.mine) return
-  const tone = j.phase === 'ok' ? 'ok' : j.phase === 'warnings' ? 'warn' : 'error'
+  const tone = { ok: 'ok', warnings: 'warn', stopped: 'info' }[j.phase] ?? 'error'
   const failed = (j.chains ?? []).flatMap((c) => c.steps.filter((s) => s.status === 'failed').map((s) => `${c.name}: ${s.detail ?? s.label}`))
   toast({ tone, title: `${j.title}: ${RESULT_TEXT[j.phase]}`, body: (j.phase !== 'ok' && j.source?.outcome?.text) || failed[0], job: j.id })
 }

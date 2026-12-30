@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // PROV-01's reads for the forms (through overvisor-api; the fixture build has none, so these fail with its reason).
-import { useEffect, useRef, useState } from 'react'
-import { getBridges, getIsos, ops } from '../data'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { getBridges, getIsos, getStorageFor, ops } from '../data'
+import { importTargets } from './imports'
 import { templateStorages } from './newCt'
+import { diskStorages } from './newVm'
 import { useAsync } from './useAsync'
 
 /** Online nodes of the fleet, by name. */
@@ -68,6 +70,18 @@ export function useCtTemplates(fleet) {
     })))
     return { list: [...out.values()].sort((a, b) => a.name.localeCompare(b.name) || a.storage.localeCompare(b.storage)), unread: unread.sort() }
   }, [nodes.join(','), storages.map((s) => `${s.storage}:${s.nodes.join('+')}`).join(',')])
+}
+
+/**
+ * The storages for the disks of an import on this node, the default first (importTargets), with the room that Proxmox calls available. The first answer for a node
+ * gives the order, so a refresh changes the figures and never the storage that is chosen on screen.
+ */
+export function useImportTargets(fleet, node) {
+  const got = useAsync(() => getStorageFor(node, 'images'), [node])
+  const orders = useRef({})
+  const storages = useMemo(() => importTargets(diskStorages(fleet, node), got.own ? got.data ?? null : null, orders.current[node]), [fleet, node, got.own, got.data])
+  if (got.own) orders.current[node] ??= storages.map((s) => s.storage)
+  return { storages, reading: !got.own }
 }
 
 export const usePools = () => useAsync(() => ops.pools(), [])

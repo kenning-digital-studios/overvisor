@@ -28,7 +28,7 @@ import { formatClock, formatTimestamp } from './time'
  *   seen: boolean }} Follow
  */
 /**
- * @typedef {'running'|'ok'|'warnings'|'failed'} Phase
+ * @typedef {'running'|'ok'|'warnings'|'failed'|'stopped'} Phase  stopped: only a job, by a person
  * @typedef {{ upid: string, node: string, type: string, id: string|null, user: string|null, by: string|null,
  *   starttime: number|null, endtime: number|null, phase: Phase, exitstatus: string|null, mine: boolean,
  *   overvisor: boolean, label: string, target: string, log: Array<{n: number, t: string}>, stopping: boolean,
@@ -103,8 +103,8 @@ function entry(e) {
 
 const set = (state, e) => ({ ...state, byUpid: { ...state.byUpid, [e.upid]: e } })
 
-/** A job's status as a tray phase: interrupted (the API restarted mid-job) counts as failed. */
-export const jobPhase = (status) => (status === 'running' || status === 'pending' ? 'running' : status === 'ok' ? 'ok' : status === 'warnings' ? 'warnings' : 'failed')
+/** A job's status as a tray phase: interrupted (the API restarted mid-job) counts as failed; stopped (by a person) is neither good nor bad. */
+export const jobPhase = (status) => (status === 'running' || status === 'pending' ? 'running' : status === 'ok' ? 'ok' : status === 'warnings' || status === 'stopped' ? status : 'failed')
 
 /** @param {State} state @param {any} job @param {boolean} mine */
 function setJob(state, job, mine) {
@@ -391,7 +391,7 @@ export function progressOf(e) {
   return { pct: null, line: e.log[e.log.length - 1]?.t ?? null }
 }
 
-export const RESULT_TEXT = { running: 'Running', ok: 'OK', warnings: 'Finished with warnings', failed: 'Failed' }
+export const RESULT_TEXT = { running: 'Running', ok: 'OK', warnings: 'Finished with warnings', failed: 'Failed', stopped: 'Stopped' }
 
 /** The chip's words: "Waiting for HA" while following. */
 export const chipText = (e) => (e.phase === 'running' && e.follow ? 'Waiting for HA' : RESULT_TEXT[e.phase])

@@ -18,6 +18,7 @@ const CHIP = {
   ok: 'bg-emerald-50 text-emerald-800 ring-emerald-600/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/30',
   warnings: 'bg-amber-50 text-amber-900 ring-amber-600/30 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/30',
   failed: 'bg-rose-50 text-rose-800 ring-rose-600/30 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-400/30',
+  stopped: 'bg-slate-100 text-slate-700 ring-slate-400/30 dark:bg-white/5 dark:text-slate-300 dark:ring-white/15',
 }
 
 export function ResultChip({ e }) {
@@ -160,7 +161,7 @@ export default function TaskTray({ guests = null }) {
                       {j.phase === 'running' && p.line && <span>{p.line}</span>}
                     </span>
                     <JobStepsCompact job={j} />
-                    {j.phase !== 'ok' && j.source?.outcome && <span className={`mt-1 block text-xs ${j.phase === 'failed' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-800 dark:text-amber-300'}`}>{j.source.outcome.text}</span>}
+                    {j.phase !== 'ok' && j.source?.outcome && <span className={`mt-1 block text-xs ${j.phase === 'failed' ? 'text-rose-700 dark:text-rose-300' : j.phase === 'stopped' ? muted : 'text-amber-800 dark:text-amber-300'}`}>{j.source.outcome.text}</span>}
                   </Link>
                   <JobStop job={j} className="px-4 pb-2.5" />
                 </li>

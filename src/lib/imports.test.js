@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { createOpsClient } from '../data/ops'
 import { nameProblem } from '../components/StorageContent'
-import { addNet, batchForm, batchOf, canImport, cpuText, driverNote, effective, importBody, hostOf, importForm, importNodes, kindOf, newWarnings, readDescription, rowName, safeText, stopOf } from './imports'
+import { addNet, batchForm, batchOf, canImport, cpuText, driverNote, effective, importBody, hostOf, importForm, importNodes, importTargets, kindOf, newWarnings, problemsWith, readDescription, rowName, safeText, stopOf, storageOption } from './imports'
 
 const vm = { name: 'app-web1', ostype: 'l26', cores: 2, sockets: 1, memory: 4096, bios: 'seabios', scsihw: null }
 const OVA = { volid: 'local:import/app-web1.ova', name: 'app-web1.ova', kind: 'ova', format: 'ova', size: 1000, seen: 'a'.repeat(64), vm,
@@ -151,6 +151,35 @@ it('a disk of unknown size is told once: the plan repeats what the description s
   expect(newWarnings(readDescription(OVA), [again])).toEqual([again])
 })
 
+describe('the target storages', () => {
+  const fleet = [{ storage: 'files-smb', type: 'cifs' }, { storage: 'local-lvm', type: 'lvmthin' }, { storage: 'san-vm', type: 'lvm' }]
+  const on = (storage, avail, more = {}) => ({ storage, avail, active: 1, enabled: 1, total: 1000, used: 0, ...more })
+  const names = (...a) => importTargets(...a).map((s) => s.storage)
+  it('begin with the one with the most room, and end with those that can be a working storage', () => {
+    expect(names(fleet, [on('files-smb', 900), on('local-lvm', 20), on('san-vm', 30)])).toEqual(['san-vm', 'local-lvm', 'files-smb'])
+    expect(names([fleet[0], { storage: 'local', type: 'dir' }], [on('files-smb', 5), on('local', 6)])).toEqual(['local', 'files-smb'])
+  })
+  it('have the room that Proxmox calls available, not total minus used', () => {
+    const [s] = importTargets([fleet[1]], [on('local-lvm', 55 * 1024 ** 3)])
+    expect(storageOption(s)).toEqual({ value: 'local-lvm', label: 'local-lvm (55.0 GiB free)' })
+  })
+  it('leave out what is not active, and tell no room that was not read', () => {
+    expect(names(fleet, [on('files-smb', 1), on('local-lvm', 9, { active: 0 }), on('san-vm', 9, { enabled: 0 })])).toEqual(['files-smb'])
+    expect(importTargets(fleet, null).map(storageOption).map((o) => o.label)).toEqual(['local-lvm', 'san-vm', 'files-smb'])
+  })
+  it('keep their order when the figures change', () => {
+    const rows = [on('files-smb', 900), on('local-lvm', 40), on('san-vm', 30)]
+    expect(importTargets(fleet, rows, ['san-vm', 'local-lvm', 'files-smb'])).toMatchObject([{ storage: 'san-vm', avail: 30 }, { storage: 'local-lvm', avail: 40 }, { storage: 'files-smb' }])
+    expect(names(fleet, rows, ['san-vm'])).toEqual(['san-vm', 'local-lvm', 'files-smb'])
+  })
+})
+
+const LSI = { code: 'lsi_uefi', level: 'warn', text: 'UEFI cannot start from an LSI controller', fix: null }
+it('the warning about UEFI and LSI is there only with LSI', () => {
+  const d = readDescription({ ...OVA, problems: [LSI, { code: 'other', level: 'warn', text: 'B' }] })
+  expect(['lsi', 'virtio-scsi', 'sata', 'pvscsi', undefined].map((c) => problemsWith(d, c).length)).toEqual([2, 1, 1, 1, 1])
+})
+
 describe('several VMs', () => {
   const ctx = { node: 'node1', targets: ['san-vm', 'local-lvm'], avail: { 'san-vm': 100, 'local-lvm': 25 }, bridges: ['vmbr0', 'vmbr1'], names: new Set(['taken']), usedIds: new Set([101]) }
   const one = (name, more = {}, vmMore = {}) => ({ volid: `esxi-lab:dc1/store1/${name}/${name}.vmx`, name,
@@ -173,6 +202,11 @@ describe('several VMs', () => {
     expect(b.rows.map((r) => r.out?.text.slice(0, 20) ?? null)).toEqual([null, 'Runs', 'No such VM', 'Disk controller: SAT', expect.any(String)])
     expect(b.items.map((x) => x.name)).toEqual(['a'])
     expect(b.errors).toEqual([])
+  })
+  it('says nothing about LSI, which is never used here, and keeps the other warnings', () => {
+    const problems = [LSI, { code: 'efi_state_lost', level: 'warn', text: 'EFI' }]
+    const b = run([one('a', { problems }), one('b', { problems }, { ostype: 'win10' })])
+    expect(b.rows.map((r) => r.warnings.map((p) => p.code))).toEqual([['efi_state_lost'], ['efi_state_lost']])
   })
   it('sends nothing while one name or ID is wrong or there twice', () => {
     const b = run([one('a'), one('b'), one('taken'), one('c')], { names: { [at('b')]: 'A' }, ids: { [at('a')]: '300', [at('c')]: '300' } })
