@@ -154,7 +154,8 @@ def test_the_client_has_one_request_method():
     # UI-02: agent_get is a second GET (guest-agent reads only, AGENT_PATH): still GET, still only through _http.get
     # NET-01: network_get is `get` for one path (NETWORK_PATH) that keeps what Proxmox puts beside `data`; the same single _http.get
     # SDN-01: sdn_get is `get` for the paths of SDN_PATH, whose failure is not the endpoint's
-    assert public == {"get", "agent_get", "network_get", "sdn_get", "aclose", "bad_endpoints"}
+    # node_get is `get` for the paths of NODE_READ_PATH, whose failure is the node's
+    assert public == {"get", "agent_get", "network_get", "sdn_get", "node_get", "aclose", "bad_endpoints"}
     src = (API / "app" / "pve.py").read_text()
     assert sorted(re.findall(r"self\._http\.(\w+)\(", src)) == ["aclose", "get", "get"]
     assert ".request(" not in src and ".stream(" not in src and ".send(" not in src
@@ -303,7 +304,7 @@ BAL01 = {("/api/v1/cluster/balance/settings", ("GET",)), ("/api/v1/cluster/balan
 
 # OPS-01 (app/ops01.py and its modules). The console websocket is a WebSocketRoute, checked on its own.
 OPS01_READS = {(p, ("GET",)) for p in [
-    "/api/v1/nodes/{node}/detail", "/api/v1/nodes/{node}/rrd", "/api/v1/nodes/{node}/maintenance",
+    "/api/v1/nodes/updates", "/api/v1/nodes/{node}/detail", "/api/v1/nodes/{node}/rrd", "/api/v1/nodes/{node}/maintenance",
     "/api/v1/cluster/ha/resources", "/api/v1/cluster/ha/manager",
     "/api/v1/nodes/{node}/storage/{storage}/content", "/api/v1/vms/{node}/{vmid}/backups",
     "/api/v1/activity", "/api/v1/activity.csv", "/api/v1/alerts"]}

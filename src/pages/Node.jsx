@@ -15,7 +15,7 @@ import NodeRepos from '../components/NodeRepos'
 import { useWriteGate } from '../components/Gated'
 import Menu from '../components/Menu'
 import VmCharts from '../components/VmCharts'
-import { Loading, NotInData, PageError, StatusBadge, btnNeutral, card, focusRing, muted } from '../components/ui'
+import { Loading, MaintenanceBadge, NotInData, PageError, StatusBadge, btnNeutral, card, focusRing, muted } from '../components/ui'
 import { IS_LIVE, ops } from '../data'
 import { formatBytes, formatDuration, formatPct } from '../lib/format'
 import { invalidate } from '../lib/invalidate'
@@ -25,7 +25,7 @@ import { formatTimestamp } from '../lib/time'
 import { toast } from '../lib/toasts'
 import { useAsync } from '../lib/useAsync'
 import { usePolling } from '../lib/usePolling'
-import { MaintenanceBadge, lrmOf } from './Nodes'
+import { lrmOf } from './Nodes'
 
 const TIMEFRAMES = [{ id: 'hour', label: '1 h' }, { id: 'day', label: '24 h' }, { id: 'week', label: '7 d' }]
 

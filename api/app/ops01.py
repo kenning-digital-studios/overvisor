@@ -128,10 +128,11 @@ class Ops01:
 
 def register(app: FastAPI, kit: WriteHelpers, *, verifier: Verifier, check_node: Callable[[str], str],
              known_nodes: set[str]) -> Ops01:
-    from . import activity, alerts, console, content, ha, nodes
+    from . import activity, alerts, console, content, ha, nodes, updates
 
     o = Ops01(kit=kit, verifier=verifier, check_node=check_node, known_nodes=known_nodes)
     console.register(app, o)
+    updates.register(app, o)  # before the routes with {node}: "updates" is no node
     nodes.register(app, o)
     ha.register(app, o)
     content.register(app, o)

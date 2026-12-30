@@ -43,6 +43,8 @@ NETWORK_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/network\Z")
 SDN_PATH = re.compile(r"^/(?:cluster/sdn/(?:controllers|fabrics/all|route-maps/entries|prefix-lists|dry-run|vnets/[A-Za-z][A-Za-z0-9]{1,7}/(?:subnets|firewall/options))"
                       r"|nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/sdn/zones/[A-Za-z][A-Za-z0-9]{1,7}/content)\Z")
 DRY_RUN_PATH = "/cluster/sdn/dry-run"
+# Reads that the node itself answers, asked for every node at once: a failure is that node's, not the endpoint's.
+NODE_READ_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:apt/update|apt/versions|tasks)\Z")
 NODE_PARAM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z")
 # LXC-01: the same question about a container, which Proxmox answers itself (VM.Audit; no agent).
 CT_INTERFACES_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/lxc/[1-9][0-9]{2,8}/interfaces\Z")
@@ -190,6 +192,14 @@ class PveClient:
             raise ValueError("unsafe path")
         body = await self._get(path, params, about_node=True)
         return body.get("data") if isinstance(body, dict) else None
+
+    async def node_get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        """`get` for the paths of NODE_READ_PATH: a node that fails or is silent never marks the endpoint bad, and the whole call has the time of one read."""
+        if not NODE_READ_PATH.fullmatch(path):
+            raise ValueError("unsafe path")
+        body = await self._get(path, params, about_node=True, within=self._timeout.read)
+        data = body.get("data") if isinstance(body, dict) else None
+        return _task_texts(data) if TASK_TEXTS.fullmatch(path) else data
 
     async def _get(self, path: str, params: dict[str, str] | None, *, about_node: bool = False, within: float | None = None) -> Any:
         if not (SAFE_PATH.fullmatch(path) or TASK_PATH.fullmatch(path)) or ".." in path:

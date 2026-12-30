@@ -10,13 +10,13 @@ import { GatedButton, useWriteGate } from '../components/Gated'
 import Menu from '../components/Menu'
 import { HaConfirmDialog, HaRestartNote, useHaRestart } from '../components/ct/HaRestart'
 import { HaMoveDialog, HaResourceDialog, autoRebalanceOf, describeRule, requestedOf } from '../components/VmOps'
-import { Loading, NotInData, PageError, btnNeutral, btnPrimary, card, input, muted } from '../components/ui'
+import { Loading, MaintenanceBadge, NotInData, PageError, btnNeutral, btnPrimary, card, input, muted } from '../components/ui'
 import { IS_LIVE, ops } from '../data'
 import { invalidate } from '../lib/invalidate'
 import { formatTimestamp } from '../lib/time'
 import { toast } from '../lib/toasts'
 import { useAsync } from '../lib/useAsync'
-import { MaintenanceBadge, lrmOf } from './Nodes'
+import { lrmOf } from './Nodes'
 
 const done = (title) => { toast({ tone: 'ok', title }); invalidate({}) }
 const kindOf = (g) => (g.type === 'lxc' ? 'ct' : 'vm')

@@ -98,6 +98,8 @@ export const getNetworkWatch = () => reader().then((r) => r.getNetworkWatch())
 export const networkWriter = () => (import.meta.env?.VITE_ADAPTER === 'pve'
   ? import('./pve').then((m) => m.createNetworkWriter())
   : Promise.reject(new Error('Prototype data: there is no cluster to change')))
+/** The updates that wait on every node, its kernels, and when its package lists were refreshed */
+export const getNodeUpdates = () => reader().then((r) => r.getNodeUpdates())
 /** SDN-01 phase 2: changes SDN ({ check, write, throwAway, apply } of src/data/pve.js); what is staged there */
 export const sdnWriter = () => (import.meta.env?.VITE_ADAPTER === 'pve'
   ? import('./pve').then((m) => m.createSdnWriter())

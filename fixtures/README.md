@@ -11,6 +11,7 @@ Everything here is made up. No file was recorded from a real cluster.
 | `clu-01-synthetic/network-cases.json` | the same route for `lab2` in 39 other cases: reads that fail, staged changes, SDN, storages | `PM_WRITE_FIXTURES=1 pytest tests/test_net01_ui_cases.py` in `api/` |
 | `clu-01-synthetic/sdn-acme-lab.json`, `sdn-lab2.json` | what overvisor-api answers for the SDN of the same two clusters, and for the dry run on each node | `python3 scripts/fixtures/sdn.py acme-lab` and `lab2`, each printed into its file; api/tests/test_sdn01_ui_cases.py compares |
 | `clu-01-synthetic/sdn-cases.json` | the same two routes for `lab2` in 26 other cases | `PM_WRITE_FIXTURES=1 pytest tests/test_sdn01_ui_cases.py` in `api/` |
+| `clu-01-synthetic/updates-acme-lab.json` | what overvisor-api answers for the node updates of `acme-lab`; `node5` is offline there | `PM_WRITE_FIXTURES=1 pytest tests/test_updates.py` in `api/` |
 | `lxc-01-synthetic/` | what overvisor-api answers for the page, the pending changes and the addresses of the five containers of `acme-lab` | `PM_WRITE_FIXTURES=1 pytest tests/test_lxc01_fixtures.py` in `api/` |
 | `ui05-apt-golden.json` | inputs and answers of the APT repository reader | `api/.venv/bin/python api/tests/ui05_golden.py` |
 | `ops01-synthetic/`, `synthetic/`, `ui-02-synthetic/`, `vm-01-synthetic/` | storage content, disks, tasks, alerts, template configurations, guest-agent answers and hardware choices | by hand, in the shapes of `docs/reference/` |

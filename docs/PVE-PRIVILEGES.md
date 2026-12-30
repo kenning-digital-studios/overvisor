@@ -166,6 +166,16 @@ token's PVEAuditor on `/` reads every guest config.
 | `POST/PUT/DELETE cluster/ha/rules[/{rule}]` | Sys.Console | `/` |
 | `POST cluster/ha/status/arm-ha`, `…/disarm-ha` | Sys.Console | `/` |
 
+### The updates of the nodes (read only)
+
+No new role, privilege or ACL. `GET /api/v1/nodes/updates` reads with the **read** token:
+
+| Proxmox call | Privilege (apidoc) | ACL path |
+|---|---|---|
+| `GET nodes/{node}/apt/update`, `GET nodes/{node}/apt/versions` | Sys.Audit | `/nodes/{node}` |
+| `GET nodes/{node}/tasks?typefilter=aptupdate&limit=1` | Sys.Audit, to see tasks of other users | `/nodes/{node}` |
+| `GET cluster/status`, `GET cluster/ha/status/current` | Sys.Audit | `/` |
+
 ## BAL-01 routes (balancing settings)
 
 No new role, privilege or ACL: `OvervisorCluster` on `/` already carries both.

@@ -226,6 +226,8 @@ export function createPveAdapter(opts = {}) {
       const body = bare(await get('/network/watch', true, (res) => { at = Date.parse(res.headers.get('date') ?? '') / 1000 || null }), 'watch')
       return { ...body, at }
     },
+    // The updates that wait on every node (api/app/updates.py)
+    getNodeUpdates: () => firewall('/nodes/updates', 'nodes'),
     // SDN-01: zones, VNets and what waits; and what an apply would change in one node's files (api/app/sdnview.py)
     getSdn: () => firewall('/network/sdn', 'zones'),
     // Phase 2: what is staged in SDN with the dry run of every node, read fresh, and not wrapped, as getNetworkStaged

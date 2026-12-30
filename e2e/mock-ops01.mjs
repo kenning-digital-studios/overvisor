@@ -14,6 +14,7 @@ export function createOps01(ctx) {
   const SYN = JSON.parse(readFileSync(join(root, 'fixtures/ops01-synthetic/mock.json'), 'utf8'))
   // UI-05: node1's example apt/repositories, served for every node, as api/tests/pvemock.py
   const APT = JSON.parse(readFileSync(join(root, 'fixtures/acme-lab/apt-repositories-node1.json'), 'utf8'))
+  const UPDATES = JSON.parse(readFileSync(join(root, 'fixtures/clu-01-synthetic/updates-acme-lab.json'), 'utf8'))
   const clone = (x) => JSON.parse(JSON.stringify(x))
   // BKP-01: the example cluster's backup server (a superset of ops01-synthetic's backup-a), as api/tests/pvemock.py
   const CONTENT = { ...SYN.content, 'backup-a': JSON.parse(readFileSync(join(root, 'fixtures/acme-lab/backup_content.json'), 'utf8')) }
@@ -121,6 +122,10 @@ export function createOps01(ctx) {
         updates: { count: (SYN.updates[n] ?? []).length, packages: SYN.updates[n] ?? [] },
         network: [{ iface: 'vmbr0', type: 'bridge', active: 1, autostart: 1, cidr: `192.0.2.${10 + NODES.indexOf(n)}/24`, bridge_ports: 'bond0', comments: 'LAN (mock)' }, { iface: 'bond0', type: 'bond', active: 1, slaves: 'enp1s0 enp2s0', bond_mode: '802.3ad' }],
       })
+    }
+    if (path === '/nodes/updates') { // the example answer, moved to now
+      const by = Math.floor(Date.now() / 1000) - UPDATES.fetched_at
+      return env({ ...UPDATES.data, nodes: UPDATES.data.nodes.map((n) => ({ ...n, refreshed: { ...n.refreshed, at: n.refreshed.at && n.refreshed.at + by } })) })
     }
     if ((m = /^\/nodes\/(node\d)\/rrd$/.exec(path))) return env(ctx.capture.nodes?.[m[1]]?.rrd_hour ?? [])
     if ((m = /^\/nodes\/(node\d)\/maintenance$/.exec(path))) return env(plan(S, m[1]))

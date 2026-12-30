@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Small shared pieces. Colours are chosen for WCAG AA contrast in both themes.
-import { CheckCircle2, CircleSlash, AlertTriangle, PauseCircle, StopCircle } from 'lucide-react'
+import { CheckCircle2, CircleSlash, AlertTriangle, PauseCircle, StopCircle, Wrench } from 'lucide-react'
 import { formatPct } from '../lib/format'
 import { storageState } from '../lib/health'
 import { getSite } from '../lib/site'
@@ -56,6 +56,14 @@ export function StatusBadge({ status, label }) {
     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${s.cls}`}>
       <Icon aria-hidden="true" className="h-3.5 w-3.5" />
       {label ?? s.label}
+    </span>
+  )
+}
+
+export function MaintenanceBadge() {
+  return (
+    <span data-testid="maintenance-badge" className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 ring-1 ring-inset ring-amber-600/30 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/30">
+      <Wrench aria-hidden="true" className="h-3.5 w-3.5" />Maintenance
     </span>
   )
 }

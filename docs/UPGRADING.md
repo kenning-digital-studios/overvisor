@@ -10,6 +10,15 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.30-1`: the updates of all nodes
+
+Nothing to do. `.env`, `site.json`, `clusters.json`, the tokens and the Proxmox privileges stay as they are.
+
+- **Nodes** has a second view, **Updates**: the packages that wait on every node, its kernel, and when its package lists were last refreshed. It only
+  reads: Overvisor installs nothing and restarts nothing here.
+- "Reboot pending" means that a newer kernel is installed than the one that runs. A node whose kernel you pinned shows it too, because Proxmox does not
+  tell Overvisor about the pin. Other reasons to restart, like new microcode, are not shown.
+
 ## `2026.12.29-2`: newer development packages
 
 Nothing to do. The app is the same as in `2026.12.29-1`; only packages that build and test it are newer (vite, smol-toml, Playwright), because of

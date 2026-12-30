@@ -93,6 +93,11 @@ export const fixturesAdapter = {
   getNetwork: async () => give({ ...cluFile('network-acme-lab'), at: null, stale: false }),
   getNetworkStaged: async () => { throw new Error('The example data has no staged change to read again') },
   getNetworkWatch: async () => give({ watch: null, at: null, stale: false }),
+  // What the API answers for the updates of the example cluster's nodes (written by api/tests/test_updates.py)
+  getNodeUpdates: async () => {
+    const u = cluFile('updates-acme-lab')
+    return give({ ...u.data, at: u.fetched_at, stale: false })
+  },
   // SDN-01: what the API answers for the example cluster's SDN (written by scripts/fixtures/sdn.py)
   getSdn: async () => give({ ...cluFile('sdn-acme-lab').sdn, at: null, stale: false }),
   getSdnStaged: async () => { throw new Error('The example data has no staged change to read again') },

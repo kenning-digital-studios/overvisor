@@ -1,0 +1,128 @@
+{
+ "data": {
+  "nodes": [
+   {
+    "node": "node1",
+    "online": true,
+    "maintenance": false,
+    "pve": "9.3.2",
+    "updates": {
+     "count": 0,
+     "packages": []
+    },
+    "kernel": {
+     "running": "7.0.0-2-pve",
+     "newest_installed": "7.0.0-2-pve",
+     "state": "current"
+    },
+    "refreshed": {
+     "at": 1791170200,
+     "ok": true
+    }
+   },
+   {
+    "node": "node2",
+    "online": true,
+    "maintenance": false,
+    "pve": "9.3.1",
+    "updates": {
+     "count": 0,
+     "packages": []
+    },
+    "kernel": {
+     "running": "7.0.0-1-pve",
+     "newest_installed": "7.0.0-1-pve",
+     "state": "current"
+    },
+    "refreshed": {
+     "at": 1791166600,
+     "ok": false
+    }
+   },
+   {
+    "node": "node3",
+    "online": true,
+    "maintenance": false,
+    "pve": "9.3.2",
+    "updates": {
+     "count": 0,
+     "packages": []
+    },
+    "kernel": {
+     "running": "7.0.0-1-pve",
+     "newest_installed": "7.0.0-2-pve",
+     "state": "newer_installed"
+    },
+    "refreshed": {
+     "at": 1791172000,
+     "ok": true
+    }
+   },
+   {
+    "node": "node4",
+    "online": true,
+    "maintenance": false,
+    "pve": "9.3.1",
+    "updates": {
+     "count": 4,
+     "packages": [
+      {
+       "Package": "proxmox-kernel-7.0",
+       "OldVersion": "7.0.0-1",
+       "Version": "7.0.0-2",
+       "Origin": "Proxmox"
+      },
+      {
+       "Package": "proxmox-kernel-7.0.0-2-pve-signed",
+       "OldVersion": null,
+       "Version": "7.0.0-2",
+       "Origin": "Proxmox"
+      },
+      {
+       "Package": "pve-manager",
+       "OldVersion": "9.3.1",
+       "Version": "9.3.2",
+       "Origin": "Proxmox"
+      },
+      {
+       "Package": "libssl3t64",
+       "OldVersion": "3.5.4-1~deb13u1",
+       "Version": "3.5.4-1~deb13u2",
+       "Origin": "Debian"
+      }
+     ]
+    },
+    "kernel": {
+     "running": "7.0.0-1-pve",
+     "newest_installed": "7.0.0-1-pve",
+     "state": "current"
+    },
+    "refreshed": {
+     "at": 1790918200,
+     "ok": true
+    }
+   },
+   {
+    "node": "node5",
+    "online": false,
+    "maintenance": false,
+    "pve": null,
+    "updates": {
+     "error": "Offline"
+    },
+    "kernel": {
+     "running": null,
+     "newest_installed": null,
+     "state": "unknown"
+    },
+    "refreshed": {
+     "at": null,
+     "ok": null
+    }
+   }
+  ],
+  "mixed": true
+ },
+ "fetched_at": 1791188200.0,
+ "stale": false
+}

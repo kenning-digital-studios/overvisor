@@ -865,6 +865,7 @@ Reads (viewer role; read token unless noted):
 | Route | Proxmox | Cache |
 |---|---|---|
 | `GET /api/v1/nodes/{node}/detail` | `nodes/{node}/status` (CPU flags dropped), `disks/list` (300 s), `subscription` (status, level, product, due date, check time, message only: never the key or server id), `apt/repositories` (summary), `apt/update` (300 s; the pending list), `network` | 30 s |
+| `GET /api/v1/nodes/updates` | per online node `nodes/{node}/apt/update`, `apt/versions` and `tasks?typefilter=aptupdate&limit=1`; HA and cluster status → `{nodes: [{node, online, maintenance, pve, updates, kernel, refreshed}], mixed}`, see below | 300 s per node and part; `apt/update` is shared with the node's detail |
 | `GET /api/v1/nodes/{node}/rrd?timeframe=` | `nodes/{node}/rrddata?cf=AVERAGE` | 30 s / 300 s |
 | `GET /api/v1/nodes/{node}/maintenance` | HA status, rules, resources, cluster status → `{maintenance, moves[{sid, name, target, why}], stays, not_ha, remaining, empty, candidates, only_node}`: a prediction of what maintenance mode does | 3–5 s inputs |
 | `GET /api/v1/cluster/ha/resources`, `GET /api/v1/cluster/ha/manager` | `cluster/ha/resources`, `cluster/ha/status/manager_status` | 5 s |
@@ -873,6 +874,14 @@ Reads (viewer role; read token unless noted):
 | `GET /api/v1/activity?limit=&cursor=&user=&vmid=&node=&type=&failed=1` | the audit log (admins only; attempt and result joined) merged with `nodes/{n}/tasks` of every node, newest first; `cursor` is `<ms>~<key>`, so rows with the same time are neither lost nor repeated | |
 | `GET /api/v1/activity.csv?…` | the same, at most 5000 rows, with the columns `user_id` and `issuer` at the end; cells starting with `= + - @` get a leading `'` | |
 | `GET /api/v1/alerts` | `OVERVISOR_ALERTS_URL` (the monitoring's Alertmanager v2): active, not silenced or inhibited, Watchdog dropped; vulnerability alerts (alertgroup `vulns` / digest `vuln`) flagged `vuln: true` with no target; the rest matched by the `instance` host to a guest name, then a node name, else `target: null` (cluster-level) → `{data, configured, error?}`; unreachable is an empty list with `error`, never a page error | 15 s |
+
+**`GET /api/v1/nodes/updates`** (`app/updates.py`): each part of each node is read on its own, for at most the client's read timeout (`node_get`: a node that fails never marks the endpoint bad), so a fault costs one cell.
+- `updates`: `{count, packages}` with `Package`, `OldVersion`, `Version` and `Origin` of the first 200, or `{error}`: `Offline`, `PveForbidden` (403), `PveNoAnswer` (too slow), `Unreadable` (not a list of packages), else the error's class. Never a count of 0 for an answer that was not understood.
+- `kernel`: `{running, newest_installed, state}`. `running` is `RunningKernel` of `proxmox-ve`; the installed ones are the packages `proxmox-kernel-<release>-pve[-signed]` and `pve-kernel-…`, compared as numbers. `state` is
+  `newer_installed`, `current`, or `unknown`: also when the newest installed one is older than the running one, or a kernel package was not understood. It does not say whether a restart is needed: Proxmox does not tell.
+- `pve`: the installed `pve-manager`, or null. `mixed`: two known versions differ. `maintenance`: null when the HA status could not be read.
+- `refreshed`: `{at, ok}` of the last `aptupdate` task that ended; both null when there is none or it could not be read, `ok` null when it ended with warnings. A refresh outside Proxmox leaves no task.
+- `fetched_at` is that of the oldest part; `stale` is true when any part is.
 
 Writes (every one through the same gate as ACT-01's: intent header and Origin, admin, ops token, rate limit, before
 the body is read; then audited before and after; then the guard rails):

@@ -21,6 +21,7 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
   ones only: privileged containers, and those with settings that only root may make, are shown and not changed.
 - Create VMs and templates, and deploy up to ten VMs from a template with cloud-init.
 - High availability: resources, rules, balancing and maintenance mode.
+- The updates of all nodes in one table: the packages that wait, a newer kernel that waits for a restart, and how old the package lists are.
 - One page for backups: guests that are late, never backed up or in no backup job, the jobs and their last runs, and the
   backups kept of deleted guests.
 - One page for the Proxmox firewall: which rules really filter, why the others do not, and what still reaches each node. Change the firewall of a
