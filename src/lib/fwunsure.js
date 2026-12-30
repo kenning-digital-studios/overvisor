@@ -3,11 +3,12 @@
 // closed and the tab left while a write is under way. After an unknown outcome nothing may be changed until the firewall has been read again:
 // on rows from before it, the same change could be made a second time.
 import { useEffect, useReducer } from 'react'
-import { currentCluster } from './cluster'
+import { currentCluster, onClusterLost } from './cluster'
 
 /** @typedef {{ seq: number, at: number|null, title: string }} Unknown  seq: when, among the reads; at: the state that was on the page then */
 let seq = 0
 const kept = /** @type {Map<string, { saving: number, unknown: Unknown|null, at: number|null }>} */ (new Map())
+onClusterLost((cid) => { for (const key of [...kept.keys()]) if (key.startsWith(`${cid}/`)) kept.delete(key) })
 const listeners = new Set()
 const emit = () => [...listeners].forEach((l) => l())
 /** By its number and not by its node: a guest can move meanwhile. @param {number} vmid */

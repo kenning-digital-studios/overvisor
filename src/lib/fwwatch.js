@@ -4,7 +4,7 @@
 // write is under way, the page says so with the steps for the nodes' consoles, all from what it already has.
 import { useEffect, useReducer } from 'react'
 import { IS_LIVE, getFirewallWatch } from '../data'
-import { currentCluster } from './cluster'
+import { currentCluster, onClusterLost } from './cluster'
 import { UNTESTED, recovery } from './fwdoors'
 import { invalidate } from './invalidate'
 
@@ -176,6 +176,7 @@ export const stored = (name) => ({
 })
 
 const watchers = new Map()
+onClusterLost((cid) => { watchers.delete(cid) })
 /** The one of a cluster. */
 export function watcherOf(cid = currentCluster()) {
   if (!watchers.has(cid)) {

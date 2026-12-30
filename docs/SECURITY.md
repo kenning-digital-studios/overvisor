@@ -23,7 +23,7 @@ Overvisor holds a token that can start, stop, change and delete virtual machines
 | Threat | Answer |
 |---|---|
 | Somebody without an account | Every request except `/healthz` needs a session of the sign-in provider. The API checks the signed ID token again on each request |
-| A signed-in person without the right | Reading needs the viewer group and changing needs the admin group. The API decides; hidden buttons are only a convenience |
+| A signed-in person without the right | Reading needs the viewer group and changing needs the admin group, per cluster where `access` says so ("Roles per cluster" below). The API decides; hidden buttons are only a convenience |
 | Another web site using an admin's session | A change needs our `Origin` and a header that a foreign site cannot send. The cookie is `SameSite=Lax` and `HttpOnly` |
 | A stolen session | It ends after 12 hours; the ID token lives about an hour and is renewed by the provider. Removing a person from the group takes effect with the next token; from the list of addresses, with the next request |
 | Manipulated input | Every route has a strict format; unknown fields, control characters and invisible characters are refused. The API builds Proxmox's parameters itself, so a value cannot add an option |
@@ -78,6 +78,34 @@ it ends our own session only. A link on any other site can sign a person out, he
 **Withdrawn keys**: what the provider no longer publishes is no longer trusted, at the latest an hour later.
 
 **Group names** are weaker than Entra's ids: whoever may create or rename groups at the provider can make an admin group.
+
+## Roles per cluster
+
+By default the two global groups decide for every cluster. A cluster with `access` in `clusters.json` ([CONFIG.md](CONFIG.md)) is seen and changed only by the
+groups it names and by the global admin group.
+
+**What it protects.** The API decides this on every request and on the console's websocket, not the page. To a person without a role, such a cluster answers like one
+that does not exist, without asking Proxmox. It is left out of the list of clusters and of the other clusters' texts, and it cannot be the target of a move. No
+signed-in person can give themselves more: the groups are managed at the provider, the file by root on the host.
+
+**What it does not do:**
+
+- **It is no separation between people on ONE cluster.** Everyone who may look at a cluster sees all of its guests, notes, firewall rules and networks, and every
+  admin of it can change all of them. There are no roles for single guests or pools.
+- **The global admin group is admin everywhere**, and so is whoever controls the sign-in provider, the Docker host or the API container. The tokens of all
+  clusters are in one container.
+- **A moved VM shows where it went.** Who sees a cluster sees the name of the cluster a VM was moved to, the node and the number: in the job, on the VM, in the audit
+  log and in Proxmox's own task log.
+- **Names are how alerts are sorted.** An alert goes to a cluster by the name of the guest or node in it. Two clusters with a node or guest of the same name can
+  show each other's alerts about it. Alerts that match no guest or node are shown only to people who see every cluster.
+- **What two clusters share, both show.** The content of a storage that both use is listed in both, as Proxmox does. Two clusters that write into the same namespace
+  of a backup server cannot be told apart there: a guest of the hidden one can appear under the deleted guests, with its number and times. Give each cluster its own namespace.
+  The name of a backup server that cannot be read is shown on every cluster.
+- **A change of groups is not immediate**: it counts with the next ID token, about 50 minutes at most. A console that is open stays open.
+- **It is only there while this version runs.** An older one does not start with `access`, and taking the key out opens the cluster to every viewer
+  ([UPGRADING.md](UPGRADING.md)).
+
+With Entra, a person who is in too many groups for the token has no role at all, see [DEPLOY.md](DEPLOY.md) §1.
 
 ## What the API refuses
 
@@ -407,7 +435,7 @@ The log contains names of people. Decide how long you keep it; Overvisor never d
   Revoke the tokens on a Proxmox node: `pveum user token remove overvisor-ops@pve console` and `pveum user token
   remove overvisor@pve console`, and on a cluster that VMs may move into `pveum user token remove overvisor-incoming@pve move`. Their permissions stay behind; the **Check** under "Removing it" in `docs/INSTALL.md` finds and clears them.
 - **Root on the Docker host**, and members of its `docker` group, can read the tokens.
-- **Everyone who may look can read every cluster's guests and settings**, also the notes of VMs, the comments of backup jobs, and the
+- **Everyone who may look at a cluster can read its guests and settings** (every cluster, unless `access` limits it), also the notes of VMs, the comments of backup jobs, and the
   firewall: the rules, security groups, aliases and IP sets of the cluster, its nodes and its guests, with their comments. These can
   name the addresses the nodes are managed from, and they show what is open. Keep secrets out of notes and comments. Only admins can
   read the audit log.

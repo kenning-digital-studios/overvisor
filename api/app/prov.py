@@ -817,7 +817,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         if origin is not None and origin != s.origin:
             raise WriteRefused(403, "csrf", "Cross-origin request refused")
         if not who.is_admin:
-            raise WriteRefused(403, "forbidden", "Needs overvisor-admins")
+            raise WriteRefused(403, "forbidden", who.needs_admin)
         if not pc.plan_limiter.allow(who.oid):
             raise WriteRefused(429, "rate_limited", "Too many plans in a minute; wait a moment")
         return who
@@ -1053,7 +1053,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                 return status, {**ans, **out, "template_build": plan["template_build"]}
             chain = Chain(vmid=vmid, name=body.name, node=node, steps=[
                 Step("create", f"Create VM {vmid}"), Step("template", "Convert to template")])
-            job = runner.new(kind="create-template", title=f"Create template {body.name}", user=who.user, shown=who.shown, oid=who.oid,
+            job = runner.new(kind="create-template", title=f"Create template {body.name}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid,
                              chains=[chain])
 
             async def work(j):
@@ -1097,7 +1097,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
             chain = Chain(vmid=id_, name=str(cfg.get("name") or f"VM {id_}"), node=node, steps=[
                 Step("template", "Convert to template"), Step("tags", "Tag template-build → template")])
             job = runner.new(kind="convert-template", title=f"Template build {chain.name}: convert, then retag", user=who.user, shown=who.shown,
-                             oid=who.oid, chains=[chain])
+                             role_from=who.role_from, oid=who.oid, chains=[chain])
             upid = ans["upid"]
             ctx.upid_users[upid] = who.shown
 
@@ -1500,7 +1500,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                                     steps=[Step(k, labels[k] if not (k == "start" and body.ha) else "Start (through HA)") for k in keys]))
             tname = plan["template"]["name"]
             job = runner.new(kind="deploy", title=f"Deploy {body.count} from {tname}" if body.count > 1 else f"Deploy {plan['vms'][0]['name']} from {tname}",
-                             user=who.user, shown=who.shown, oid=who.oid, chains=chains, source=plan["template"])
+                             user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, chains=chains, source=plan["template"])
             rec.base["target"] = {**rec.base["target"], "job": job.id}
             runner.start(job, lambda j: run_deploy(j, node, id_, body, plan))
             return 202, {"job": job.id, "node": plan["vms"][0]["node"], "vms": [{k: v[k] for k in ("vmid", "name", "node")} for v in plan["vms"]],
@@ -1527,7 +1527,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
             step.status, step.started = "running", ctx.wall()
             runner.save()
         try:
-            rec = ctx.auditor.begin(user=job.user, oid=job.oid, route=f"{route}#{step.key}", method=method,
+            rec = ctx.auditor.begin(user=job.user, oid=job.oid, role_from=job.role_from, route=f"{route}#{step.key}", method=method,
                                     target={"node": node, "vmid": chain.vmid, "job": job.id}, params=params)
         except AuditError:
             fail(step, "The audit log could not be written, so nothing was sent to Proxmox")

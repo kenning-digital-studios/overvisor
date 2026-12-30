@@ -1099,7 +1099,7 @@ def register(app: FastAPI, k: Kit) -> Shared:
         if origin is not None and origin != ctx.settings.origin:
             raise WriteRefused(403, "csrf", "Cross-origin request refused")
         if not who.is_admin:
-            raise WriteRefused(403, "forbidden", "Needs overvisor-admins")
+            raise WriteRefused(403, "forbidden", who.needs_admin)
         if ctx.ops is None:
             raise WriteRefused(503, "writes_not_configured", k.guard.no_writes or "Writes not configured")
         if not check_limiter.allow(who.oid):

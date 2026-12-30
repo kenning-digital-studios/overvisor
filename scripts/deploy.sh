@@ -6,8 +6,8 @@
 #   scripts/deploy.sh <ref>          deploy a commit or branch that is on origin/main
 #   scripts/deploy.sh --check        read-only: manual-step checks + drift + owners/modes + smoke against what runs now
 #   scripts/deploy.sh --rollback     back to the recorded previous ref and images (and host files the last deploy
-#                                    installed), then smoke. Stops first when site.json has backup_servers and the previous
-#                                    version does not know that key (BKP-07)
+#                                    installed), then smoke. Stops first, changing nothing, when clusters.json or site.json
+#                                    has a key that the previous version does not know, or cannot be read
 # options:
 #   --confirm <id>                   accept a failing manual-step check you have checked by hand (repeatable);
 #                                    drift:<host path> accepts a drifted host file as it is
@@ -812,40 +812,108 @@ do_rollback() {
   FINAL_OK="$OK_WORD $VERSION $prev"
 }
 
-# BKP-07: a version from before backup servers refuses the key backup_servers in site.json, also with an empty list, and its
-# API then does not start. So stop here, before the first change. Whether it knows the key is read from its own
-# api/app/site.py (where the keys are listed), at the commit that both :previous images carry. A site.json that cannot be opened does not
-# hold a rollback up: nothing says that the key is there. One that is no JSON object does: no version starts with it, and
-# taking out the last line leaves a comma. It is copied with sudo, as the API can read a file in a folder that is closed to this
-# user; it is never a secret, and nothing from it is printed.
-# Only this key is looked for. The older version refuses every key it does not know, but so does the running one: another such key can
-# only come from an edit made since the API started (or the running one does not start either), and to run an older version's code here to judge the file is more than a rollback should do.
+# The API refuses a key of clusters.json or site.json that it does not know, and then does not start. The way out that is
+# at hand, taking the key out, can open what the key closed (`access`). So stop here, before the first change. Which keys
+# the version to go back to knows is read from its own code (api/app/clusters.py and site.py, at the commit that both
+# :previous images carry): the text is parsed, never run, and no list of keys is kept here. Looked at: each cluster's keys,
+# those of its firewall_guard, and the top-level keys of site.json. A file that cannot be read, or one whose keys cannot
+# be told, stops too. The files are copied with sudo, as the API can read a file in a folder that is closed to this user;
+# they never hold a secret, and only the names of keys and clusters are printed.
 older_version_starts() {
-  local prev=$1 site found
-  git show "$prev:api/app/site.py" > "$STAGE/prev-site.py" 2>/dev/null || : > "$STAGE/prev-site.py"
-  case "$(< "$STAGE/prev-site.py")" in *'"backup_servers"'*) return 0 ;; esac
-  site="$(python3 "$TOOL" env-get "$DEPLOY_DIR/.env" OVERVISOR_SITE_FILE)" || site=""
-  [ -n "$site" ] && $SUDO cat "$site" > "$STAGE/site.json" 2>/dev/null || rm -f "$STAGE/site.json"
-  found="$(python3 - "$STAGE/site.json" <<'EOF'
-import json, sys
+  local prev=$1 kind file path reader rc found="" line
+  for kind in clusters site; do
+    file="$kind.json" reader="api/app/$kind.py"
+    path="$(python3 "$TOOL" env-get "$DEPLOY_DIR/.env" "OVERVISOR_${kind^^}_FILE")" || path=""
+    # no clusters file: the one cluster comes from .env
+    [ "$kind" != clusters ] || { [ -n "$path" ] && [ "$path" != /dev/null ]; } || continue
+    rm -f "$STAGE/reader.py" "$STAGE/$file"
+    if git cat-file -e "$prev:$reader" 2>/dev/null; then
+      git show "$prev:$reader" > "$STAGE/reader.py" || stop "cannot read $reader of $prev, so it is not known which keys it accepts; nothing has been changed" "git fsck; git fetch origin"
+    fi
+    [ -z "$path" ] || $SUDO cat "$path" > "$STAGE/$file" 2>/dev/null || rm -f "$STAGE/$file"
+    rc=0
+    line="$(python3 - "$kind" "$STAGE/$file" "$STAGE/reader.py" "${path:-$file (.env has no OVERVISOR_${kind^^}_FILE)}" <<'EOF'
+import ast, json, sys
+
+kind, data_file, reader_file, shown = sys.argv[1:]
+
+def end(code, text=""):
+    if text:
+        print(text)
+    sys.exit(code)
+
 try:
-    with open(sys.argv[1], encoding="utf-8") as f:
-        site = json.load(f)
-    print("not-json" if not isinstance(site, dict) else "key" if "backup_servers" in site else "no-key")
+    with open(reader_file, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+except FileNotFoundError:
+    tree = None  # a version from before this file: it knows none of its keys
+
+def literal(body, name):
+    for node in body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            value = ast.literal_eval(node.value)
+            if isinstance(value, (set, tuple, list)) and all(isinstance(x, str) for x in value):
+                return set(value)
+    end(4, "cannot tell which keys of %s.json it accepts (no list %s in its api/app/%s.py)" % (kind, name, kind))
+
+try:
+    with open(data_file, "rb") as f:
+        raw = f.read()
 except OSError:
-    print("unreadable")
+    end(0) if tree is None else end(3, "cannot read %s" % shown)  # a version without a reader never opens it
+if kind == "clusters" and not raw.strip():
+    end(0)  # an empty file is "no file"
+try:
+    data = json.loads(raw.decode("utf-8"))
+    rows = data if kind == "clusters" else [data]
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise ValueError
 except ValueError:
-    print("not-json")
+    end(5, "%s is not %s, so no version starts with it" % (shown, "a JSON list of clusters" if kind == "clusters" else "a JSON object"))
+
+known = set() if tree is None else literal(tree.body, "KEYS")
+guard = None
+found = []
+for i, row in enumerate(rows):
+    cid = row.get("id")
+    who = "" if kind == "site" else "cluster %s: " % (json.dumps(cid[:40]) if isinstance(cid, str) else "number %d" % (i + 1))
+    unknown = sorted(set(row) - known)
+    inner = row.get("firewall_guard")
+    if kind == "clusters" and "firewall_guard" in known and isinstance(inner, dict):
+        if guard is None:
+            body = next((n.body for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_firewall_guard"), [])
+            guard = literal(body, "names")
+        unknown += ["firewall_guard." + k for k in sorted(set(inner) - guard)]
+    for key in unknown:
+        hint = ""
+        if key == "access":
+            hint = " (taking it out lets every viewer see that cluster, and its own admins are admins there no more)"
+        elif key == "backup_servers":
+            hint = " (take the whole line out, up to its closing ]: an empty list is refused too)"
+        found.append("  %s: %sthe key %s%s" % (shown, who, json.dumps(key[:60]), hint))
+if found:
+    end(6, "\n".join(found))
 EOF
-)" || found=unreadable
-  case "$found" in
-    no-key) ;;
-    key) stop "$site has the key \"backup_servers\", which the version to go back to ($prev) does not know: it would not start; nothing has been changed" \
-           "keep a copy of $site, take the whole \"backup_servers\" line out of it, up to its closing ] (an empty list is refused too), then: scripts/deploy.sh --rollback" ;;
-    not-json) stop "$site is not a JSON object, so no version starts with it; nothing has been changed" \
-                "python3 -m json.tool $site shows where (a comma left before the last } is a common one); correct it, then: scripts/deploy.sh --rollback" ;;
-    *) echo "warning: cannot read ${site:-site.json (.env has no OVERVISOR_SITE_FILE)}. If it has the key \"backup_servers\", the version to go back to does not start: take that line out" ;;
+)" || rc=$?
+    case $rc in
+      0) ;;
+      3) stop "$line, so it is not known whether the version to go back to ($prev) starts with it; nothing has been changed" \
+           "check the line OVERVISOR_${kind^^}_FILE in $DEPLOY_DIR/.env and that the file is there (sudo cat it), then: scripts/deploy.sh --rollback" ;;
+      5) stop "$line; nothing has been changed" \
+           "python3 -m json.tool $path shows where (a comma left before the last } or ] is a common one); correct it, then: scripts/deploy.sh --rollback" ;;
+      6) found+="$line"$'\n' ;;
+      *) stop "the version to go back to ($prev): ${line:-$file could not be compared with its code}; nothing has been changed" \
+           "DEPLOY.md appendix B (manual rollback)" ;;
+    esac
+  done
+  [ -n "$found" ] || return 0
+  echo "keys that the version to go back to does not know:"
+  printf '%s' "$found"
+  case "$found" in *'the key "access"'*)
+    echo "WARNING: \"access\" limits who sees a cluster. Without it every viewer sees that cluster. To keep the limit, do not go back." ;;
   esac
+  stop "the version to go back to ($prev) does not know the keys above: it would not start; nothing has been changed" \
+    "keep a copy of each file, take those keys out (read the notes beside them first), then: scripts/deploy.sh --rollback"
 }
 
 restore_host_files() {

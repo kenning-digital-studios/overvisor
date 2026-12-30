@@ -2,12 +2,14 @@
 // CLU-01: the other clusters' guests and nodes, for the search (it searches every cluster) and the all-clusters guest
 // list. One /cluster/resources read per cluster, kept for a minute; a cluster that cannot be read is left out and
 // named in `failed`. The cluster being looked at is not read here: its fleet is already loaded.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { readerFor } from '../data'
+import { isLost, onClusterLost } from './cluster'
 import { useClusters } from './clusters'
 
 const TTL_MS = 60_000
 const cache = new Map()  // cid → { at, value: { guests, nodes } }
+onClusterLost((cid) => { cache.delete(cid) })
 
 /** One cluster's guests and nodes (from /cluster/resources). @param {string} cid */
 export async function clusterGuests(cid) {
@@ -19,7 +21,7 @@ export async function clusterGuests(cid) {
     guests: resources.filter((x) => x.type === 'qemu' || x.type === 'lxc').sort((a, b) => a.vmid - b.vmid),
     nodes: resources.filter((x) => x.type === 'node').map((x) => ({ node: x.node, status: x.status })).sort((a, b) => a.node.localeCompare(b.node)),
   }
-  cache.set(cid, { at: Date.now(), value })
+  if (!isLost(cid)) cache.set(cid, { at: Date.now(), value })
   return value
 }
 
@@ -52,7 +54,13 @@ export function useOtherClusters(enabled, except) {
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, except, key])
-  return { ...state, many: list.length > 1 }
+  // a cluster that has left the list goes at once, not when the others are read again
+  const ids = list.map((c) => c.id).join(',')
+  const seen = useMemo(() => {
+    const has = (c) => ids.split(',').includes(c.cid)
+    return { byCluster: state.byCluster.filter(has), failed: state.failed.filter(has) }
+  }, [state, ids])
+  return { ...seen, loading: state.loading, many: list.length > 1 }
 }
 
 /** For tests. */

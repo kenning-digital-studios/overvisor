@@ -243,6 +243,35 @@ If curl says `unable to get local issuer certificate` or `self-signed certificat
 - after step 5: `sudo install -o root -g root -m 0644 <your CA file> /etc/overvisor/signin-ca.pem`;
 - after the `.env` block of step 8: `echo OVERVISOR_OIDC_CA_FILE=/etc/overvisor/signin-ca.pem >> /opt/overvisor/.env`.
 
+### 3c. Optional: groups for one cluster
+
+Only with several clusters in `clusters.json`, when not everybody who may sign in should see each of them. It works with groups, not with a list of addresses.
+It can be done at any later time. Read "Roles per cluster" in [`docs/SECURITY.md`](SECURITY.md) first.
+
+For each such cluster make a group of those who may look, one of those who may change, or both. **Every member must also be in the group of step 1 that
+may look**: the sign-in lets in the two global groups only. Then add `access` to that cluster's entry in `clusters.json` ([`docs/CONFIG.md`](CONFIG.md)).
+Both keys must be there; one of the two lists may be empty:
+
+```json
+"access": {"view": [], "admin": ["<group>"]}
+```
+
+**Entra ID:**
+
+1. Create a **security group**, for example `overvisor-acme-lab-admins`, add its members, and add them to `overvisor-users` too.
+2. If the app's groups claim is "Groups assigned to the application": **Enterprise applications** → the app → **Users and groups** → assign the new group.
+3. Write the group's **Object ID** into `access`.
+
+**Keycloak:**
+
+1. In your realm create a group, for example `overvisor-acme-lab-admins`.
+2. Add each member to it and to `overvisor-users`.
+3. The mapper of step 3b already puts it into the ID token. Write its name into `access` as that token has it: with **Full group path** on, with the
+   slash, `/overvisor-acme-lab-admins`.
+
+Members must sign out and in again. **Check:** they open `https://<OV_HOST>/api/v1/clusters` and see the cluster with `role` `viewer` or `admin`; an account
+that is only in `overvisor-users` does not see it.
+
 ## Step 4. DNS and certificate (Person)
 
 Point the host name at the reverse proxy and get a certificate for it.

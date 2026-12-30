@@ -10,6 +10,9 @@ Every request except /healthz must carry a valid one, reads included. With Entra
 - `iss` = https://login.microsoftonline.com/<tenant>/v2.0, `aud` = the app registration's appId;
 - `exp` and `nbf` with 60 s leeway; `oid` must be there.
 
+Who may do what depends on the cluster. `verify` gives a `Person`, who has no role at all; `Person.on(access)` gives the `Identity` with the
+roles on one cluster (app/clusters.py: Roles). Code that forgets this step finds no role to ask for, and fails.
+
 The identity used in logs and in the audit log comes from the verified token only, never from `X-Forwarded-Email`.
 
 Roles come from the `groups` claim (group object IDs): `viewer` = OVERVISOR_VIEW_GROUP, `admin` =
@@ -34,7 +37,7 @@ import logging
 import math
 import ssl
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any, Awaitable, Callable
 from urllib.parse import quote, urlsplit
 
@@ -63,12 +66,21 @@ class AuthError(Exception):
 
 
 @dataclass(frozen=True)
-class Identity:
+class Access:
+    """Who may use one cluster (`access` in clusters.json), by the groups' names as `Person.groups` has them."""
+    view: frozenset[str]
+    admin: frozenset[str]
+    written: dict = field(default_factory=dict, compare=False)  # {"view": [...], "admin": [...]} as the file has them, for an admin to read
+
+
+@dataclass(frozen=True)
+class Person:
+    """Whom the token names. On purpose without `roles`, `is_admin` and `is_viewer`: those are of an Identity, on one cluster."""
     oid: str
     user: str  # preferred_username (UPN)
     name: str
     groups: frozenset[str]
-    roles: tuple[str, ...]
+    everywhere: tuple[str, ...]  # what the two global groups (or the list of addresses) say: for `on` only
     overage: bool = False
     groups_claim: str = "present"  # present | missing | overage: shown by /me so a missing claim is easy to spot
     # OIDC-01, e-mail list only: verified | accepted (no email_verified claim, and the deployment accepts that) |
@@ -76,8 +88,20 @@ class Identity:
     email_claim: str = ""
     storage_id: str = ""  # OIDC-01: names this person's state file; empty: the oid, as always with Entra
     sign_out: str = ""  # OIDC-01: the provider's own sign-out address, when it has one (never leaves the API but in /sign-out)
-    no_role: str = ""  # why there is no role, in one sentence for the person; empty when there is one
+    why_not: str = ""  # why there would be no role, in one sentence for the person
     issuer: str = ""  # OIDC-01: only with a provider that is not Entra
+
+    def on(self, access: Access | None) -> Identity:
+        """This person on the cluster with that `access`; None: a cluster without it, where the global groups decide. A global admin is admin on every cluster."""
+        roles, source = self.everywhere, "global"
+        if access is not None and not self.is_global_admin:
+            roles, source = tuple(r for r, groups in (("viewer", access.view), ("admin", access.admin)) if groups & self.groups), "access"
+        return Identity(**{f.name: getattr(self, f.name) for f in fields(Person)}, roles=roles, role_from=source if roles else "",
+                        no_role="" if roles else self.why_not)
+
+    @property
+    def is_global_admin(self) -> bool:
+        return "admin" in self.everywhere
 
     @property
     def stored_as(self) -> str:
@@ -87,6 +111,15 @@ class Identity:
     def shown(self) -> str:
         """The name for lists that other people read (tasks, jobs, activity). See `shown_name`."""
         return shown_name(self.user, self.oid, self.issuer)
+
+
+@dataclass(frozen=True)
+class Identity(Person):
+    """A person on one cluster. Only `Person.on` makes one."""
+    roles: tuple[str, ...] = ()
+    role_from: str = ""  # global | access: what gave the role; for the log lines
+    no_role: str = ""  # why there is no role; empty when there is one
+    needs_admin: str = "Needs overvisor-admins"  # the refusal for who is not admin here
 
     @property
     def is_admin(self) -> bool:
@@ -99,6 +132,7 @@ class Identity:
 
 ENTRA_ISSUER = "https://login.microsoftonline.com/"
 NOT_ALLOWED = "Your account is in neither of the two groups that may use this console."
+NO_CLUSTER = "Your account is in none of the groups that may use a cluster here."  # the same where clusters have groups of their own
 
 
 def shown_name(user: str, oid: Any, issuer: Any) -> str:
@@ -300,7 +334,7 @@ class Verifier:
         self.wall = wall
         self._overage_warned = False
 
-    async def verify(self, authorization: str | None) -> Identity:
+    async def verify(self, authorization: str | None) -> Person:
         if not authorization:
             raise AuthError("missing token")
         scheme, _, token = authorization.partition(" ")
@@ -337,14 +371,14 @@ class Verifier:
             raise AuthError("invalid token") from None
         if not self._asked_for_by_us(claims):
             raise AuthError("wrong authorized party")
-        return self._identity(claims)
+        return self._person(claims)
 
     def _asked_for_by_us(self, claims: dict) -> bool:
         """A token for several parties says in `azp` which of them asked for it: that must be this application."""
         several = isinstance(claims["aud"], list) and len(claims["aud"]) > 1
         return not several or claims.get("azp", self.client_id) == self.client_id
 
-    def _identity(self, claims: dict) -> Identity:
+    def _person(self, claims: dict) -> Person:
         oid = _clean(claims.get("oid"), 64)
         if not oid:
             raise AuthError("missing claim")
@@ -359,11 +393,11 @@ class Verifier:
         elif listed is not None:
             groups = frozenset(g.lower() for g in listed)
         roles = tuple(r for r, g in (("viewer", self.view_group), ("admin", self.admin_group)) if g in groups)
-        return Identity(oid=oid, user=_clean(claims.get("preferred_username")) or oid,
-                        name=_clean(claims.get("name"), 128), groups=groups, roles=roles, overage=overage,
-                        groups_claim=claim, no_role="" if roles else {
-                            "overage": "You are in too many groups for the sign-in to list them.",
-                            "missing": "The sign-in did not say which groups you are in."}.get(claim, NOT_ALLOWED))
+        return Person(oid=oid, user=_clean(claims.get("preferred_username")) or oid,
+                      name=_clean(claims.get("name"), 128), groups=groups, everywhere=roles, overage=overage,
+                      groups_claim=claim, why_not={
+                          "overage": "You are in too many groups for the sign-in to list them.",
+                          "missing": "The sign-in did not say which groups you are in."}.get(claim, NOT_ALLOWED))
 
     def _decode(self, token: str, key, alg: str) -> dict:
         """Signature, `iss`, `aud` and required claims by PyJWT; the times here, each a real number, against `wall` (60 s
@@ -418,7 +452,7 @@ class OidcVerifier(Verifier):
             value = value.get(part) if isinstance(value, dict) else None
         return _string_list(value)
 
-    def _identity(self, claims: dict) -> Identity:
+    def _person(self, claims: dict) -> Person:
         sub = claims.get("sub")
         # Never shortened or cleaned: two different people must not become one.
         if not isinstance(sub, str) or not 1 <= len(sub) <= 255 or not all(" " <= ch <= "~" for ch in sub) or not sub.strip():
@@ -442,10 +476,10 @@ class OidcVerifier(Verifier):
             user = _clean(claims.get("preferred_username")) or (email if trusted else sub)
             roles = tuple(r for r, g in (("viewer", self.view_group), ("admin", self.admin_group)) if g and g in groups)
             no_role = "The sign-in did not say which groups you are in." if listed is None else NOT_ALLOWED
-        return Identity(oid=sub, user=user, name=_clean(claims.get("name"), 128), groups=groups, roles=roles,
-                        groups_claim=groups_claim, email_claim=email_claim, issuer=self.issuer,
-                        sign_out=self.discovery.end_session or "" if self.discovery else "", no_role="" if roles else no_role,
-                        storage_id="oidc-" + hashlib.sha256(f"{self.issuer}\n{sub}".encode()).hexdigest())
+        return Person(oid=sub, user=user, name=_clean(claims.get("name"), 128), groups=groups, everywhere=roles,
+                      groups_claim=groups_claim, email_claim=email_claim, issuer=self.issuer,
+                      sign_out=self.discovery.end_session or "" if self.discovery else "", why_not=no_role,
+                      storage_id="oidc-" + hashlib.sha256(f"{self.issuer}\n{sub}".encode()).hexdigest())
 
     def _email(self, claims: dict) -> tuple[str, str]:
         """The address in lower case, and what it is worth. ASCII only: outside it, two addresses that differ can become

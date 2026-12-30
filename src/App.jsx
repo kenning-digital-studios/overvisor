@@ -2,7 +2,7 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom'
 import { CLUSTER_ID_RE, setCurrentCluster } from './lib/cluster'
-import ClusterScope, { GlobalScope, LegacyRedirect } from './components/cluster/ClusterScope'
+import ClusterScope, { GlobalScope, LegacyRedirect, useInstead } from './components/cluster/ClusterScope'
 import { Loading } from './components/ui'
 import Guests from './pages/Guests'
 import Job from './pages/Job'
@@ -34,8 +34,10 @@ const later = (el) => <Suspense fallback={<Loading />}>{el}</Suspense>
 /** The console window of one cluster's VM (no layout around it). */
 function ConsoleScope() {
   const { cid } = useParams()
+  const instead = useInstead(cid)
   if (!CLUSTER_ID_RE.test(cid ?? '')) return <NotFound />
-  setCurrentCluster(cid)
+  setCurrentCluster(instead ? null : cid)
+  if (instead) return <main className="p-4">{instead}</main>
   return later(<ConsolePage key={cid} />)
 }
 

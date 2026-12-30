@@ -27,6 +27,7 @@ import { extname, join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createOps01 } from './mock-ops01.mjs'
 import { createProv, synthConfig } from './mock-prov.mjs'
+import { createAccess } from './mock-access.mjs'
 import { createClu01 } from './mock-clu01.mjs'
 import { createBal01 } from './mock-bal01.mjs'
 import { createFw02 } from './mock-fw02.mjs'
@@ -656,11 +657,14 @@ function api(req, res, url, body) {
   const S = sessionOf(req)
   settle(S)
   S.calls.push({ method: req.method, path: url.pathname + url.search })
+  const access = access01.before(S, req, url)
   const send = (status, b) => {
+    b = access01.after(S, req, url, status, b)
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
     res.end(JSON.stringify(b))
   }
   if (!['GET', 'POST', 'PUT', 'DELETE'].includes(req.method)) return send(405, { detail: 'Method Not Allowed' })
+  if (access) return send(access.status, access.body)
   const change = fw02.handle(S, req, url, body)
   if (change) return send(change.status, change.body)
   if (S.mode === 'signed_out') return send(401, { error: 'unauthenticated', detail: 'expired' })
@@ -703,6 +707,7 @@ function api(req, res, url, body) {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff' }
 
 const clu01 = createClu01({ root, fetchedAt })
+const access01 = createAccess({ ME })
 const lxc01 = createLxc01({ root, fetchedAt })
 const bal01 = createBal01({ fetchedAt, ME, STATES: JSON.parse(readFileSync(join(root, 'fixtures/clu-01-synthetic/balance-states-acme-lab.json'), 'utf8')) })
 const ops01 = createOps01({ root, F, resources, capture, guestState, startTask, haStatusOf, OPS_USER, ME, sessionResources, ctTasks: lxc01.tasks, ctPlan: (...a) => lxc02.planRow(...a), ctVmMove: (...a) => lxc02.vmMove(...a), ctUnknown: (...a) => lxc02.stateUnknown(...a) })
@@ -746,6 +751,7 @@ const server = createServer((req, res) => {
     S.clusters = ['one', 'two', 'three'].includes(url.searchParams.get('set')) ? url.searchParams.get('set') : 'two'
     return json({ clusters: S.clusters })
   }
+  if (url.pathname === '/__mock/access') return json(access01.hook(sessionOf(req), url.searchParams)) // roles per cluster: ?roles=acme-lab:admin,lab2:viewer[&global=1]
   if (url.pathname === '/__mock/one-node') return json({ node: (sessionOf(req).oneNode = 'node1') }) // PWR-01: the session's cluster is node1 alone
   if (url.pathname === '/__mock/apt') return json(ops01.aptCase(sessionOf(req), url.searchParams)) // UI-05: ?case=broken|bounds|types
   if (url.pathname === '/__mock/vnc/drop') return json(ops01.dropConsole(sessionOf(req)))

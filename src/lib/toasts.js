@@ -2,6 +2,7 @@
 // Short notices in the corner (ACT-01): a task finished, a write was refused. Successes go after 8 s; failures stay
 // until closed, so nobody misses one.
 import { useSyncExternalStore } from 'react'
+import { onClusterLost } from './cluster'
 
 /** @typedef {{ id: number, tone: 'ok'|'warn'|'error'|'info', title: string, body?: string, upid?: string, job?: string }} Toast */
 let list = /** @type {Toast[]} */ ([])
@@ -22,6 +23,9 @@ export function dismiss(id) {
   list = list.filter((t) => t.id !== id)
   emit()
 }
+
+// A notice names guests and does not say of which cluster: none outlives the loss of one.
+onClusterLost(() => { list = []; emit() })
 
 export function useToasts() {
   return useSyncExternalStore((fn) => { listeners.add(fn); return () => listeners.delete(fn) }, () => list)

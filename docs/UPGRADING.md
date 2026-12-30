@@ -4,11 +4,32 @@
    no **Backups** tab). Any later number is a newer version. Read the entries above yours.
 2. Do the steps they name.
 3. `scripts/deploy.sh <ref>`. It checks the steps again and changes nothing while one is missing.
-4. If something is wrong afterwards: `scripts/deploy.sh --rollback`. If `site.json` has the key `backup_servers` and the older version does not
-   know it (before `2026.12.27-1`), take that whole line out first, an empty list too. The script stops and says so before it changes anything.
-   Likewise take `firewall_guard`, `node_config`, `sdn_config`, `incoming_token_id` and `incoming_token_file` out of `clusters.json` before you go back to a version that does not know them; the script does not check that.
+4. If something is wrong afterwards: `scripts/deploy.sh --rollback`. An older version does not start with a key in `clusters.json` or `site.json`
+   that it does not know. The script checks that first: it names each such key and stops before it changes anything, also when it cannot read a file.
+   **Read "Going back" below before you take `access` out.**
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
+
+## `2026.12.30-2`: roles per cluster
+
+Nothing to do. `.env`, `site.json`, `clusters.json`, the tokens and the Proxmox privileges stay as they are, and until a cluster has `access`, who sees and changes what is as before.
+
+### Optional: limit who sees a cluster
+
+A cluster in `clusters.json` can name the groups that may see it (`view`) and change it (`admin`): [CONFIG.md](CONFIG.md) "`access`". Read "Roles per cluster" in
+[SECURITY.md](SECURITY.md) first: it says what this protects and what not.
+
+1. Make the groups at the sign-in provider ([INSTALL.md](INSTALL.md) step 3c). Their members must **also** be in the group that may sign in.
+2. Add the key to the cluster's entry, for example `"access": {"view": ["<group>"], "admin": []}`. Without `clusters.json` there is nothing to add it to: see [DEPLOY.md](DEPLOY.md) §18.
+3. `docker compose up -d --force-recreate overvisor-api`, then `docker logs overvisor-api` shows that it started. A mistake in `access` stops the start, and the line says which.
+
+From then on, a member of the global view group sees such a cluster only through a group of its `access`. The global admin group stays admin on every cluster.
+
+### Going back
+
+A version from before this one does not start with `access`. Taking the key out lets **every viewer** see that cluster, and those who were admins only through `access.admin`
+are viewers. `scripts/deploy.sh --rollback` stops and says so. To keep the limit, stay on this version. If you must go back, first remove from the sign-in group
+whoever must not see that cluster, or take the cluster out of `clusters.json` for that time.
 
 ## `2026.12.30-1`: the updates of all nodes
 

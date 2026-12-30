@@ -7,10 +7,11 @@
 import { BellOff, BellRing, ChevronDown, ChevronRight, ShieldAlert } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { IS_LIVE, ops } from '../data'
-import { onClusterChange } from '../lib/cluster'
+import { currentCluster, isLost, onClusterChange } from '../lib/cluster'
 import { guestWord } from '../lib/ct'
 import { formatTimestamp } from '../lib/time'
 import Tooltip from './Tooltip'
+import { ALERTS_HIDDEN } from '../lib/session'
 import { ease, focusRing, muted } from './ui'
 
 export const ALERTS_MS = 30_000
@@ -19,10 +20,14 @@ const subs = new Set()
 let timer = null
 
 async function pull() {
+  const cid = currentCluster()
+  const left = () => currentCluster() !== cid || isLost(cid) // an answer for a cluster that is no longer looked at
   try {
     const r = await ops.alerts()
-    state = { alerts: r.data ?? [], configured: r.configured !== false, error: r.error ?? null, at: Date.now() }
+    if (left()) return
+    state = { alerts: r.data ?? [], configured: r.configured !== false, error: r.error ?? null, at: Date.now(), hidden: r.hidden === true }
   } catch (e) {
+    if (left()) return
     state = { ...state, error: String(e?.message ?? e), at: Date.now() }
   }
   subs.forEach((f) => f())
@@ -100,7 +105,7 @@ export function guestText(target, guests) {
 
 /** Header: how many alerts fire across the cluster; the panel lists them all, with what each is about. */
 export function AlertIndicator({ guests = [] }) {
-  const { alerts, configured, error, at } = useAlerts()
+  const { alerts, configured, error, at, hidden } = useAlerts()
   const [open, setOpen] = useState(false)
   const [showVulns, setShowVulns] = useState(false)
   const panel = useRef(null)
@@ -121,7 +126,7 @@ export function AlertIndicator({ guests = [] }) {
   const tone = n ? toneOf(host) : null
   const vulnText = `${v} vulnerability alert${v === 1 ? '' : 's'}`
   const label = !configured ? 'Alerts not configured' : error ? `Alerts unavailable (${error})`
-    : `${n} alert${n === 1 ? '' : 's'} firing${v ? `, ${vulnText}` : ''}`
+    : `${n} alert${n === 1 ? '' : 's'} firing${v ? `, ${vulnText}` : ''}${hidden ? ', not all shown' : ''}`
   return (
     <div className="relative">
       <Tooltip content={!configured ? 'Alerts are not configured: no Alertmanager URL is set on the API' : label}>
@@ -178,6 +183,7 @@ export function AlertIndicator({ guests = [] }) {
               </div>
             )}
           </div>
+          {hidden && <p className={`mt-2 ${muted}`} data-testid="alerts-hidden">{ALERTS_HIDDEN}</p>}
           {at && <p className={`mt-2 text-xs ${muted}`}>Checked {formatTimestamp(at / 1000)}; every 30 s.</p>}
           </>}
         </section>

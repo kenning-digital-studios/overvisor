@@ -43,6 +43,63 @@ redirects, the same issuer in it, at most 256 KB and 10 s), cached the same way;
 provider has a sign-out address, `/me` gives `sign_out`: `/api/v1/sign-out`, which deletes our session cookies and goes there. `/me` says in
 `no_role` why somebody has none. Audit lines carry the issuer as `iss`; older lines have none.
 
+## Roles per cluster
+
+Optional, per cluster in `clusters.json`:
+
+    "access": {"view": ["<group>", …], "admin": ["<group>", …]}
+
+The groups are named as the sign-in names them: Entra's object ids (capitals do not count), another provider's group names (compared exactly).
+
+| Person | Cluster without `access` | Cluster with `access` |
+|---|---|---|
+| in the global admin group (`OVERVISOR_ADMIN_GROUP`) | admin | admin |
+| in the global view group (`OVERVISOR_VIEW_GROUP`) | viewer | nothing, unless a group of `access` says so |
+| in a group of `access.view` / `access.admin` | as the global groups say | viewer / admin; in both: admin |
+
+**Without `access` in any entry every answer and every log line is as before**: all that follows holds only when at least one entry has it ("limited" below).
+
+- **Refusals to start**, each naming the cluster: `access` is not an object with exactly the two keys `view` and `admin`; one of them is not a list of 0 to 20 different
+  names (Entra: different also without regard to capitals); no group in either; with Entra, a name that is not a GUID; with another provider, one that is not a group's name
+  (the rule of `OVERVISOR_ADMIN_GROUP`: no comma, quote, `$`, `#`, `` ` `` or backslash); `access` together with the list of e-mail addresses. The global view group may be named:
+  in `view` it says "everybody who signs in". One group may be in both lists.
+- **In the code**: `verify()` gives a `Person`, which has no role. Only `Person.on(access)` gives an `Identity`, with the roles on that one cluster. `ClusterRoute` makes it, where it
+  also chooses the cluster's app, so the cluster that is asked and the one that the role is for cannot differ. The console's websocket does it once more by itself.
+- A change of a group counts from the next ID token (about 50 minutes, or after signing in again). A change of the file counts after a restart of the API.
+
+**What is answered when limited:**
+
+| Request | Answer |
+|---|---|
+| anything under `/api/v1/clusters/{cid}/…`, `/me` too, without a role on `{cid}` | 404 `{"error": "not_found", "detail": "unknown cluster"}`, byte for byte that of a cluster that does not exist. It comes before every other text about the cluster (misconfigured, duplicate, not identified) and without a call to Proxmox |
+| an old route without a cluster, without a role on the default cluster | the same 404 |
+| a write, or another route for admins, as a viewer of that cluster | 403 `forbidden`, `"Needs admin on <name of the cluster>"` (not limited: `"Needs overvisor-admins"`). Also `why_not` of `/cluster/balance/settings` |
+| anything, by a person with no role on any cluster | 403 `"Needs overvisor-users"` as before, whatever the cluster; `/api/v1/clusters/{cid}/me`: the 404 above, for every `{cid}`. The old `/api/v1/me` is the one that says why: 200 `{user, name, roles: [], writes: false, groups_claim, no_role, sign_out?}`, never with `writes_reason` |
+| the console's websocket without a role on the cluster | closed before it is accepted, as for an unknown cluster (the browser sees HTTP 403), also with a ticket |
+
+- **`GET /api/v1/clusters`**: only the clusters on which the person has a role. Every row has `role`: `"admin"` or `"viewer"`. `default` (an id, and the boolean of each row) is the first
+  cluster that this person sees; `order` and `attention` name only those that are seen. A text that would name another entry says "another cluster" (`error`, `duplicate_check_detail`; the same in
+  409 `duplicate_cluster` and 503 `identity_not_checked`). **For a person in the global admin group every row also has `access`**: `null` (all who sign in), or
+  `{"view": [...], "admin": [...]}` as the file has it. No other person gets this key, and nobody when not limited:
+
+      {"data": [{"id": "acme-lab", "name": "acme-lab", "role": "admin", "access": null, "default": true, …},
+                {"id": "lab2", "name": "lab2", "role": "admin", "access": {"view": ["lab2-viewers"], "admin": []}, "default": false, …}],
+       "default": "acme-lab", "order": ["acme-lab", "lab2"], "attention": […], …}
+
+- **`GET /api/v1/site`**: `default_cluster` is the first cluster that this person sees. (A person who sees none gets the 403 above; should it ever be answered, it is `null`.)
+- **Moving a VM**: the target must be a cluster on which the person is **admin**. `move/targets` lists only those. `move/plan` and `move` answer for any other one, a viewer's too, what they answer
+  for a cluster that is not in clusters.json: 400 `bad_request`, `"cluster: another cluster of clusters.json"`. The check runs again right before the write. `moved` has `there` and `remove` only with a role on the target,
+  else both are null and the target is not asked. **Known and kept:** who sees a cluster sees where its VMs were moved (the target's name, node and number, and how the move ended): in the job, in `moved`, in the
+  audit log and in Proxmox's own task log.
+- **Alerts** that match no guest and no node: only for a person who sees every cluster of the list. For anybody else they are left out of `GET /alerts`, of `alerts` and `n1_alerts` in `/cluster/overview`, and of
+  `alerts` (the number) and `n1_alerts` in `/clusters`. `GET /alerts` and `alerts` in `/cluster/overview` then have `hidden: true`, on every cluster; the key is absent otherwise.
+  In `/clusters` every row with a `summary` then has `alerts_hidden: true` (beside `summary`), for the same people and just as absent otherwise. Both say that such alerts are not shown to this person, not that there are any now.
+- **`GET /cluster/backup-copies`**: a backup server can hold the datastores of several clusters. For a person who does not see every cluster `servers[].datastores` has only those that are in `locations`, and `servers[].syncs` only
+  the jobs with both ends there; `verify` and `prune` only the jobs whose namespace holds one of them. An error about another place has `location: null`. The texts that can name another place are fixed ones: `errors[].error`, a server's `why` and a copy's `why`. The states and numbers stay.
+- **A refused move** (`move_blocked`): the audit log gets the ids of the checks that stand in the way, `"move_blocked: space, vmid"` (also `storages`, `bridges`: no place was given for one), not their texts. The person who asked gets the texts.
+- **A slash too many** at the end of a path is 404, no redirect: that led to the first cluster's route. This holds without `access` too.
+- **Log lines**: `role_from` in the audit log (so in `/audit` too) and the access log: `"global"` or `"access"`. Access lines without a role on a cluster have none.
+
 ## Clusters (CLU-01)
 
 The API serves one or more Proxmox clusters, listed in `/etc/overvisor/clusters.json` (`OVERVISOR_CLUSTERS_FILE`,
@@ -56,7 +113,7 @@ there is one cluster, named by `OVERVISOR_CLUSTER_ID`, built from the `PVE_*` va
   its endpoint).
 - **Deprecated**: the old un-prefixed routes (`/api/v1/vms/…`, `/api/v1/cluster/resources`, …) are aliases for the
   default cluster (the first entry). The UI no longer uses them; they stay, tested, until the next breaking change.
-- An unknown `cid` answers 404 `unknown_cluster`; a cluster whose token or CA file cannot be read at start answers 503
+- An unknown `cid`, or one on which the person has no role ("Roles per cluster"), answers 404 `not_found` "unknown cluster"; a cluster whose token or CA file cannot be read at start answers 503
   `cluster_misconfigured` (the others still work); a second entry for the same Proxmox cluster (same `cluster-id` in
   `/cluster/status`, checked on start) answers 409 `duplicate_cluster` and is logged.
 - A cluster without `ops_*` is read-only: writes answer 503 `writes_not_configured` with
@@ -734,7 +791,7 @@ For every guest route under `/vms/…`: a container is 400 (it has its own route
 `{"detail": "VM 218 moved to node4", "node": "node4"}`; an unknown VMID is 404.
 
 **Before any write route runs** (in this order, and before the body is parsed: a FastAPI dependency): `X-Overvisor-Intent: 1` header (403 `csrf`); `Origin`, when present,
-equals `OVERVISOR_ORIGIN` (403 `csrf`); admin role (403 "Needs overvisor-admins"); the ops token is configured
+equals `OVERVISOR_ORIGIN` (403 `csrf`); admin role on this cluster (403 "Needs overvisor-admins", or "Needs admin on <cluster>": "Roles per cluster"); the ops token is configured
 (503 `writes_not_configured`); at most 30 writes a minute per user (429 `rate_limited`). Then the body (400). The body is at most 64 KB
 (413; a chunked body is 411), as in the app nginx. These refusals are in the access log, not the audit log: nothing was
 attempted.
@@ -1022,7 +1079,7 @@ storages and bridges, and nothing else: a host, URL, fingerprint or token in a b
     {"data": {"clusters": [{"id": "lab2", "name": "lab2", "site": "Lab", "ready": true, "reason": null,
                             "nodes": [{"node": "lab-a", "ready": true, "reason": null}, {"node": "lab-b", "ready": false, "reason": "Offline"}]}]}}
 
-Every other cluster of clusters.json, in its order. `nodes` is empty when the cluster was not asked or did not answer. Reasons of a cluster: `No incoming token in clusters.json`,
+Every other cluster of clusters.json on which the person is admin, in its order. `nodes` is empty when the cluster was not asked or did not answer. Reasons of a cluster: `No incoming token in clusters.json`,
 `Its incoming token file is missing or unusable`, `Misconfigured`, `The same Proxmox cluster as <id>`, `Not reachable`, `Not identified yet`, `None of its nodes is ready`. Of a node: `Offline`, `Its address is not in clusters.json`.
 
 ### plan
@@ -1115,7 +1172,7 @@ where to look, and nothing says that the VM moved.
 
 Not null only while the VM is stopped, locked by a migration, and its config is the one that the move left (its digest is in the record; a record without one answers null). When the VM moves back, the
 record is removed. `there`: is that VM on the target now; null when that cannot be read. `remove`: the commands that delete the original, on
-its node; null unless `there` is true, because it may be the last copy. The records are in `moves-<cid>.json` on the state volume, the newest 200.
+its node; null unless `there` is true, because it may be the last copy. Both are null for a person without a role on the target. The records are in `moves-<cid>.json` on the state volume, the newest 200.
 
 ## Backup copies (BKP-02)
 
@@ -1244,7 +1301,7 @@ Status codes:
 | 400 | `digest_required` | A change of a container's resources, or of HA settings, without the `digest` of what it is based on. Nothing is sent to Proxmox. |
 | 401 | `unauthenticated` | Missing, invalid or expired ID token. |
 | 403 | `forbidden`, `csrf` | A caller other than the app container; no role; a write without admin; a write without the intent header or from another origin. |
-| 404 | `not_found` | No such guest on that node. |
+| 404 | `not_found` | No such guest on that node; "unknown cluster": no such cluster, or none on which this person has a role. |
 | 405 | | A method other than GET, POST, PUT or DELETE (the app nginx answers it first). |
 | 409 | `moved`, `confirm_mismatch`, `protected`, `migrate_blocked` | Write guard rails. |
 | 409 | `busy` | This container template is being downloaded on that node already. |

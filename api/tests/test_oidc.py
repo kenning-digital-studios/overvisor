@@ -67,7 +67,7 @@ def token(alg="RS256", key=entra.KEY_A, kid="rsa", **claims):
 
 
 def check(tok, v=None):
-    return asyncio.run((v or verifier()).verify(f"Bearer {tok}"))
+    return asyncio.run((v or verifier()).verify(f"Bearer {tok}")).on(None)  # as on a cluster without groups of its own
 
 
 def refused(tok, v=None):

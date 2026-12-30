@@ -89,7 +89,7 @@ function Aggregates({ o, hour }) {
         value={alerts.value}
         tone={a.count > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}
         subWraps={a.configured === false}
-        sub={alerts.sub ?? (a.firing?.[0] ? `${a.firing[0].name}${a.firing.length > 1 ? ` +${a.firing.length - 1}` : ''}` : a.vuln ? `${a.vuln} vulnerability findings` : a.count === 0 ? 'Nothing firing' : null)} />
+        sub={alerts.sub ?? (a.hidden && a.count === 0 ? null : a.firing?.[0] ? `${a.firing[0].name}${a.firing.length > 1 ? ` +${a.firing.length - 1}` : ''}` : a.vuln ? `${a.vuln} vulnerability findings` : a.count === 0 ? 'Nothing firing' : null)} />
       <Agg icon={Archive} label="Backups" testid="agg-backups" to="/backups"
         value={!b.known ? 'Unknown' : b.count === 0 ? 'None late' : `${b.count} not backed up`}
         tone={b.count > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}

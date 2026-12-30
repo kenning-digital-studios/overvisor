@@ -229,7 +229,7 @@ def look_gate(helpers: Any) -> Callable[[Request], Awaitable[Identity]]:
         if origin is not None and origin != helpers.ctx.settings.origin:
             raise WriteRefused(403, "csrf", "Cross-origin request refused")
         if not who.is_admin:
-            raise WriteRefused(403, "forbidden", "Needs overvisor-admins")
+            raise WriteRefused(403, "forbidden", who.needs_admin)
         if not looks.allow(who.oid):
             raise WriteRefused(429, "rate_limited", "Too many checks in a minute; wait a moment")
         return who

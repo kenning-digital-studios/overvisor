@@ -8,6 +8,7 @@ import { Link, useOutletContext, useSearchParams } from '../lib/router'
 import { TaskLogDialog } from '../components/TaskTray'
 import { NotInData, PageError, btnNeutral, card, input, muted } from '../components/ui'
 import { IS_LIVE, ops } from '../data'
+import { ADMIN_GROUP_NAME, adminNeed } from '../lib/clusters'
 import { seeTask } from '../lib/taskStore'
 import { ctTaskWords, wordOf } from '../lib/tasks'
 import { formatTimestamp } from '../lib/time'
@@ -88,7 +89,7 @@ export default function Activity() {
           {FIELDS.some((k) => filters[k]) && <button type="button" className={btnNeutral} onClick={clear}><X aria-hidden="true" className="h-4 w-4" />Clear</button>}
         </form>
       )}
-      {meta.audit === false && <p className={`text-sm ${muted}`} data-testid="activity-no-audit">The task history only: Overvisor's audit log is for overvisor-admins.</p>}
+      {meta.audit === false && <p className={`text-sm ${muted}`} data-testid="activity-no-audit">The task history only: Overvisor's audit log {adminNeed() === ADMIN_GROUP_NAME ? 'is for' : 'needs'} {adminNeed()}.</p>}
       {meta.errors.length > 0 && <p className={`text-sm ${muted}`}>Could not read the task history of {meta.errors.map((e) => e.node ?? e).join(', ')}.</p>}
       {error && <PageError error={error} />}
       {IS_LIVE && (

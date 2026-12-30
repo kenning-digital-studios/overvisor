@@ -303,7 +303,7 @@ def register(app: FastAPI, k: Kit):
             "crs": crs, "crs_error": crs_error, "schema": crs_schema_public(), "round_s": HA_ROUND_S,
             "imbalance": {"pct": bst.imbalance_pct(ha_status, manager)},
             "can_edit_crs": who.is_admin and ops,
-            "why_not": None if who.is_admin and ops else ("Needs overvisor-admins" if not who.is_admin else
+            "why_not": None if who.is_admin and ops else (who.needs_admin if not who.is_admin else
                                                           writes_reason()),
         }}
 

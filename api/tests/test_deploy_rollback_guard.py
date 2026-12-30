@@ -95,7 +95,7 @@ def test_an_older_version_that_knows_the_key_is_not_held_up(rig):
     site = deployed(rig, KNOWS)
     site.write_text(json.dumps({"name": "x", "backup_servers": [full()]}))
     res = goes_back(rig)
-    assert "backup_servers" not in res.out and not any(a[-1] == str(site) for a in res.cmds("cat")), "nothing to look for in site.json"
+    assert "backup_servers" not in res.out
 
 
 def test_an_older_version_without_a_reader_does_not_know_the_key(rig):
@@ -113,8 +113,8 @@ def test_a_file_that_no_version_can_read_stops_it(rig, text):
 
 
 @pytest.mark.parametrize("how", ["missing", "forbidden", "no line in .env"])
-def test_a_file_that_cannot_be_opened_is_said_and_does_not_hold_it_up(rig, how):
-    """Going back is the way out of a broken deploy. Nothing says that the key is there, so it goes on, with a warning."""
+def test_a_file_that_cannot_be_opened_stops_it(rig, how):
+    """Nothing says that the older version would start with a file that nobody has looked into."""
     site = deployed(rig, OLD)
     site.write_text(json.dumps({"backup_servers": []}))
     if how == "missing":
@@ -124,5 +124,4 @@ def test_a_file_that_cannot_be_opened_is_said_and_does_not_hold_it_up(rig, how):
     else:
         env = rig.opt / ".env"
         env.write_text("".join(l for l in env.read_text().splitlines(True) if not l.startswith("OVERVISOR_SITE_FILE=")))
-    res = goes_back(rig)
-    assert "warning: cannot read" in res.out and "backup_servers" in res.out
+    stops(rig, "cannot read", "site.json")

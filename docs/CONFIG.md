@@ -56,6 +56,9 @@ One provider per installation. A setting that does not belong to the chosen kind
 | `OVERVISOR_OIDC_CA_FILE` | path on the host of a CA certificate (PEM, mode 0644) for a provider with a private one. Then only this CA is trusted for it. The certificate must have the `keyUsage` extension; without it oauth2-proxy works, but the API answers everybody with 401, "signing keys unavailable". Default: the public ones |
 
 Where a message or this documentation says `overvisor-users` or `overvisor-admins`, it means your two groups or the two kinds of people on the list.
+These two are the **global** groups. Whoever is in the admin group is admin on every cluster. The view group is who may sign in, and sees every cluster
+that has no [`access`](#access) in `clusters.json`. A cluster with `access` is seen only by the global admins and the groups it names. With such a
+cluster a message can also say "Needs admin on" and the cluster's name.
 
 ### The cluster: one of these
 
@@ -208,8 +211,37 @@ A list; the first cluster is the default one.
 | `firewall_guard` | | what the lockout guards of the firewall, of the nodes' networks and of SDN must know. See below. Default: none, and firewalls are read only |
 | `node_config` | | `true` or `false` (default): may admins change the network of the nodes? See below |
 | `sdn_config` | | `true` or `false` (default): may admins change SDN's zones, VNets and subnets? See below |
+| `access` | | the groups that may see and change this cluster. See below. Default: none, the two global groups decide |
 
 The token scripts print a finished entry, without `firewall_guard`. `node_config` is in it only after a run with `--node-config`, `sdn_config` only after one with `--sdn-config`.
+
+### `access`
+
+```json
+"access": {"view": ["<group>"], "admin": ["<group>"]}
+```
+
+The groups are named as the sign-in names them: with Entra their **Object ID** (capitals do not count), with another provider the group's name, compared
+letter by letter.
+
+| Person | Cluster without `access` | Cluster with `access` |
+|---|---|---|
+| in the global admin group | admin | admin |
+| in the global view group only | viewer | nothing, unless a group of `access` says so |
+| in a group of `access.view` or `access.admin` | as the global groups say | viewer or admin; in both: admin |
+
+- **The sign-in does not change.** It lets in the two global groups only, so a member of a group of `access` must also be in one of them: normally the
+  view group. Whoever must not be admin everywhere must not be in the global admin group.
+- To say "everybody who signs in may look, and these may change", name the global view group in `view`.
+- A person who has no role on a cluster gets the same answer as for a cluster that does not exist. Moving a VM needs admin on both clusters. Alerts that belong to
+  no guest or node are shown only to people who see every cluster.
+- Both keys, `view` and `admin`, each a list of 0 to 20 different names, with at least one group in all and no other key. With Entra each name is a GUID. It cannot
+  be used with a list of e-mail addresses (`OVERVISOR_SIGNIN_EMAILS_DIR`). Anything else stops the API at start, and the log names the cluster and the key.
+- A change of the file counts after `docker compose up -d --force-recreate overvisor-api`. A change of a person's groups counts with their next ID token
+  (about 50 minutes, or after signing in again).
+- The token scripts do not print this key. There is no page to edit it: groups are managed at the provider, the file by root on the host.
+
+[SECURITY.md](SECURITY.md) "Roles per cluster" says what this protects.
 
 ### `incoming_token_id` and `incoming_token_file`
 

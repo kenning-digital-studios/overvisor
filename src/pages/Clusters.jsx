@@ -6,9 +6,11 @@ import { AlertTriangle, ChevronRight, Lock, RefreshCw, ShieldAlert, ShieldCheck 
 import { Link } from 'react-router-dom'
 import GradeChip from '../components/cluster/Grade'
 import { N1Alerts } from '../components/cluster/N1Alerts'
+import AccessTable from '../components/cluster/AccessTable'
+import RoleTag from '../components/cluster/RoleTag'
 import { StatusDot } from '../components/cluster/ClusterSwitcher'
 import { Loading, PageError, btnNeutral, card, ease, focusRing, muted } from '../components/ui'
-import { byAttention, clusterHealth, clusterProblem, refreshClusters, useClusters } from '../lib/clusters'
+import { byAttention, clusterHealth, clusterProblem, refreshClusters, roleOn, useClusters } from '../lib/clusters'
 import { formatBytes, formatPct, isMetric } from '../lib/format'
 import { formatTimestamp } from '../lib/time'
 import { alertFigure } from '../lib/session'
@@ -38,6 +40,7 @@ function ClusterCard({ c }) {
         <h2 className="text-lg font-semibold">{c.name}</h2>
         <span className={`text-sm ${muted}`}>{c.site}</span>
         {c.default && <span className={`rounded-full px-1.5 text-[11px] font-medium ring-1 ring-inset ring-slate-300 dark:ring-white/15 ${muted}`}>default</span>}
+        <RoleTag role={roleOn(c)} testid="card-role" />
         <span className="ml-auto flex items-center gap-2">
           {s?.balance && <GradeChip balance={s.balance} testid="card-grade" />}
           {open && <ChevronRight aria-hidden="true" className={`h-4 w-4 ${muted}`} />}
@@ -58,7 +61,7 @@ function ClusterCard({ c }) {
           <Figure label="CPU" testid="card-cpu" value={formatPct(s.cpu.fraction)} sub={`${s.cpu.cores} cores`} />
           <Figure label="Memory" testid="card-mem" value={formatPct(frac(s.memory.used, s.memory.total))} sub={`${formatBytes(s.memory.used)} of ${formatBytes(s.memory.total)}`} />
           <Figure label="Guests" testid="card-guests" value={`${s.guests.running} running`} sub={`${s.guests.stopped} stopped · ${s.guests.ha} HA${s.guests.ha_errors ? ` · ${s.guests.ha_errors} HA errors` : ''}`} />
-          <Figure label="Alerts" testid="card-alerts" subWraps {...alertFigure({ configured: s.alerts_configured, error: s.alerts_error, count: s.alerts })} />
+          <Figure label="Alerts" testid="card-alerts" subWraps {...alertFigure({ configured: s.alerts_configured, error: s.alerts_error, count: s.alerts, hidden: c.alerts_hidden === true })} />
           <Figure label="Shared storage" testid="card-storage" value={formatPct(frac(s.storage.shared.used, s.storage.shared.total))} sub={`${formatBytes(s.storage.shared.used)} of ${formatBytes(s.storage.shared.total)}`} />
         </dl>
       )}
@@ -104,6 +107,7 @@ export default function Clusters() {
       <ul className="grid gap-4 lg:grid-cols-2" data-testid="cluster-cards">
         {rows.map((c) => <ClusterCard key={c.id} c={c} />)}
       </ul>
+      <AccessTable rows={data.data} />
     </div>
   )
 }

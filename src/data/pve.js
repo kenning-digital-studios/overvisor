@@ -3,7 +3,7 @@
 // Proxmox VE adapter: reads the live cluster through overvisor-api (api/), same origin, read-only. The browser
 // never holds a Proxmox credential: the API holds the token and answers only its fixed routes.
 // Every answer is {data, fetched_at, stale}; errors become an ApiError whose `kind` the UI can show.
-import { apiBase } from '../lib/cluster'
+import { apiBase, currentCluster, loseCluster, saysUnknown } from '../lib/cluster'
 import { reportLiveStatus } from './liveStatus'
 import { OpsError, messageOf } from './ops'
 
@@ -89,6 +89,7 @@ export function createPveAdapter(opts = {}) {
   /** GET one route. Resolves with the whole answer ({data, fetched_at, stale} or /meta's object). `quiet`: as in the options; `seen` gets the response itself. */
   async function get(path, quiet = opts.quiet, seen = undefined) {
     const doFetch = opts.fetch ?? globalThis.fetch
+    const cid = opts.cluster ?? currentCluster()
     let res
     try {
       res = await doFetch(`${baseOf()}${path}`, {
@@ -111,6 +112,7 @@ export function createPveAdapter(opts = {}) {
     }
     if (!res.ok) {
       const kind = kindOf(res.status, body)
+      if (saysUnknown(res.status, body)) loseCluster(cid)
       throw report(new ApiError(kind, { status: res.status, upstreamStatus: body?.upstream_status, path, body, ...(kind === 'no_answer' && typeof body.detail === 'string' ? { detail: body.detail } : {}) }), quiet)
     }
     if (body === null || typeof body !== 'object') throw report(new ApiError('invalid', { status: res.status, path }), quiet)
@@ -271,6 +273,7 @@ const pos_ = (p) => { if (!Number.isInteger(p) || p < 0 || p > 99999) throw new 
 const sender = (opts) => (
   /** @param {string} method @param {string} path @param {any} body @param {boolean} [asks] */
   async (method, path, body, asks = false) => {
+    const cid = opts.cluster ?? currentCluster()
     let res
     try {
       res = await (opts.fetch ?? globalThis.fetch)(`${opts.base ?? apiBase(opts.cluster)}${path}`, {
@@ -283,6 +286,7 @@ const sender = (opts) => (
     if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) throw new OpsError(messageOf(401, null), { status: 401, code: 'signed_out' })
     let data = null
     try { data = await res.json() } catch { /* empty or not JSON */ }
+    if (saysUnknown(res.status, data)) loseCluster(cid)
     if (!res.ok) throw new OpsError(messageOf(res.status, data), { status: res.status, code: data?.error ?? null, body: data })
     if (asks ? !data || typeof data !== 'object' : data?.ok !== true) throw new OpsError(MESSAGES.invalid, { status: res.status, code: 'invalid_answer' })
     return data

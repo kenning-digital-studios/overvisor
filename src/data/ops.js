@@ -8,7 +8,7 @@
 // Only the pve build talks to the API. In the fixture build (the example data, `npm run dev`, the screenshots of the
 // prototype) there is no cluster to change: getMe() says so and every write throws.
 
-import { apiBase } from '../lib/cluster'
+import { apiBase, currentCluster, loseCluster, saysUnknown } from '../lib/cluster'
 import { ctEditRefusal, ctRefusal } from '../lib/ctActions'
 
 /** @typedef {import('./types').Me} Me */
@@ -95,6 +95,7 @@ export function createOpsClient(opts = {}) {
   /** @param {'GET'|'POST'|'PUT'|'DELETE'} method @param {string} path @param {any} [body] */
   async function call(method, path, body) {
     const doFetch = opts.fetch ?? globalThis.fetch
+    const cid = opts.cluster ?? currentCluster()
     /** @type {Record<string, string>} */
     const headers = { Accept: 'application/json' }
     if (method !== 'GET') headers['X-Overvisor-Intent'] = '1'
@@ -121,6 +122,7 @@ export function createOpsClient(opts = {}) {
     // and the routes that edit a container (phase 3)
     // (phase 4: the create and its plan, and the conversion to a template, say what to do themselves, too)
     const edits = /^\/cts\/[^/]+\/\d+\/(?:options|resources|volumes\/|pending\/|template$)|^\/cts(?:\/plan)?$/.test(path)
+    if (saysUnknown(res.status, data)) loseCluster(cid)
     const said = messageOf(res.status, data)
     if (!res.ok) throw new OpsError(edits ? ctEditRefusal(said, data) : ct || ha || asks ? ctRefusal(said, data, { advice: ct && !asks }) : said, { status: res.status, code: data?.error ?? null, body: data })
     return data

@@ -309,7 +309,7 @@ def register(app: FastAPI, o) -> None:
         access_log.info(json.dumps({
             "time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "user": who.user if who else "-", "oid": who.oid if who else None, "auth": note,
-            "client": ws.client.host if ws.client else None, "method": "WEBSOCKET",
+            **({"role_from": who.role_from} if who and who.role_from else {}), "client": ws.client.host if ws.client else None, "method": "WEBSOCKET",
             # CLU-01 review M1: the cluster, and the path as called (/api/v1/clusters/<cid>/vms/…), like HTTP lines
             "cluster": ws.scope.get("overvisor.cluster") or kit.ctx.cluster_id,
             "route": ROUTES[kind], "path": str(ws.scope.get("overvisor.path") or ws.url.path)[:200],
@@ -338,10 +338,11 @@ def register(app: FastAPI, o) -> None:
         if ws.headers.get("origin") != s.origin:
             return await deny(403, "origin")
         try:
-            who = await o.verifier.verify(ws.headers.get("authorization"))
+            person = await o.verifier.verify(ws.headers.get("authorization"))
         except AuthError as e:
             return await deny(401, e.reason)
-        if not who.is_admin:
+        who = kit.ctx.roles.on(person, kit.ctx.cluster_id)
+        if who is None or not who.is_admin:
             return await deny(403, "not admin")
         if kit.ctx.ops is None:
             return await deny(503, "writes not configured")
@@ -356,7 +357,7 @@ def register(app: FastAPI, o) -> None:
         if pending is None:
             return await deny(403, "ticket")
         try:
-            record = kit.ctx.auditor.begin(user=who.user, oid=who.oid, route=ROUTES[kind],
+            record = kit.ctx.auditor.begin(user=who.user, oid=who.oid, role_from=who.role_from, route=ROUTES[kind],
                                            method="WEBSOCKET", target={"node": node_, "vmid": id_},
                                            params={"port": pending.port, "action": "console opened"})
         except AuditError:

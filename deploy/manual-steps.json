@@ -257,6 +257,10 @@
     },
     {
       "docs": "§18",
+      "reason": "access in clusters.json is optional: without it the two global groups decide for that cluster, as before. The API refuses to start with a bad value."
+    },
+    {
+      "docs": "§18",
       "reason": "incoming_token_id and incoming_token_file in clusters.json are optional: without them no VM can be moved into that cluster. The token is made with scripts/overvisor-token.sh incoming."
     },
     {

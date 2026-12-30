@@ -6,11 +6,11 @@ import { NavLink as PlainNavLink } from 'react-router-dom'
 import { IS_LIVE } from '../data'
 import { BUILD } from '../lib/build'
 import { useOtherClusters } from '../lib/clusterSearch'
-import { useClusters } from '../lib/clusters'
+import { adminNeed, roleOn, sameRole, useClusters } from '../lib/clusters'
 import { useFleet } from '../lib/fleet'
 import { useIps } from '../lib/ips'
 import { useTaskState } from '../lib/taskStore'
-import { roleLabel, signOutHref, useMe, writeGate } from '../lib/session'
+import { reloadMe, roleLabel, signOutHref, useMe, writeGate } from '../lib/session'
 import { getSite } from '../lib/site'
 import { useThemeChoice } from '../lib/theme'
 import { formatTimestamp } from '../lib/time'
@@ -25,6 +25,7 @@ import Tooltip from './Tooltip'
 import { ease, focusRing, muted } from './ui'
 import ClusterSwitcher from './cluster/ClusterSwitcher'
 import GradeChip from './cluster/Grade'
+import RoleTag from './cluster/RoleTag'
 
 const THEMES = [
   { id: 'dark', label: 'Dark', icon: Moon },
@@ -73,21 +74,24 @@ const navCls = ({ isActive }) =>
  * plain link, a top-level navigation to oauth2-proxy's /oauth2/sign_out: it clears the session cookie and redirects to
  * /, which signs in again. OIDC-01: when the sign-in provider has a sign-out address, the API gives the address that ends
  * its session too. */
-function WhoAmI() {
+function WhoAmI({ cid }) {
   const { me } = useMe()
+  const { list } = useClusters()
   const role = roleLabel(me)
   if (!role) return null
   const gate = writeGate(me)
-  const tip = !me.roles.length ? `${me.user}: signed in, without a role` : gate.allowed ? `${me.user}: may change things (overvisor-admins)` : `${me.user}: can look, not change. ${gate.reason}.`
+  // On the Clusters page there is no one role to say when it is not the same on every cluster: each card has its own.
+  const each = cid === null && !sameRole(list)
+  const tip = each ? me.user : !me.roles.length ? `${me.user}: signed in, without a role` : gate.allowed ? `${me.user}: may change things (${adminNeed()})` : `${me.user}: can look, not change. ${gate.reason}.`
   // FW-01: when the bar breaks into rows, this counts with its smallest width (w-0 with min-w), so a long name never makes a row of
   // its own. Then it grows into the room that is left, up to its content (max-w-max), and the name is cut where that ends.
   return (
     <Tooltip content={tip}>
-      <span tabIndex={0} data-testid="whoami" data-role={role.toLowerCase()}
+      <span tabIndex={0} data-testid="whoami" data-role={each ? undefined : role.toLowerCase()}
         className={`inline-flex w-0 min-w-[8.5rem] max-w-max grow items-center gap-1.5 rounded-lg px-2 py-1 text-sm ${focusRing}`}>
         <UserRound aria-hidden="true" className="h-4 w-4 shrink-0" />
         <span title={me.name || me.user} data-testid="whoami-name" className="min-w-0 max-w-[12rem] truncate font-medium">{me.name || me.user}</span>
-        <span className={`shrink-0 whitespace-nowrap rounded-full px-1.5 text-xs font-semibold ring-1 ring-inset ${role === 'Admin' ? 'bg-cobalt-tint text-cobalt-deep ring-cobalt/30 dark:bg-cobalt-soft/10 dark:text-cobalt-pale dark:ring-cobalt-soft/30' : 'bg-slate-100 text-slate-700 ring-slate-300 dark:bg-white/5 dark:text-slate-300 dark:ring-white/15'}`}>{role}</span>
+        {!each && <RoleTag role={role} />}
       </span>
     </Tooltip>
   )
@@ -120,14 +124,19 @@ function SignOut() {
 /**
  * CLU-01: `cid` is the cluster being looked at (the scope keys this layout by it, so switching cluster remounts it);
  * null on the Clusters page, which belongs to no cluster: no cluster nav, tray, alerts or New menu there.
- * @param {{ cid: string|null }} props
+ * `children`: a page in place of the route's.
+ * @param {{ cid: string|null, children?: any }} props
  */
-export default function Layout({ cid = null }) {
+export default function Layout({ cid = null, children = null }) {
   const scoped = cid !== null
   const fleet = useFleet(scoped)
   const clusters = useClusters()
   const here = clusters.list.find((c) => c.id === cid) ?? null
   const many = clusters.list.length > 1
+  // The list is read more often than who is signed in: when it says another role, that is asked again at once.
+  const { me } = useMe()
+  const role = roleLabel(me)
+  useEffect(() => { if (role && roleOn(here) && role !== roleOn(here)) reloadMe() }, [here]) // eslint-disable-line react-hooks/exhaustive-deps
   const [searchOpen, setSearchOpen] = useState(false)
   const tasks = useTaskState()
   const ips = useIps(IS_LIVE && scoped)  // UI-02: the palette finds a VM by its IP address
@@ -204,7 +213,7 @@ export default function Layout({ cid = null }) {
             </button>
             </Tooltip>
             {scoped && <TaskTray guests={fleet.data?.guests} />}
-            <WhoAmI />
+            <WhoAmI cid={cid} />
             <SignOut />
             <ThemeSwitch />
           </div>
@@ -212,7 +221,7 @@ export default function Layout({ cid = null }) {
       </header>
       <NoRole />
       <main id="main" data-testid="main" className="mx-auto w-full min-w-0 max-w-[1920px] flex-1 px-4 py-6 sm:px-6">
-        <Outlet context={fleet} />
+        {children ?? <Outlet context={fleet} />}
       </main>
       <footer className={`mx-auto w-full max-w-[1920px] px-4 pb-6 pt-2 text-xs sm:px-6 ${muted}`}>
         <div className="flex flex-wrap gap-x-4 gap-y-1">

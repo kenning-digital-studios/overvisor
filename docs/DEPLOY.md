@@ -37,7 +37,9 @@ The sections from §12 on belong to one part of the product each. Every host-sid
    Note the **Application (client) ID** and the **Directory (tenant) ID**.
 3. **Token configuration:** add a groups claim → **Security groups**, and under *ID* token choose **Group ID**. If
    people are in very many groups, choose "Groups assigned to the application" instead: Entra leaves the claim out of a
-   token above about 200 groups, and the API then treats the person as having none.
+   token above about 200 groups, and the API then treats the person as having none, on every cluster. With that choice
+   **every group that Overvisor should see must also be assigned to the application** (point 5), also each group of a
+   cluster's `access` (`docs/CONFIG.md`).
 4. **Certificates & secrets:** create a client secret. Its **Value** goes straight into the file of §4. Put the expiry
    date in a calendar.
 5. **Enterprise applications** → the app → Properties: set **Assignment required** to **Yes**, and add both groups under
@@ -286,10 +288,10 @@ scripts/deploy.sh --rollback
 It goes back to the version before the last deploy: commit, images and replaced host files. Then it runs the smoke test.
 It refuses when the kept images do not belong to the recorded commit.
 
-**With a backup server connected (§21):** a version from before backup servers does not start while `site.json` has the key `backup_servers`, also with an
-empty list. The script then stops before it changes anything and says so. Take the whole `backup_servers` line out, then run it again. On
-the way to such a version it also stops when `site.json` is not valid JSON. It reads the file with
-`sudo`; when even that cannot open it, it warns and goes on.
+**Keys an older version does not know:** it does not start with such a key in `clusters.json` or `site.json`. The script reads which keys it knows from that
+version's own code. It stops before it changes anything, names each key (and for `clusters.json` the cluster), and also stops when a file is not valid JSON or
+cannot be read with `sudo`. Keep a copy of the file, take the keys out, run it again. For `backup_servers` take the whole line out, an empty list too.
+**Taking `access` out lets every viewer see that cluster** (`docs/UPGRADING.md`).
 
 The last line is `ROLLBACK_OK …` or `ROLLBACK_FAILED <step>`.
 
@@ -518,6 +520,9 @@ holds paths and token ids, never a secret. The first entry is the default cluste
 
 The Docker host must reach the new nodes on port 8006.
 
+To limit who sees a cluster, give its entry the optional key `access` (`docs/CONFIG.md`, and `docs/SECURITY.md` "Roles per cluster"), then recreate the API
+as in point 3.
+
 ## 19. One-command deploy
 
 `scripts/deploy.sh` runs as an ordinary user. The checkout, its `.git` and `.env` must belong to that user:
@@ -741,7 +746,7 @@ After a change of `deploy/oauth2-proxy.cfg`: `docker compose up -d --force-recre
 
 ```bash
 cd /opt/overvisor
-# site.json: no "backup_servers" line, not even an empty list, if that version is from before backup servers (§11)
+# clusters.json and site.json: no key that this version does not know (§11). Without "access" every viewer sees that cluster
 git checkout "$(sudo cat /root/overvisor.prev_ref)"
 docker image tag overvisor:previous overvisor:latest
 docker image tag overvisor-api:previous overvisor-api:latest

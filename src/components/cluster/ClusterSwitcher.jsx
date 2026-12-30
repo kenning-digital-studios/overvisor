@@ -4,7 +4,7 @@
 // shown says why under its name.
 import { LayoutGrid, Server } from 'lucide-react'
 import { useNavigate } from '../../lib/router'
-import { clusterHealth, clusterProblem, useClusters } from '../../lib/clusters'
+import { clusterHealth, clusterProblem, roleOn, useClusters } from '../../lib/clusters'
 import Menu from '../Menu'
 import { ease, focusRing } from '../ui'
 
@@ -36,7 +36,7 @@ export default function ClusterSwitcher({ cid }) {
           id: `c-${c.id}`, label: c.name, testid: 'switcher-item', data: { 'data-cluster': c.id, 'data-health': h },
           icon: (p) => <StatusDot health={h} {...p} />,
           sub: clusterProblem(c) ?? [c.site, state ? `balance ${state}` : null].filter(Boolean).join(' · '),
-          hint: c.id === cid ? '✓' : undefined,
+          hint: [roleOn(c), c.id === cid ? '✓' : null].filter(Boolean).join(' ') || undefined,
           onSelect: () => navigate(`/c/${c.id}`),
         }
       }),

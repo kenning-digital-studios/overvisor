@@ -27,10 +27,11 @@ from __future__ import annotations
 import asyncio
 import re
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Any, Callable
 
+from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from .cache import Result
@@ -57,6 +58,12 @@ NOT_UNDERSTOOD = "The backup server's answer was not understood"
 
 
 # ---- what PBS answered, checked and reduced ----
+
+# For a person who does not see every cluster: the full text can name what belongs to another one.
+NOT_SAID = "Something here could not be read, or is not certain. The reason is shown only to people who see every cluster"
+NOT_SAID_SERVER = "This backup server could not be read. The reason is shown only to people who see every cluster"
+NOT_SAID_COPY = "The reason is shown only to people who see every cluster"
+
 
 def rows(data: Any) -> list[dict]:
     if not isinstance(data, list) or not all(isinstance(r, dict) for r in data):
@@ -139,7 +146,7 @@ def jobs(data: Any) -> dict[str, list[dict]]:
     for j in sorted(rows(data), key=lambda j: str(j.get("id"))):
         need(matches(JOB_RE, j.get("id")) and matches(DATASTORE_RE, j.get("store")))
         out.setdefault(j["store"], []).append({"id": j["id"], "schedule": text(j.get("schedule")), "next_run": number(j.get("next-run")),
-                                               "last": last_run(j).public()})
+                                               "last": last_run(j).public(), "ns": text(j.get("ns")) or ""})
     return out
 
 
@@ -623,19 +630,26 @@ class Read:
         here, there = (self.reader, job.store, job.ns), (self.other(job, readers), job.remote_store, job.remote_ns)
         return (here, there) if job.push else (there, here)
 
-    def public(self, first: set[tuple[int, str]], readers: list[PbsReader]) -> dict:
-        """`first`: the datastores with primary places, which come before the others."""
+    def public(self, first: set[tuple[int, str]], readers: list[PbsReader], only: list[Place] | None = None) -> dict:
+        """`first`: the datastores with primary places, which come before the others. `only`: just what concerns these places; None: everything."""
         nothing = {"stored": None, "gc": {"schedule": None, "next_run": None, "last": UNLISTED}}
+
+        def concerns(server: PbsReader | None, store: str, ns: str | None = None) -> bool:
+            return only is None or any(p.server is server and p.store == store and (ns is None or below(p.ns, ns) is not None) for p in only)
+
+        def of(jobs: dict, store: str) -> list[dict]:
+            return [{k: v for k, v in j.items() if k != "ns"} for j in jobs.get(store, []) if concerns(self.reader, store, j["ns"])]
 
         def public(job: Sync) -> dict:
             other = self.other(job, readers)
             return job.public(self.reader.server.id, other.server.id if other else None)
         return {"id": self.reader.server.id, "name": self.reader.server.name, "known": self.why is None, "why": self.why, "version": self.version,
                 "datastores": [{"store": u["store"], "backend": u["backend"], "disk": u["disk"],
-                                "stored": self.gc.get(u["store"], nothing)["stored"], "verify": self.verify.get(u["store"], []),
-                                "prune": self.prune.get(u["store"], []), "gc": self.gc.get(u["store"], nothing)["gc"]}
-                               for u in sorted(self.usage, key=lambda u: ((id(self.reader), u["store"]) not in first, u["store"]))],
-                "syncs": [public(s) for s in self.syncs]}
+                                "stored": self.gc.get(u["store"], nothing)["stored"], "verify": of(self.verify, u["store"]),
+                                "prune": of(self.prune, u["store"]), "gc": self.gc.get(u["store"], nothing)["gc"]}
+                               for u in sorted(self.usage, key=lambda u: ((id(self.reader), u["store"]) not in first, u["store"]))
+                               if concerns(self.reader, u["store"])],
+                "syncs": [public(s) for s in self.syncs if all(concerns(*end) for end in self.ends(s, readers))]}
 
 
 def add_copies(places: dict[str, Place], reads: list[Read]) -> list[dict]:
@@ -932,6 +946,18 @@ class Kit:
     storage_cfg: Callable  # () -> Result of /storage
     wall: Callable[[], float]
     envelope: Callable
+    sees_all: Callable  # (request) -> whether the person who asks sees every cluster
+
+
+def without_names(data: dict) -> dict:
+    """The same answer without the texts that can name a datastore, a namespace or a job of another cluster on the same server."""
+    keys = {p["key"] for p in data["locations"]} | {f"{p['server']}/{p['store']}" for p in data["locations"]} | {s["id"] for s in data["servers"]}
+    errors = [{"location": e["location"] if e["location"] in keys else None, "error": NOT_SAID} for e in data["errors"]]
+
+    def guests(of: list[dict] | None) -> list[dict] | None:
+        return of and [{**g, "copies": [{**c, "why": c["why"] and NOT_SAID_COPY} for c in g["copies"]]} for g in of]
+    return {**data, "servers": [{**s, "why": s["why"] and NOT_SAID_SERVER} for s in data["servers"]], "guests": guests(data["guests"]),
+            "deleted": guests(data["deleted"]), "errors": [e for n, e in enumerate(errors) if e not in errors[:n]]}
 
 
 def nothing(why: str) -> dict:
@@ -939,7 +965,7 @@ def nothing(why: str) -> dict:
 
 
 def register(app, k: Kit) -> None:
-    async def build() -> Result:
+    async def build(sees_all: bool) -> Result:
         if not k.readers:
             return Result(nothing("No backup server is set up in site.json"), k.wall(), stale=False, hit=False)
         storage = await k.storage_cfg()
@@ -1004,7 +1030,7 @@ def register(app, k: Kit) -> None:
             gone = [(vmid, group) for vmid, group in gone if any((p.groups or {}).get(group) and not foreign(p, group) for p in shown)]
         if not gone and (any(r.why for r in reads) or any(p.groups is None for p in places.values())):
             gone = None  # "none" is said only when everything was read
-        data = {"configured": True, "why": None, "servers": [r.public(first, k.readers) for r in reads if id(r.reader) in used],
+        data = {"configured": True, "why": None, "servers": [r.public(first, k.readers, None if sees_all else shown) for r in reads if id(r.reader) in used],
                 "locations": [p.public() for p in shown],
                 "guests": [g for _, g in await entries(groups)],
                 "deleted": None if gone is None else [{"type": group.partition("/")[0], **g} for group, g in await entries(gone, deleted=True)],
@@ -1012,6 +1038,10 @@ def register(app, k: Kit) -> None:
         return Result(data, min(times), storage.stale or resources.stale, hit=False)
 
     @app.get("/api/v1/cluster/backup-copies")
-    async def backup_copies():
+    async def backup_copies(request: Request):
+        sees_all = k.sees_all(request)
+        r = await build(sees_all)
+        if not sees_all:
+            r = replace(r, value=without_names(r.value))
         # Plain values already. FastAPI would go through all of them first, which takes much longer than writing them, without a pause.
-        return JSONResponse(k.envelope(await build()))
+        return JSONResponse(k.envelope(r))

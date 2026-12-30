@@ -311,7 +311,7 @@ def register(app: FastAPI, o, cts: Containers, prov) -> None:
             node, vmid = made["node"], made["vmid"]
             rec.base["target"] = {**rec.base["target"], "node": node, "vmid": vmid}  # before the call: it may end without an answer
             status, answer = await send_create(rec, node, vmid, {**made["params"], "password": hashed})
-            job = runner.new(kind="create-container", title=f"Create container {body.hostname}", user=who.user, shown=who.shown, oid=who.oid,
+            job = runner.new(kind="create-container", title=f"Create container {body.hostname}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid,
                              chains=[Chain(vmid=vmid, name=body.hostname, node=node, steps=steps(body, vmid))])
             rec.base["target"] = {**rec.base["target"], "job": job.id}
             follow(job, answer["upid"], body.start)

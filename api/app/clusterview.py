@@ -26,11 +26,12 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Collection
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from . import balance as bal
 from . import balancestate as bst
 from . import balsettings as bs
+from .alerts import for_person
 from .cache import Result
 from .clusters import ClusterEntry
 from .content import backup_locations, one_backup, shape_content
@@ -692,27 +693,24 @@ def register(app: FastAPI, k: Kit):
                 "loadavg": ((parts.get(n) or ({}, None))[0] or {}).get("loadavg"),
             })
         out["nodes_table"] = nodes_rows
-        pool: list = []
         try:
             al = await k.alerts.extra["alerts_current"]()
-            pool = al["data"]
-            out["alerts"] = {"configured": al.get("configured"), "count": len([a for a in al["data"] if not a.get("vuln")]),
-                             "vuln": len([a for a in al["data"] if a.get("vuln")]), "error": al.get("error"),
-                             "firing": [{"name": a.get("name"), "severity": a.get("severity"), "target": a.get("target"),
-                                         "summary": a.get("summary")} for a in al["data"] if not a.get("vuln")][:20]}
         except Exception as e:  # alerts are optional: never fail the view
-            out["alerts"] = {"configured": None, "count": None, "error": type(e).__name__}
+            al = {"data": None, "error": type(e).__name__}
         # N1-01 B: every firing ClusterNPlusOneNotMet (one per guest) and ClusterNPlusOneCheckFailed, one line each,
         # from every alert matched to this cluster, not only the first 20 listed (re-review R8)
         vmids = {r["vmid"] for r in resources if r.get("type") in ("qemu", "lxc") and isinstance(r.get("vmid"), int)}
-        out["n1_alerts"] = n1_alerts(pool, vmids)
+        # The view is kept for everybody, so it has both answers: `chosen` gives a person the right one.
+        limited = al if al["data"] is None else for_person(al, False)
+        out.update({"alerts": alerts_part(al), "n1_alerts": n1_alerts(al["data"], vmids),
+                    "limited": {"alerts": {**alerts_part(limited), "hidden": True}, "n1_alerts": n1_alerts(limited["data"], vmids)}})
         out["writes"] = k.writes
         if not k.writes:
             out["writes_reason"] = k.writes_reason if (k.writes_reason or "").startswith("Read-only") else \
                 "Writes not configured: the ops token is not installed"
         return out
 
-    async def overview_result() -> Result:
+    async def overview_result(sees_all: bool) -> Result:
         """The view, with `backups` out of the Backups page's cached answer: one judgement for the tile and the page (BKP-05)."""
         async def judged() -> tuple[dict, bool]:
             try:
@@ -723,10 +721,10 @@ def register(app: FastAPI, k: Kit):
                 return backup_freshness([], [], k.wall(), False, f"The backups could not be read ({type(e).__name__})"), False
             return r.value.fresh, r.stale
         r, (fresh, stale) = await asyncio.gather(k.cache.get("view:overview", TTL_VIEW, build), judged())
-        return Result({**r.value, "backups": backup_tile(fresh)}, r.fetched_at, r.stale or stale, r.hit)
+        return Result({**chosen(r.value, sees_all), "backups": backup_tile(fresh)}, r.fetched_at, r.stale or stale, r.hit)
 
     async def summary() -> dict:
-        """For /api/v1/clusters: the overview without backups (cheaper; cached on its own)."""
+        """For /api/v1/clusters: the overview without backups (cheaper; cached on its own). For a person: `chosen`."""
         r = await k.cache.get("view:summary", TTL_VIEW, build)
         return card_summary(r.value, r.stale, r.fetched_at)
 
@@ -742,15 +740,15 @@ def register(app: FastAPI, k: Kit):
                 "memory": v["memory"], "guests": {k2: v["guests"][k2] for k2 in ("running", "stopped", "templates", "total", "ha")} |
                 {"ha_errors": len(v["guests"]["ha_errors"])},
                 "storage": {x: {"used": v["storage"][x]["used"], "total": v["storage"][x]["total"]} for x in ("shared", "local", "pbs")},
-                "alerts": v["alerts"].get("count"), "alerts_error": v["alerts"].get("error"),
+                "limited": {"alerts": v["limited"]["alerts"].get("count"), "n1_alerts": v["limited"]["n1_alerts"]}, "alerts": v["alerts"].get("count"), "alerts_error": v["alerts"].get("error"),
                 "alerts_configured": v["alerts"].get("configured"),
                 "balance": {k2: b[k2] for k2 in ("state", "colour", "detail")},
                 "n1_alerts": v["n1_alerts"],
                 "versions": v["versions"]["distinct"], "writes": v["writes"], "writes_reason": v.get("writes_reason")}
 
     @app.get("/api/v1/cluster/overview")
-    async def overview():
-        r = await overview_result()
+    async def overview(request: Request):
+        r = await overview_result(k.alerts.ctx.roles.sees_all(k.alerts.kit.identity(request)))
         return {**k.envelope(r), "cluster": k.entry.public()}
 
     async def held_list(fresh: bool) -> list[dict]:
@@ -818,9 +816,24 @@ class Handle:
     summary: Callable
     kit: Kit
     last_summary: Callable = lambda: None
-    overview: Callable | None = None  # BAL-01: the overview Result (cached as GET /cluster/overview)
+    overview: Callable | None = None  # (sees_all) -> the overview Result (cached as GET /cluster/overview)
     sample: Callable | None = None  # N1-01 §D: one imbalance sample (the sampler loop)
     history: Any = None  # N1-01 §D: balancestate.History
+
+
+def alerts_part(al: dict) -> dict:
+    """The overview's `alerts` from an answer of app/alerts.py; `data` None: it gave none."""
+    if al["data"] is None:
+        return {"configured": None, "count": None, "error": al["error"]}
+    other = [a for a in al["data"] if not a.get("vuln")]
+    return {"configured": al.get("configured"), "count": len(other), "vuln": len(al["data"]) - len(other), "error": al.get("error"),
+            "firing": [{"name": a.get("name"), "severity": a.get("severity"), "target": a.get("target"), "summary": a.get("summary")} for a in other][:20]}
+
+
+def chosen(value: dict, sees_all: bool) -> dict:
+    """A view or a summary for one person: without the alerts that can be about a cluster that this person does not see."""
+    rest = {key: v for key, v in value.items() if key != "limited"}
+    return rest if sees_all else {**rest, **value["limited"]}
 
 
 def attention(c: dict) -> tuple:
@@ -835,7 +848,7 @@ def attention(c: dict) -> tuple:
             rank, c["id"])
 
 
-def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, note_identity, clock=None, identity=None,
+def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles, note_identity, clock=None, identity=None,
                   spawn=None):
     clock = clock or time.monotonic
     spawn = spawn or asyncio.ensure_future
@@ -856,17 +869,29 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, note_i
         return t
 
     @app.get("/api/v1/clusters")
-    async def clusters():
+    async def clusters(request: Request):
         deadline = asyncio.get_running_loop().time() + OTHERS_WAIT
+        person = request.state.person
+        seen, sees_all = roles.seen(person), roles.sees_all(person)
+        first = next(iter(seen), None)
+
+        def named(cids):
+            return roles.named(person, cids)
+
+        def about_role(cid) -> dict:
+            if not roles.limited:
+                return {}
+            access = runtimes[cid].entry.access
+            return {"role": "admin" if seen[cid].is_admin else "viewer", **({"access": access and access.written} if person.is_global_admin else {})}
 
         async def one(cid, rt):
-            row = {**rt.entry.public(), "default": cid == default_id, "state": rt.state, "reachable": False,
+            row = {**rt.entry.public(), **about_role(cid), "default": cid == first, "state": rt.state, "reachable": False,
                    "writes": rt.ops is not None}
             if rt.state == "misconfigured":
                 row["error"] = rt.problem
                 return row
             if rt.state == "duplicate":
-                row["error"] = f"same Proxmox cluster as {rt.duplicate_of}"
+                row["error"] = f"same Proxmox cluster as {named([rt.duplicate_of])}"
                 return row
             if identity is not None:
                 # Re-review R3, verification V1: say whether this entry's duplicate check has run, and whether it is
@@ -874,7 +899,7 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, note_i
                 # IDENTIFY_RETRY seconds).
                 for w in [*identity.unconfirmed(cid), cid]:
                     identity.ensure(runtimes[w])
-                row.update(identity.status(cid))
+                row.update(identity.status(cid, named))
             handle = rt.app.state.view
             if clock() < getattr(rt, "down_until", 0.0):
                 row["error"] = "unreachable"  # tried within the last UNREACHABLE_HOLD seconds (review L2)
@@ -901,7 +926,9 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, note_i
                     return row
                 summary = {**summary, "stale": True}
             row["reachable"] = True
-            row["summary"] = summary
+            row["summary"] = chosen(summary, sees_all)
+            if not sees_all:
+                row["alerts_hidden"] = True
             row["writes_reason"] = summary.get("writes_reason")
             try:
                 status = rt.app.state.cache.peek("view:status")
@@ -910,17 +937,16 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, note_i
             except Exception:  # never let the identity check fail the list
                 pass
             if rt.state == "duplicate":
-                row["state"], row["reachable"], row["error"] = "duplicate", False, f"same Proxmox cluster as {rt.duplicate_of}"
+                row["state"], row["reachable"], row["error"] = "duplicate", False, f"same Proxmox cluster as {named([rt.duplicate_of])}"
                 row.pop("summary", None)
+                row.pop("alerts_hidden", None)
                 row.pop("duplicate_check_detail", None)
                 row.pop("duplicate_check_blocks", None)
                 row["duplicate_check"] = "done"
             elif identity is not None:
                 for k in ("duplicate_check_detail", "duplicate_check_blocks"):
                     row.pop(k, None)
-                row.update(identity.status(cid))
+                row.update(identity.status(cid, named))
             return row
-        rows = list(await asyncio.gather(*(one(cid, rt) for cid, rt in runtimes.items())))
-        order = {cid: i for i, cid in enumerate(runtimes)}
-        return {"data": rows, "default": default_id, "attention": [r["id"] for r in sorted(rows, key=attention)],
-                "order": sorted(order, key=order.get), "fetched_at": wall(), "stale": False}
+        rows = list(await asyncio.gather(*(one(cid, rt) for cid, rt in runtimes.items() if cid in seen)))
+        return {"data": rows, "default": first, "attention": [r["id"] for r in sorted(rows, key=attention)], "order": list(seen), "fetched_at": wall(), "stale": False}

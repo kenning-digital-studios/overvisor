@@ -55,6 +55,7 @@ import { STATE_LABEL } from '../lib/health'
 import { fmtMiB, pendingChanges } from '../lib/hw'
 import { seeTask } from '../lib/taskStore'
 import { movedChip } from '../lib/moves'
+import { ADMIN_GROUP_NAME, adminNeed, seesCluster } from '../lib/clusters'
 import { ctTaskWords, runningSince } from '../lib/tasks'
 import { formatTimestamp } from '../lib/time'
 import { usePanelRoute } from '../lib/usePanelRoute'
@@ -134,7 +135,7 @@ function VmActivity({ vmid, word = 'VM' }) {
         <h2 className="mr-auto text-sm font-semibold">Tasks and audit lines for {word} {vmid}</h2>
         <Link to={`/activity?vmid=${vmid}`} className="text-sm underline-offset-2 hover:underline">All activity for {word} {vmid}</Link>
       </div>
-      {data?.audit === false && <p className={`text-sm ${muted}`}>The task history only: Overvisor's audit log is for overvisor-admins.</p>}
+      {data?.audit === false && <p className={`text-sm ${muted}`}>The task history only: Overvisor's audit log {adminNeed() === ADMIN_GROUP_NAME ? 'is for' : 'needs'} {adminNeed()}.</p>}
       {list.own && list.error && <PageError error={list.error} />}
       {!data && !(list.own && list.error) && <Loading />}
       {data && (
@@ -670,7 +671,9 @@ export default function Vm() {
           {kind === 'vm' && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium font-mono tabular-nums dark:bg-white/5 dark:ring-1 dark:ring-white/10">VMID {vmid}</span>}
           <StatusBadge status={vm.status} />
           {config?.lock && <Chip tone="amber" testid="vm-lock">{config.lock}</Chip>}
-          {gone && <Link to={gone.href} className={`inline-flex rounded-md hover:underline ${focusRing}`}><Chip tone={gone.tone} testid="vm-moved">{gone.text}</Chip></Link>}
+          {gone && (seesCluster(movedQ.data.to.cluster)
+            ? <Link to={gone.href} className={`inline-flex rounded-md hover:underline ${focusRing}`}><Chip tone={gone.tone} testid="vm-moved">{gone.text}</Chip></Link>
+            : <Chip tone={gone.tone} testid="vm-moved">{gone.text}</Chip>)}
           <AlertBadge vmid={vmid} />
           <span className="text-sm" data-testid="vm-node">on <Link to={`/nodes/${guest.node}`} className="font-mono font-medium hover:underline">{guest.node}</Link> <span className={`hidden sm:inline ${muted}`}>· cluster {data.cluster}</span></span>
           <CtChips ct={ct} template={kind === 'ct' && template} />

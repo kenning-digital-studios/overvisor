@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from 'react'
 import { IS_LIVE, opsFor } from '../data'
 import { SIGN_OUT } from '../data/ops'
-import { currentCluster, getDefaultCluster, onClusterChange } from './cluster'
+import { adminNeed } from './clusters'
+import { currentCluster, getDefaultCluster, isLost, onClusterChange, onClusterLost } from './cluster'
 
 /** @typedef {import('../data/types').Me} Me */
 
@@ -16,8 +17,8 @@ const emit = () => listeners.forEach((l) => l())
 const EMPTY = { me: null, error: null }
 
 function load(cid = currentCluster()) {
-  opsFor(cid).getMe().then((m) => { byCluster.set(cid, { me: m, error: null }); emit() },
-    (e) => { byCluster.set(cid, { me: byCluster.get(cid)?.me ?? null, error: e }); emit() })
+  opsFor(cid).getMe().then((m) => { if (isLost(cid)) return; byCluster.set(cid, { me: m, error: null }); emit() },
+    (e) => { if (isLost(cid)) return; byCluster.set(cid, { me: byCluster.get(cid)?.me ?? null, error: e }); emit() })
 }
 
 function subscribe(fn) {
@@ -25,7 +26,12 @@ function subscribe(fn) {
   if (!started) {
     started = true
     load()
-    onClusterChange((cid) => { if (cid && !byCluster.has(cid)) load(cid); emit() })
+    onClusterChange(() => { if (!byCluster.has(currentCluster())) load(); emit() })
+    onClusterLost((cid) => {
+      byCluster.delete(cid)
+      byCluster.delete(null) // it can be that cluster's
+      emit()
+    })
     if (IS_LIVE && typeof window !== 'undefined') window.setInterval(() => load(), 5 * 60_000)
   }
   return () => listeners.delete(fn)
@@ -38,12 +44,13 @@ const snapshot = () => {
   return byCluster.get(cid) ?? (cid === null || cid === getDefaultCluster() ? byCluster.get(null) : undefined) ?? EMPTY
 }
 
+/** Ask again now: the list of clusters says another role than the last answer. */
+export const reloadMe = () => load()
+
 /** @returns {{ me: Me|null, error: any }} */
 export function useMe() {
   return useSyncExternalStore(subscribe, snapshot)
 }
-
-export const ADMIN_GROUP_NAME = 'overvisor-admins'
 
 /**
  * May this person change things right now, and if not, why (one short sentence for a tooltip).
@@ -53,7 +60,7 @@ export const ADMIN_GROUP_NAME = 'overvisor-admins'
 export function writeGate(m) {
   if (!m) return { allowed: false, reason: 'Checking your access…' }
   if (m.user === null) return { allowed: false, reason: m.writes_reason ?? 'No cluster to change' }
-  if (!m.roles.includes('admin')) return { allowed: false, reason: `Needs ${ADMIN_GROUP_NAME}` }
+  if (!m.roles.includes('admin')) return { allowed: false, reason: `Needs ${adminNeed()}` }
   if (!m.writes) return { allowed: false, reason: m.writes_reason ?? 'Writes not configured' }
   return { allowed: true, reason: null }
 }
@@ -66,11 +73,18 @@ export function newReason(m) {
   return m?.writes_reason ?? gate.reason
 }
 
+/** Said beside a cluster's alerts when the API kept some back: they can be about a cluster that this person does not see. */
+export const ALERTS_HIDDEN = 'Alerts that belong to no guest or node are not shown'
+
+/** The same beside a count of them. */
+export const NOT_ALL = 'Not all shown'
+
 /** What the figures say about alerts: { value, sub }. Without an Alertmanager, or when it did not answer, nobody knows
- * whether something fires. */
-export function alertFigure({ configured, error, count }) {
+ * whether something fires. `hidden`: the API kept some back, so the count is not all there is. */
+export function alertFigure({ configured, error, count, hidden = false }) {
   if (configured === false) return { value: 'Not set up', sub: 'Set OVERVISOR_ALERTS_URL' }
   if (error || count == null) return { value: 'Unknown', sub: error ? 'Alertmanager not reachable' : null }
+  if (hidden) return count === 0 ? { value: NOT_ALL, sub: null } : { value: `${count} firing`, sub: NOT_ALL }
   return { value: count === 0 ? 'None' : `${count} firing`, sub: null }
 }
 

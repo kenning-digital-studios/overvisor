@@ -14,6 +14,7 @@ import {
   shortJobLabel, syncName, syncsOfStore, unknowns, verifiedCount,
 } from '../lib/backupCopies'
 import { freshness, inFuture, jobLabel, notCovered, onlyDisabled, restorable, runOf, selectionText, summarize } from '../lib/backups'
+import { keptBack } from '../lib/clusters'
 import { currentCluster } from '../lib/cluster'
 import { formatBytes, formatDuration } from '../lib/format'
 import { Link, useOutletContext } from '../lib/router'
@@ -408,7 +409,7 @@ function BackupServers({ c, at }) {
     <Section id="bk-servers" title="Backup servers">
       <Table label="Backup servers" testid="backup-servers" heads={heads}>
         {c.servers.flatMap((server) => (!server.known || !server.datastores.length
-          ? [<tr key={server.id} data-testid="server-unread"><th scope="row" className={`${td} whitespace-nowrap text-left font-medium`}>{server.name}</th><td colSpan={heads.length - 1} className={td}>{server.known ? 'No datastore that this token may see' : <><Chip>Unknown</Chip> {server.why ?? 'It could not be read'}</>}</td></tr>]
+          ? [<tr key={server.id} data-testid="server-unread"><th scope="row" className={`${td} whitespace-nowrap text-left font-medium`}>{server.name}</th><td colSpan={heads.length - 1} className={td}>{server.known ? (keptBack() ? 'No datastore of this cluster' : 'No datastore that this token may see') : <><Chip>Unknown</Chip> {server.why ?? 'It could not be read'}</>}</td></tr>]
           : server.datastores.map((ds) => <DatastoreRow key={`${server.id}/${ds.store}`} c={c} server={server} ds={ds} at={at} />)))}
       </Table>
     </Section>

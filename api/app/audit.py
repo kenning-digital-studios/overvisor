@@ -166,11 +166,12 @@ class Auditor:
             raise AuditError(f"cannot write the audit log ({type(e).__name__})") from None
         audit_log.info(line.rstrip("\n"))
 
-    def begin(self, *, user: str, oid: str, route: str, method: str, target: dict, params: dict | None) -> AuditRecord:
-        """Write the "attempt" line. Raises AuditError if it cannot be written."""
+    def begin(self, *, user: str, oid: str, route: str, method: str, target: dict, params: dict | None,
+              role_from: str = "") -> AuditRecord:
+        """Write the "attempt" line. Raises AuditError if it cannot be written. role_from: Identity.role_from."""
         rid = f"{int(self.wall() * 1000):x}-{next(self._seq)}"
         base = {"id": rid, **({"cluster": self.cluster} if self.cluster else {}), "user": user, "oid": oid,
-                **({"iss": self.issuer} if self.issuer else {}), "method": method, "route": route, "target": target,
+                **({"iss": self.issuer} if self.issuer else {}), **({"role_from": role_from} if role_from else {}), "method": method, "route": route, "target": target,
                 "params": redact(params or {})}
         self._write({**base, "phase": "attempt", "time": self._now_iso()})
         return AuditRecord(self, rid, base)

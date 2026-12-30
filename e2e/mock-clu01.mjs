@@ -120,7 +120,7 @@ export function createClu01({ root, fetchedAt }) {
     const sp = split(pathname)
     if (!sp) return method === 'GET' ? { status: 200, body: registry(S) } : { status: 405, body: { detail: 'Method Not Allowed' } }
     const ids = idsOf(S)
-    if (!ids.includes(sp.cid)) return { status: 404, body: { error: 'unknown_cluster', detail: `No cluster ${sp.cid}` } }
+    if (!ids.includes(sp.cid)) return { status: 404, body: { error: 'not_found', detail: 'unknown cluster' } }
     if (sp.cid === 'edge') return { status: 503, body: { error: 'cluster_unreachable', detail: 'No endpoint of edge answered' } }
     if (sp.cid === 'lab2') return lab2(method, sp.rest, query)
     if (method === 'GET') {

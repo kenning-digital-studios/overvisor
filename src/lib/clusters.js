@@ -4,10 +4,11 @@
 // while something shows it (the API caches each cluster's summary for 30 s too).
 import { useSyncExternalStore } from 'react'
 import { IS_LIVE, getClusters } from '../data'
-import { setDefaultCluster } from './cluster'
+import { askedNow, currentCluster, forgetStored, foundClusters, isLost, loseCluster, onClusterLost, setDefaultCluster } from './cluster'
 import { onInvalidate } from './invalidate'
 
 export const CLUSTERS_REFRESH_MS = 30_000
+export const ADMIN_GROUP_NAME = 'overvisor-admins'
 
 let state = { data: /** @type {any} */ (null), error: /** @type {any} */ (null), at: 0 }
 let inflight = null
@@ -15,18 +16,48 @@ let timer = null
 const listeners = new Set()
 const emit = () => listeners.forEach((l) => l())
 
+/** Without the clusters that this person no longer sees. */
+function visible(body) {
+  const seen = (cid) => !isLost(cid)
+  if (!body?.data?.some((c) => isLost(c.id))) return body
+  return { ...body, data: body.data.filter((c) => seen(c.id)), attention: body.attention?.filter(seen), order: body.order?.filter(seen), default: seen(body.default) ? body.default : null }
+}
+
 export function refreshClusters() {
-  inflight ??= getClusters().then(
-    (body) => {
-      if (body?.default) setDefaultCluster(body.default)
-      state = { data: body, error: null, at: Date.now() }
+  if (inflight) return inflight
+  const asked = askedNow()
+  inflight = getClusters().then(
+    (answer) => {
       inflight = null
+      const had = state.data?.data ?? []
+      const ids = (answer?.data ?? []).map((c) => c.id)
+      foundClusters(ids, asked)
+      const body = visible(answer)
+      state = { data: body, error: null, at: Date.now() }
+      setDefaultCluster(body?.default ?? null)
+      if (IS_LIVE) forgetStored((cid) => ids.includes(cid))
+      for (const c of had) if (!ids.includes(c.id)) loseCluster(c.id)
       emit()
     },
-    (error) => { state = { ...state, error: state.data ? null : error, at: Date.now() }; inflight = null; emit() },
+    (error) => {
+      inflight = null
+      // refused: this person has no role on any cluster now. Any other failure keeps the last list.
+      const refused = error?.kind === 'forbidden' && (!state.data || limited(state.data.data))
+      const had = refused ? state.data?.data ?? [] : []
+      state = { data: refused ? null : state.data, error: refused || !state.data ? error : null, at: Date.now() }
+      if (refused) forgetStored(() => false)
+      for (const c of had) loseCluster(c.id)
+      emit()
+    },
   )
   return inflight
 }
+// The row goes at once, then the list is read again: only an answer asked for after the loss can bring it back.
+onClusterLost(() => {
+  state = { ...state, data: visible(state.data) }
+  emit()
+  if (listeners.size) Promise.resolve(inflight).then(() => refreshClusters())
+})
 
 function subscribe(fn) {
   listeners.add(fn)
@@ -45,6 +76,24 @@ export function useClusters() {
   const s = useSyncExternalStore(subscribe, snapshot)
   return { data: s.data, error: s.error, loading: !s.data && !s.error, list: s.data?.data ?? [] }
 }
+
+// Roles per cluster: each row then has the person's `role` there. Without them every cluster has the same groups, and nothing says a role but the header.
+const limited = (rows) => !!rows?.some((c) => c.role)
+const ROLE = { admin: 'Admin', viewer: 'Viewer' }
+/** "Admin" or "Viewer" on a registry row's cluster; null: there are no roles per cluster. */
+export const roleOn = (c) => (Object.hasOwn(ROLE, c?.role ?? '') ? ROLE[c.role] : null)
+/** Has this person the same role on every cluster of the list? */
+export const sameRole = (list) => new Set(list.map(roleOn)).size <= 1
+/** What a viewer of a cluster needs to change it, after "Needs". */
+export function adminNeed(cid = currentCluster()) {
+  const row = state.data?.data.find((c) => c.id === cid)
+  return row?.role ? `admin on ${row.name}` : ADMIN_GROUP_NAME
+}
+/** Is there a page of that cluster for this person? Until the list is read: yes. */
+export const seesCluster = (cid) => !state.data || state.data.data.some((c) => c.id === cid)
+
+/** Does the API keep something back because this person does not see every cluster? */
+export const keptBack = () => !!state.data?.data.some((c) => c.alerts_hidden)
 
 /** Status of a registry row for its dot: ok | warn | down. */
 export function clusterHealth(c) {

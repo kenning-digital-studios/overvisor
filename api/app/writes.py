@@ -32,7 +32,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .audit import AuditError, AuditRecord, Auditor
-from .auth import Identity
+from .auth import Identity, Person
 from .cache import Cache
 from .config import Settings
 from .ctstate import TASKS_TTL, CtStates
@@ -56,9 +56,11 @@ TEMPLATE_OPTIONS = frozenset({"name", "tags", "description", "protection", "dige
 class WriteRefused(Exception):
     """A guard rail said no. Fixed `error` code, a plain sentence, optional extra fields."""
 
-    def __init__(self, status: int, error: str, detail: str, **extra: Any):
+    def __init__(self, status: int, error: str, detail: str, *, logged: str | None = None, **extra: Any):
+        """`logged`: what the audit log gets instead of `detail`, when not everybody who reads the log may know that."""
         super().__init__(detail)
         self.status, self.error, self.detail, self.extra = status, error, detail, extra
+        self.logged = detail if logged is None else logged
 
 
 # ---- request models (fields from apidoc) ----
@@ -351,6 +353,7 @@ class WriteContext:
     ct_states: CtStates | None = None  # LXC-01: the one reader of a container's state; app/main.py always passes it
     containers: Any = None  # LXC-01: app/lxc.py's Containers, set by its register(): what HA moves along with a VM
     ha_moves: Any = None  # LXC-01: app/hamoves.py's HaMoves, set by app/ha.py's register(): what HA moves when a guest starts, stops or goes
+    roles: Any = None  # app/clusters.py's Roles, for what one cluster's answer says about another; app/main.py always passes it
     ha_add: Any = None  # LXC-01: app/ha.py's checks and call that put a guest into HA, set by its register()
 
 
@@ -371,6 +374,12 @@ class WriteHelpers:
     identity: Callable[[Request], Identity]
     writes_reason: Callable[[], str]
     ctx: WriteContext  # OPS-01 reads the settings, clients, cache, auditor and clocks through this
+
+
+def me_answer(who: Person, roles: list[str], writes: bool, no_role: str) -> dict:
+    return {"user": who.user, "name": who.name or who.user, "roles": roles, "writes": writes,
+            **({"email_claim": who.email_claim} if who.email_claim else {"groups_claim": who.groups_claim}),
+            **({"sign_out": "/api/v1/sign-out"} if who.sign_out else {}), **({"no_role": no_role} if no_role else {})}
 
 
 def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
@@ -409,6 +418,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         return "Writes not configured: the ops token is not installed"
 
     def identity(request: Request) -> Identity:
+        """The caller with the roles on this cluster (app/main.py: ClusterRoute)."""
         return request.state.identity
 
     def gate_write(request: Request) -> Identity:
@@ -419,7 +429,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         if origin is not None and origin != s.origin:
             raise WriteRefused(403, "csrf", "Cross-origin write refused")
         if not who.is_admin:
-            raise WriteRefused(403, "forbidden", "Needs overvisor-admins")
+            raise WriteRefused(403, "forbidden", who.needs_admin)
         if ctx.ops is None:
             raise WriteRefused(503, "writes_not_configured", writes_reason())
         if not limiter.allow(who.oid):
@@ -439,7 +449,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         if origin is not None and origin != s.origin:
             raise WriteRefused(403, "csrf", "Cross-origin request refused")
         if not who.is_admin:
-            raise WriteRefused(403, "forbidden", "Needs overvisor-admins")
+            raise WriteRefused(403, "forbidden", who.needs_admin)
         if ctx.ops is None:
             raise WriteRefused(503, "writes_not_configured", writes_reason())
         if not check_limiter.allow(who.oid):
@@ -482,12 +492,12 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
                       extra: dict | None = None):
         """extra: more for the result line, whatever its status; `run` may fill it (FW-01: the lockout guard's verdict)."""
         route = getattr(request.scope.get("route"), "path", request.url.path)
-        record = ctx.auditor.begin(user=who.user, oid=who.oid, route=route, method=request.method, target=target,
+        record = ctx.auditor.begin(user=who.user, oid=who.oid, role_from=who.role_from, route=route, method=request.method, target=target,
                                    params=params)  # raises AuditError → 500, before anything reaches Proxmox
         try:
             status, body = await run(record)
         except WriteRefused as e:
-            record.finish(e.status, error=f"{e.error}: {e.detail}", extra=extra)
+            record.finish(e.status, error=f"{e.error}: {e.logged}", extra=extra)
             # LXC-01: a conflict says that what the page showed is old, so what it reads next must be fresh. Only this one: another refusal
             # says nothing about the guest's entries, and clearing also drops the lists that everyone's pages share.
             if e.error == "conflict" and request.method != "GET":
@@ -534,12 +544,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
     @app.get("/api/v1/me")
     async def me(request: Request):
         who = identity(request)
-        out = {"user": who.user, "name": who.name or who.user, "roles": list(who.roles), "writes": ctx.ops is not None,
-               **({"email_claim": who.email_claim} if who.email_claim else {"groups_claim": who.groups_claim})}
-        if who.sign_out:
-            out["sign_out"] = "/api/v1/sign-out"
-        if who.no_role:
-            out["no_role"] = who.no_role
+        out = me_answer(who, list(who.roles), ctx.ops is not None, who.no_role)
         if ctx.ops is None:
             out["writes_reason"] = writes_reason()
         return out
@@ -812,8 +817,9 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
 
     @app.get("/api/v1/audit")
     async def audit(request: Request, limit: int = 100, before: str | None = None):
-        if not identity(request).is_admin:
-            raise WriteRefused(403, "forbidden", "Needs overvisor-admins")
+        who = identity(request)
+        if not who.is_admin:
+            raise WriteRefused(403, "forbidden", who.needs_admin)
         if not 1 <= limit <= 500:
             raise WriteRefused(400, "bad_request", "limit is 1 to 500")
         if before is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}T[0-9:.]{8,12}\+00:00", before):

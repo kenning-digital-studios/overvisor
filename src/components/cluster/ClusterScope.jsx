@@ -3,15 +3,28 @@
 // every API call and in-app link carries it) and keys the layout by it: switching cluster remounts the pages, so no
 // state of one cluster (the fleet, a dialog, a selection) is ever shown for another.
 import { Navigate, useLocation, useParams } from 'react-router-dom'
-import { CLUSTER_ID_RE, getDefaultCluster, legacyRedirect, setCurrentCluster } from '../../lib/cluster'
+import NotFound from '../../pages/NotFound'
+import { CLUSTER_ID_RE, getDefaultCluster, isLost, legacyRedirect, setCurrentCluster } from '../../lib/cluster'
 import { useClusters } from '../../lib/clusters'
 import Layout from '../Layout'
-import { Loading } from '../ui'
+import { Loading, PageError } from '../ui'
+
+/**
+ * What stands in place of a cluster's pages: "not found" for a cluster that is not there, or not for this person (nothing tells which), and
+ * the API's refusal for a person without a role on any cluster. Null: the pages can be shown.
+ */
+export function useInstead(cid) {
+  const { data, error } = useClusters()
+  if (error?.kind === 'forbidden' && isLost(cid)) return <PageError error={error} />
+  return isLost(cid) || (data && !data.data.some((c) => c.id === cid)) ? <NotFound /> : null
+}
 
 export default function ClusterScope() {
   const { cid } = useParams()
+  const instead = useInstead(cid)
   if (!CLUSTER_ID_RE.test(cid ?? '')) return <Navigate to="/clusters" replace />
-  setCurrentCluster(cid)
+  setCurrentCluster(instead ? null : cid)
+  if (instead) return <Layout cid={null}>{instead}</Layout>
   return <Layout key={cid} cid={cid} />
 }
 

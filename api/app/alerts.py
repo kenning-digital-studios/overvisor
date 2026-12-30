@@ -30,7 +30,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from .pve import PveError, PveUnreachable
 
@@ -125,6 +125,11 @@ def match(alerts: list[dict], resources: list[dict]) -> list[dict]:
     return alerts
 
 
+def for_person(answer: dict, sees_all: bool) -> dict:
+    """An alert that matches no guest and no node can be about any cluster: only who sees all of them gets it."""
+    return answer if sees_all else {**answer, "data": [a for a in answer["data"] if a.get("target")], "hidden": True}
+
+
 def register(app: FastAPI, o) -> None:
     url = o.settings.alerts_url
     http = httpx.AsyncClient(timeout=httpx.Timeout(3.0), follow_redirects=False, trust_env=False,
@@ -147,6 +152,7 @@ def register(app: FastAPI, o) -> None:
         return parse(body)
 
     async def current() -> dict:
+        """For the API itself: what a person may see of it is `for_person`."""
         out = await _alerts()
         if o.extra.get("only_matched"):
             # CLU-01: one Alertmanager watches every cluster's hosts; a cluster other than the default shows only the alerts
@@ -157,8 +163,8 @@ def register(app: FastAPI, o) -> None:
     o.extra["alerts_current"] = current
 
     @app.get("/api/v1/alerts")
-    async def alerts():
-        return await current()
+    async def alerts(request: Request):
+        return for_person(await current(), o.ctx.roles.sees_all(o.kit.identity(request)))
 
     async def _alerts():
         if not url:

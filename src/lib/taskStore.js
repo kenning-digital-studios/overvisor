@@ -7,7 +7,7 @@
 // Polling pauses while the tab is hidden (as the fleet polling does) and only runs in a live build.
 import { useSyncExternalStore } from 'react'
 import { IS_LIVE, opsFor, readerFor } from '../data'
-import { currentCluster, onClusterChange } from './cluster'
+import { currentCluster, isLost, onClusterChange, onClusterLost } from './cluster'
 import { invalidate } from './invalidate'
 import { EMPTY, RESULT_TEXT, ended, following, jobsEnded, jobsToPoll, reduce, titleOf, toPoll, vmidOf } from './tasks'
 import { toast } from './toasts'
@@ -30,7 +30,14 @@ onClusterChange((cid) => {
   listeners.forEach((l) => l())
 })
 
+onClusterLost((cid) => {
+  states.delete(cid)
+  if (cid === currentCluster()) state = EMPTY
+  listeners.forEach((l) => l())
+})
+
 function dispatch(ev, cid = currentCluster()) {
+  if (isLost(cid)) return
   const mine = cid === currentCluster()
   const prev = mine ? state : (states.get(cid) ?? EMPTY)
   const next = reduce(prev, ev)

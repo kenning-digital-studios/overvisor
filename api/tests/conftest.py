@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import Settings, tls_context  # noqa: E402
 from app.site import load_site  # noqa: E402
-from app.main import create_app  # noqa: E402
+from app.main import _setup_logging, create_app  # noqa: E402
 from app.pve import PveClient  # noqa: E402
 from app.pve_ops import PveOpsClient  # noqa: E402
 from tests import entra, pvemock  # noqa: E402
@@ -197,6 +197,7 @@ def access_lines():
             lines.append(record.getMessage())
 
     h = H()
+    _setup_logging()  # it sets the level only while there is no handler: in a process whose first app comes after this, nothing was recorded
     logging.getLogger("overvisor.access").addHandler(h)
     yield lines
     logging.getLogger("overvisor.access").removeHandler(h)

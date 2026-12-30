@@ -27,13 +27,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from starlette.datastructures import Headers
 from starlette.routing import BaseRoute, Match
 
 from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, ips, moves, netview, netwatch, netreads, netwrite, ops01, prov, sdnview, sdnwatch, sdnwrite, writes
 from .audit import Auditor, legacy_cluster
 from .state import StateStore, entry_fingerprint, read_cluster_ids, write_cluster_ids
-from .clusters import ClusterEntry, from_settings, load_registry
-from .auth import AuthError, Discovery, KeyCache, OidcVerifier, Verifier, end_session_url, fetch_jwks_from, oidc_key
+from .clusters import ClusterEntry, Roles, checked_access, from_settings, load_registry
+from .auth import AuthError, Discovery, KeyCache, OidcVerifier, Person, Verifier, end_session_url, fetch_jwks_from, oidc_key
 from .cache import Cache, Result
 from .config import ConfigError, EmailList, Settings, load_settings, read_ops_token, read_token, tls_context
 from .ctstate import CtStates
@@ -111,7 +112,7 @@ def _setup_logging() -> None:
 
 def _user(request: Request) -> str:
     """The caller for the access log: from the verified ID token only (ACT-01), never from X-Forwarded-Email."""
-    who = getattr(request.state, "identity", None)
+    who = getattr(request.state, "person", None)
     return who.user if who is not None else "-"
 
 
@@ -151,10 +152,10 @@ class IdentityChecks:
     """What ClusterRoute and /api/v1/clusters need of the identity checks (built in create_app)."""
     ensure: Callable  # (rt, *, force=False) -> asyncio.Task | None
     waits_for: Callable  # (cid) -> [ids not yet identified that cid must wait for]
-    pending_text: Callable  # (cid, waits) -> str
+    pending_text: Callable  # (cid, waits, named) -> str; named: Roles.named for the person who reads it
     wait: float  # how long a request waits for those checks before it answers 503
     unconfirmed: Callable = lambda cid: []  # (cid) -> earlier ids not yet read in this run (they never block it)
-    status: Callable = lambda cid: {}  # (cid) -> the duplicate_check fields for /api/v1/clusters
+    status: Callable = lambda cid, named: {}  # (cid, named) -> the duplicate_check fields for /api/v1/clusters
 
 
 CLUSTER_PATH_RE = re.compile(r"^/api/v1/clusters/([^/]*)(/.*)?\Z")
@@ -165,12 +166,12 @@ STARTUP_IDENTIFY_WAIT = 3.0  # start-up waits this long for the identity checks;
 IDENTITY_DEADLINE = 20.0
 
 
-def ws_access(scope, status: int, note: str) -> None:
+def ws_access(scope, status: int, note: str, person: Person | None) -> None:
     """An access line for a websocket the cluster router refuses (unknown, misconfigured or duplicate cluster): the
     HTTP middleware does not run for websockets (review M1)."""
     client = scope.get("client")
     access_log.info(json.dumps({
-        "time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), "user": "-", "oid": None, "auth": note,
+        "time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), "user": person.user if person else "-", "oid": person.oid if person else None, "auth": note,
         "client": client[0] if client else None, "method": "WEBSOCKET",
         "cluster": (scope.get("overvisor.cluster") or "")[:40] or None, "route": "unmatched",
         "path": str(scope.get("path", ""))[:200], "status": status, "ms": 0.0}, separators=(",", ":")))
@@ -179,10 +180,15 @@ def ws_access(scope, status: int, note: str) -> None:
 class ClusterRoute(BaseRoute):
     """CLU-01: `/api/v1/clusters/{cid}/<route>` → that cluster's app at `/api/v1/<route>`; any other `/api/v1/…` path
     (the pre-CLU-01 routes, deprecated) → the default cluster's app unchanged. The cluster's app sees the request
-    exactly as before CLU-01, so every handler, guard rail and audit line is the same code for every cluster."""
+    exactly as before CLU-01, so every handler, guard rail and audit line is the same code for every cluster.
 
-    def __init__(self, runtimes: dict[str, ClusterRuntime], default: str, *, identity=None, clock=time.monotonic):
+    The role is decided here too, for the cluster whose app is then called, and before anything is said about that cluster or
+    asked of it: one on which the person has no role is answered like one that does not exist."""
+
+    def __init__(self, runtimes: dict[str, ClusterRuntime], default: str, *, roles: Roles, verifier: Verifier, identity=None, clock=time.monotonic):
         self.runtimes = runtimes
+        self.roles = roles
+        self.verifier = verifier  # for websockets, which the middleware does not see
         self.default = default
         self.identity = identity  # IdentityChecks: single-flight /cluster/status reads and what is still unchecked
         self.clock = clock
@@ -200,23 +206,45 @@ class ClusterRoute(BaseRoute):
         return Match.NONE, {}
 
     @staticmethod
-    def _duplicate(cid: str, rt: ClusterRuntime) -> tuple[int, dict]:
-        basis = (f"; {rt.duplicate_of} is unreachable, compared with its last-read cluster-id"
-                 if rt.duplicate_basis == "persisted" else "")
+    def _duplicate(cid: str, rt: ClusterRuntime, named: Callable) -> tuple[int, dict]:
+        first = named([rt.duplicate_of])
+        basis = f"; {first} is unreachable, compared with its last-read cluster-id" if rt.duplicate_basis == "persisted" else ""
         return (409, {"error": "duplicate_cluster", "detail": f"{cid} is the same Proxmox cluster as "
-                      f"{rt.duplicate_of} (cluster-id {rt.pve_cluster_id}{basis}); only {rt.duplicate_of} is served"})
+                      f"{first} (cluster-id {rt.pve_cluster_id}{basis}); only {first} is served"})
+
+    async def _person(self, scope) -> tuple[Person | None, str | None]:
+        """Who asks, and why nobody. The middleware has checked a request's token; a websocket's is checked here only where clusters have
+        groups of their own (else the console alone does, app/console.py)."""
+        if scope["type"] == "http":
+            return Request(scope).state.person, None
+        if not self.roles.limited:
+            return None, None
+        try:
+            return await self.verifier.verify(Headers(scope=scope).get("authorization")), None
+        except AuthError as e:
+            return None, e.reason
 
     async def handle(self, scope, receive, send):
         cid = scope["overvisor.cluster"]
         rt = self.runtimes.get(cid)
         rest = scope["overvisor.rest"]
         refusal = None
+        person, no_token = await self._person(scope)
+        who = self.roles.on(person, cid) if person is not None else None
+        if who is None and (scope["type"] == "http" or self.roles.limited):
+            rt = None
+        if rt is None and person is not None and scope["overvisor.alias"] and rest == "/me" and scope.get("method") == "GET" and not self.roles.seen(person):
+            await JSONResponse(writes.me_answer(person, [], False, self.roles.why_none(person)))(scope, receive, send)  # no role anywhere: the one place that says why
+            return
+
+        def named(cids):
+            return ", ".join(cids) if person is None else self.roles.named(person, cids)  # None: a websocket, whose refusals say nothing
         if rt is None:
             refusal = (404, {"error": "not_found", "detail": "unknown cluster"})
         elif rt.state == "misconfigured":
             refusal = (503, {"error": "cluster_misconfigured", "detail": f"{cid}: {rt.problem}"})
         elif rt.state == "duplicate":
-            refusal = self._duplicate(cid, rt)
+            refusal = self._duplicate(cid, rt, named)
         elif not rest:
             refusal = (404, {"error": "not_found", "detail": "no route"})
         if refusal is None and cid != self.default and self.identity is not None:
@@ -235,16 +263,18 @@ class ClusterRoute(BaseRoute):
                     await asyncio.wait(tasks, timeout=self.identity.wait)
                 waits = self.identity.waits_for(cid)
             if rt.state == "duplicate":
-                refusal = self._duplicate(cid, rt)
+                refusal = self._duplicate(cid, rt, named)
             elif waits:
-                refusal = (503, {"error": "identity_not_checked", "detail": self.identity.pending_text(cid, waits)})
+                refusal = (503, {"error": "identity_not_checked", "detail": self.identity.pending_text(cid, waits, named)})
         if refusal is not None:
             if scope["type"] == "websocket":
-                ws_access(scope, refusal[0], refusal[1]["error"])
+                ws_access(scope, refusal[0], no_token or refusal[1]["error"], person)
                 await send({"type": "websocket.close", "code": 4404})
                 return
             await JSONResponse(refusal[1], status_code=refusal[0])(scope, receive, send)
             return
+        if scope["type"] == "http":
+            Request(scope).state.identity = who
         child = dict(scope)
         child["path"] = "/api/v1" + rest
         child["raw_path"] = child["path"].encode()
@@ -326,6 +356,8 @@ def create_app(
             clusters, source = load_registry(settings, os.environ if env is None else env)
     else:
         source = "given"
+    clusters = [checked_access(e, settings) for e in clusters]
+    roles = Roles(clusters)
     default_id = clusters[0].id
     verifier = _verifier(settings, jwks_fetch, clock, wall)
     root_auditor = Auditor(settings.audit_dir, wall=wall, issuer=verifier.issuer)
@@ -354,7 +386,7 @@ def create_app(
             except ConfigError as e:
                 o, reason = None, str(e)
         auditor = root_auditor.for_cluster(entry.id, legacy_id)  # every audit line carries its cluster
-        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers, peers)
+        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers, peers, roles)
         runtimes[entry.id] = ClusterRuntime(entry, app_c, c, o)
     logging.getLogger("overvisor.clusters").info("clusters (%s): %s", source, ", ".join(f"{k}={r.state}" for k, r in runtimes.items()))
     default_rt = runtimes[default_id]
@@ -442,16 +474,16 @@ def create_app(
             out.append(cid)
         return out
 
-    def identity_pending_text(cid: str, waits: list[str]) -> str:
+    def identity_pending_text(cid: str, waits: list[str], named: Callable) -> str:
         others = [w for w in waits if w != cid]
         parts = []
         if cid in waits:
             parts.append(f"{cid}'s cluster-id has not been read yet")
         if others:
-            parts.append(f"{', '.join(others)} (earlier in clusters.json) not yet identified")
+            parts.append(f"{named(others)} (earlier in clusters.json) not yet identified")
         return f"{cid}: identity not yet checked ({'; '.join(parts)}); the duplicate check is pending, try again shortly"
 
-    def identity_status(cid: str) -> dict:
+    def identity_status(cid: str, named: Callable) -> dict:
         """The duplicate_check fields of a /api/v1/clusters row."""
         if cid == default_id:
             return {"duplicate_check": "n/a"}
@@ -459,17 +491,17 @@ def create_app(
         waits = identity_waits_for(cid)
         if waits:
             return {"duplicate_check": "pending", "duplicate_check_blocks": True,
-                    "duplicate_check_detail": identity_pending_text(cid, waits)}
+                    "duplicate_check_detail": identity_pending_text(cid, waits, named)}
         unread = identity_unconfirmed(cid)
         never = [w for w in unread if runtimes[w].persisted_cluster_id is None]
         stored = [w for w in unread if runtimes[w].persisted_cluster_id is not None]
         if rt.duplicate_of is None and never:
             return {"duplicate_check": "pending", "duplicate_check_blocks": False,
-                    "duplicate_check_detail": f"{cid} is served, but {', '.join(never)} (earlier in clusters.json) has "
+                    "duplicate_check_detail": f"{cid} is served, but {named(never)} (earlier in clusters.json) has "
                     f"not been read since start-up and has no recorded cluster-id: the duplicate check runs when it answers"}
         out = {"duplicate_check": "done", "duplicate_check_blocks": False}
         if stored and rt.duplicate_of is None:
-            out["duplicate_check_detail"] = (f"compared with the last-read cluster-id of {', '.join(stored)} "
+            out["duplicate_check_detail"] = (f"compared with the last-read cluster-id of {named(stored)} "
                                              f"(not read since start-up)")
         return out
 
@@ -577,7 +609,7 @@ def create_app(
                 if http is not None:
                     await http.aclose()
 
-    app = FastAPI(title="overvisor-api", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="overvisor-api", redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     # The default cluster's objects, where tests and the pre-CLU-01 code look for them.
     app.state.client = default_rt.client
     app.state.cache = default_rt.app.state.cache
@@ -587,6 +619,7 @@ def create_app(
     app.state.prov = default_rt.app.state.prov
     app.state.ops01 = default_rt.app.state.ops01
     app.state.clusters = runtimes
+    app.state.roles = roles
     app.state.default_cluster = default_id
     app.state.identify = identify
     app.state.identity = identity
@@ -601,7 +634,7 @@ def create_app(
         stats = CallStats()
         token = current_stats.set(stats)
         peer = request.client.host if request.client else None
-        path = request.url.path
+        path = request.scope["path"]  # what the routes are chosen by; request.url also depends on the Host header
         allowed = peer == settings.app_ip or (path == "/healthz" and peer in settings.health_ips)
         auth_note = None
         try:
@@ -625,15 +658,16 @@ def create_app(
                                                  "64 KB at most"}, status_code=413)
                 if response is None:
                     try:
-                        who = await verifier.verify(request.headers.get("authorization"))
+                        person = await verifier.verify(request.headers.get("authorization"))
                     except AuthError as e:
                         auth_note = e.reason
                         # Signing out must work without a valid token too: oauth2-proxy's own sign-out ends our session.
                         response = (RedirectResponse("/oauth2/sign_out", status_code=302) if request.method == "GET" and path == SIGN_OUT
                                     else JSONResponse({"error": "unauthenticated", "detail": e.reason}, status_code=401))
                     else:
-                        request.state.identity = who
-                        if not who.is_viewer and not ME_PATH_RE.fullmatch(path) and path != SIGN_OUT:
+                        # The roles come with the cluster: ClusterRoute sets state.identity. Here only: is there any cluster for this person?
+                        request.state.person = person
+                        if not roles.seen(person) and not ME_PATH_RE.fullmatch(path) and path != SIGN_OUT:
                             auth_note = "no role"
                             response = JSONResponse({"error": "forbidden", "detail": "Needs overvisor-users"},
                                                     status_code=403)
@@ -644,18 +678,20 @@ def create_app(
         child = request.scope.get("overvisor.child")
         route = (child or {}).get("route") or request.scope.get("route")
         if path != "/healthz":
-            who = getattr(request.state, "identity", None)
+            who = getattr(request.state, "person", None)
+            role_from = getattr(getattr(request.state, "identity", None), "role_from", "")
             m = CLUSTER_PATH_RE.fullmatch(path)
             access_log.info(json.dumps({
                 "time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
                 "user": _user(request),
                 "oid": who.oid if who is not None else None,
                 "auth": auth_note,
+                **({"role_from": role_from} if role_from else {}),
                 "client": peer,
                 "method": request.method,
                 "cluster": request.scope.get("overvisor.cluster") or (m[1][:40] if m else None),
                 "route": getattr(route, "path", None) or "unmatched",
-                "path": request.url.path[:200],
+                "path": path[:200],
                 "status": response.status_code,
                 "ms": round((time.perf_counter() - started) * 1000, 1),
                 "upstream_ms": round(stats.upstream_ms, 1),
@@ -676,7 +712,7 @@ def create_app(
         """OIDC-01: ends our session and the provider's. oauth2-proxy could do it (`/oauth2/sign_out?rd=…{id_token}`), but only
         by allowing the provider's whole host in links that anybody can write; here the address is the provider's own
         (review, finding 2). oauth2-proxy keeps the session in its cookies only, so deleting them ends it."""
-        end = request.state.identity.sign_out
+        end = request.state.person.sign_out
         if not end:
             return RedirectResponse("/oauth2/sign_out", status_code=302)
         response = RedirectResponse(end_session_url(end, request.headers["authorization"].partition(" ")[2]), status_code=302)
@@ -686,27 +722,28 @@ def create_app(
         return response
 
     @app.get("/api/v1/site")
-    async def site():
+    async def site(request: Request):
         """GEN-01: the deployment's policy the browser needs (site.json): display name, time zone, tags, …"""
-        return {**settings.site.public(settings.version, settings.ref), "default_cluster": default_id}
+        return {**settings.site.public(settings.version, settings.ref), "default_cluster": next(iter(roles.seen(request.state.person)), None)}
 
     # CLU-01: the registry and a live summary of every cluster (app/clusterview.py).
-    clusterview.register_root(app, runtimes, default_id, wall=wall, note_identity=note_identity, clock=clock,
+    clusterview.register_root(app, runtimes, default_id, roles=roles, wall=wall, note_identity=note_identity, clock=clock,
                               identity=identity, spawn=spawn)
 
-    app.router.routes.append(ClusterRoute(runtimes, default_id, identity=identity, clock=clock))
+    app.router.routes.append(ClusterRoute(runtimes, default_id, roles=roles, verifier=verifier, identity=identity, clock=clock))
     return app
 
 
 def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops: PveOpsClient | None,
                  ops_reason: str | None, verifier: Verifier, auditor: Auditor, clock, wall, is_default: bool,
-                 backup_servers: list, peers: moves.Peers) -> FastAPI:
+                 backup_servers: list, peers: moves.Peers, roles: Roles) -> FastAPI:
     """Every pre-CLU-01 route for one cluster, unchanged, on its own app (mounted by ClusterRoute). No middleware:
     the root app's gate (peer, body size, ID token, role) has already run for every request that reaches it."""
     cache = Cache(stale_seconds=settings.stale_seconds, clock=clock, wall=wall)
     ct_states = CtStates(client, cache, clock)
     known_nodes: set[str] = set()
-    app = FastAPI(title=f"overvisor-api:{entry.id}", docs_url=None, redoc_url=None, openapi_url=None)
+    # No redirect for a slash too many: this app knows only the path without its cluster, which is the first cluster's.
+    app = FastAPI(title=f"overvisor-api:{entry.id}", redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.client = client
     app.state.cache = cache
     app.state.ct_states = ct_states
@@ -1079,7 +1116,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     wctx = writes.WriteContext(
         settings=settings, client=client, ops=ops, ops_reason=ops_reason, cache=cache, auditor=auditor,
         check_node=check_node, check_vmid=check_vmid, wall=wall, clock=clock, upid_users=auditor.users_by_upid(),
-        cluster_id=entry.id, ct_states=ct_states, jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
+        cluster_id=entry.id, ct_states=ct_states, roles=roles, jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
     helpers = writes.register(app, wctx)
     # FW-01 phase 2: changing a guest's firewall (app/fwwrite.py)
     fw_kit = fwwrite.Kit(client=client, helpers=helpers, guard=fw_guard, view=fw_view)
@@ -1122,7 +1159,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
         sample_s=settings.balance_sample_seconds, site=settings.site))
     # BKP-02: which copies of the backups exist, from Proxmox Backup Server (app/backupcopies.py)
     backupcopies.register(app, backupcopies.Kit(
-        readers=backup_servers, resources=resources, wall=wall, envelope=envelope,
+        readers=backup_servers, resources=resources, wall=wall, envelope=envelope, sees_all=lambda request: roles.sees_all(request.state.identity),
         storage_cfg=lambda: cached("storage_cfg", "storage", lambda: client.get("/storage"))))
     # BAL-01: Proxmox CRS settings (app/balsettings.py)
     app.state.balsettings = balsettings.register(app, balsettings.Kit(

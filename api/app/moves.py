@@ -656,7 +656,7 @@ class Moves:
 
     # ---- where to ----
 
-    async def refusal(self, rt: Any) -> str | None:
+    async def refusal(self, rt: Any, who: Identity) -> str | None:
         """Why no VM can be moved into that cluster, as far as clusters.json and its identity say."""
         e, ids = rt.entry, self.peers.identity
         if not e.incoming_token_id:
@@ -670,7 +670,7 @@ class Moves:
         if not rt.identity_checked and (task := ids.ensure(rt, force=True)):
             await asyncio.wait([task], timeout=IDENTIFY_SECONDS)
         if rt.duplicate_of:
-            return f"The same Proxmox cluster as {rt.duplicate_of}"
+            return f"The same Proxmox cluster as {self.ctx.roles.named(who, [rt.duplicate_of])}"
         if not rt.identity_checked:
             return "Not reachable"
         return "Not identified yet" if ids.waits_for(e.id) else None
@@ -686,9 +686,9 @@ class Moves:
                 out.append({"node": r["name"], "endpoint": ep, "reason": why})
         return sorted(out, key=lambda n: n["node"])
 
-    async def target(self, rt: Any) -> tuple[str | None, list[dict], Any]:
+    async def target(self, rt: Any, who: Identity) -> tuple[str | None, list[dict], Any]:
         """(why not, its nodes, its cluster/status)"""
-        if why := await self.refusal(rt):
+        if why := await self.refusal(rt, who):
             return why, [], None
         rows = await read("The cluster", rt.client.get("/cluster/status"))
         if isinstance(rows, Unread):
@@ -696,18 +696,26 @@ class Moves:
         nodes = self.nodes_of(rt, rows)
         return None if any(n["reason"] is None for n in nodes) else "None of its nodes is ready", nodes, rows
 
-    async def targets(self) -> list[dict]:
-        others = [rt for cid, rt in self.peers.runtimes.items() if cid != self.cid]
-        found = await asyncio.gather(*(self.target(rt) for rt in others))
+    def runtime(self, cluster: str, who: Identity) -> Any:
+        """The other cluster, when this person is admin there. None else, whatever the reason: a cluster that is hidden is not told from one that does not exist."""
+        return self.peers.runtimes.get(cluster) if cluster != self.cid and self.ctx.roles.is_admin(who, cluster) else None
+
+    async def targets(self, who: Identity) -> list[dict]:
+        others = [rt for cid in self.peers.runtimes if (rt := self.runtime(cid, who)) is not None]
+        found = await asyncio.gather(*(self.target(rt, who) for rt in others))
         return [{**rt.entry.public(), "ready": why is None, "reason": why,
                  "nodes": [{"node": n["node"], "ready": n["reason"] is None, "reason": n["reason"]} for n in nodes]} for rt, (why, nodes, _) in zip(others, found)]
 
-    async def resolve(self, cluster: str, node: str) -> tuple[Any, str, list]:
-        """(the target's runtime, the node's own address, the cluster's status), or a refusal."""
-        rt = self.peers.runtimes.get(cluster)
-        if rt is None or cluster == self.cid:
+    def other(self, cluster: str, who: Identity) -> Any:
+        """`runtime`, or the refusal."""
+        if (rt := self.runtime(cluster, who)) is None:
             raise WriteRefused(400, "bad_request", "cluster: another cluster of clusters.json")
-        why, nodes, rows = await self.target(rt)
+        return rt
+
+    async def resolve(self, cluster: str, node: str, who: Identity) -> tuple[Any, str, list]:
+        """(the target's runtime, the node's own address, the cluster's status), or a refusal."""
+        rt = self.other(cluster, who)
+        why, nodes, rows = await self.target(rt, who)
         row = next((n for n in nodes if n["node"] == node), None)
         if why is None or why == "None of its nodes is ready":
             why = "No such node" if row is None else row["reason"]
@@ -811,11 +819,11 @@ class Moves:
             return await read(what, client.get(f"/nodes/{r['node']}/qemu/{r['vmid']}/config", {"current": "1"})) if r["node"] in up else Unread(f"{what} could not be read: its node is offline")
         return [(r["vmid"], r.get("name"), c or {}) for r, c in zip(found, await asyncio.gather(*map(config, found)))]
 
-    async def plan(self, node: str, vmid: int, want: PlanBody, digest: str | None = None) -> Plan:
+    async def plan(self, node: str, vmid: int, want: PlanBody, who: Identity, digest: str | None = None) -> Plan:
         """digest: of the config that the person saw. Another one, or a VM that has been started or stopped, is a conflict."""
         client, base = self.ctx.client, f"/nodes/{node}/qemu/{vmid}"
         guest = await self.h.guest(node, vmid)
-        rt, endpoint, _ = await self.resolve(want.cluster, want.node)
+        rt, endpoint, _ = await self.resolve(want.cluster, want.node, who)
         cfg, status = await asyncio.gather(client.get(f"{base}/config", {"current": "1"}), client.get(f"{base}/status/current"))
         if not isinstance(cfg, dict) or not isinstance(status, dict) or not cfg.get("digest") or status.get("status") not in ("running", "stopped"):
             raise WriteRefused(502, "pve_error", "Proxmox did not say what this VM is")
@@ -900,26 +908,29 @@ class Moves:
     # ---- the move ----
 
     async def move(self, rec: Any, node: str, vmid: int, body: MoveBody, who: Identity) -> tuple[int, dict]:
-        mine = {(self.cid, vmid), (body.cluster, body.vmid)}
+        mine = {(self.cid, vmid)} | ({(body.cluster, body.vmid)} if self.runtime(body.cluster, who) else set())  # else the plan refuses it: "busy" would tell that it exists
         if busy := mine & self.peers.moving:
             raise WriteRefused(409, "busy", "; ".join(f"The number {n} in {c} is part of a move that goes on" for c, n in sorted(busy)))
         self.peers.moving |= mine
         going = False
         try:
-            rt = self.peers.runtimes.get(body.cluster)
-            p = await self.plan(node, vmid, body, body.digest)
+            p = await self.plan(node, vmid, body, who, body.digest)
             d = p.data
             if missing := sorted(set(d["storages"]) - set(body.storages)) + sorted(set(d["bridges"]) - set(body.bridges)):
                 raise WriteRefused(400, "bad_request", f"Say where these go: {listed(missing)}")
             if not d["ready"] or p.fingerprint is None:
                 unmapped = {what: [k for k, v in d[what].items() if v is None] for what in ("storages", "bridges")}
                 why = [c["text"] for c in d["checks"] if c["state"] in ("blocked", "unknown")] + [f"No such {what[:-1]} on the target for {listed(x)}" for what, x in unmapped.items() if x]
-                raise WriteRefused(409, "move_blocked", "; ".join(why) or "The target has no storage or no bridge", checks=d["checks"], unmapped=unmapped)
+                # The texts tell of the target, and the log is read by people who may have no role there.
+                ids = [c["id"] for c in d["checks"] if c["state"] in ("blocked", "unknown")] + [what for what, x in unmapped.items() if x]
+                logged = (", ".join(dict.fromkeys(ids)) or "no storage or no bridge") if self.ctx.roles.limited else None
+                raise WriteRefused(409, "move_blocked", "; ".join(why) or "The target has no storage or no bridge", logged=logged, checks=d["checks"], unmapped=unmapped)
             self.peers.copying += p.takes  # nothing was awaited since the plan's check of the space: of two moves at once, the second one sees the first
             if body.after == "delete":
                 cfg = await self.h.confirm_name(node, vmid, body.confirm)
                 if str(cfg.get("protection", "0")) == "1":
                     raise WriteRefused(409, "protected", "Protection is on: turn it off in Options first, or keep the original")
+            rt = self.other(body.cluster, who)  # asked once more, right before the write
             e = rt.entry
             try:
                 upid = await self.ctx.ops.remote_migrate(rec, node, vmid, MoveTo(p.endpoint, p.fingerprint, e.incoming_token_id, e.incoming_token_file), body.vmid,
@@ -941,7 +952,7 @@ class Moves:
         chain = Chain(vmid=s["vmid"], name=s["name"], node=node, status="running", steps=[
             Step("check", "Check both clusters", status="ok", started=now, ended=now), Step("move", f"Move to {dst.name}", status="running", upid=upid, node=upid.split(":")[1], started=now),
             Step("confirm", "Look what is where")])
-        job = self.jobs.new(kind="move-cluster", title=f"Move {s['name']} to {dst.name}", user=who.user, shown=who.shown, oid=who.oid, chains=[chain], source={
+        job = self.jobs.new(kind="move-cluster", title=f"Move {s['name']} to {dst.name}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, chains=[chain], source={
             "vmid": s["vmid"], "node": node, "name": s["name"], "online": p.data["online"], "after": body.after, "outcome": None,
             "target": {"cluster": dst.cluster, "name": dst.name, "node": dst.node, "vmid": dst.vmid},
             "interrupted": f"The API restarted while the VM was being moved, and the task may have gone on. See the tasks of {node}, then look at both: {src}, {dst}"})
@@ -1036,7 +1047,7 @@ class Moves:
         except StateError as e:
             log.warning("the move of VM %s is not remembered: %s", src.vmid, e)
 
-    async def moved(self, node: str, vmid: int) -> dict | None:
+    async def moved(self, node: str, vmid: int, who: Identity) -> dict | None:
         records = [r for r in self.store.moves(self.cid) if r.get("vmid") == vmid]
         if not records:
             return None  # nearly every VM: nothing is asked
@@ -1055,6 +1066,8 @@ class Moves:
         if not isinstance(status, dict) or status.get("status") != "stopped":
             return None
         to, rt = record["to"], self.peers.runtimes.get(record["to"]["cluster"])
+        if self.ctx.roles.on(who, to["cluster"]) is None:
+            rt = None  # it is told where the VM went, and nothing of how it is there now
         t = await self.look(rt.client, Where(to["cluster"], to["name"], to["node"], to["vmid"]), cfg) if rt is not None and rt.state == "ok" else Side(why="not served")
         there = None if t.why else t.there and t.same
         return {**{k: v for k, v in record.items() if k != "digest"}, "node": node, "to": {**to, **({"node": t.node} if there else {})}, "there": there,
@@ -1075,12 +1088,12 @@ def register(app: FastAPI, h: WriteHelpers, peers: Peers, prov: Any) -> Moves:
     @app.get("/api/v1/vms/{node}/{vmid}/move/targets")
     async def targets(node: str, vmid: str, who: Identity = Depends(h.check_gate)):
         h.path_vm(node, vmid)
-        return {"data": {"clusters": await m.targets()}}
+        return {"data": {"clusters": await m.targets(who)}}
 
     @app.post("/api/v1/vms/{node}/{vmid}/move/plan")
     async def plan(node: str, vmid: str, body: PlanBody, who: Identity = Depends(plan_gate)):
         node, id_ = h.path_vm(node, vmid)
-        return {"data": (await m.plan(node, id_, body)).data}
+        return {"data": (await m.plan(node, id_, body, who)).data}
 
     @app.post(ROUTE)
     async def move(request: Request, node: str, vmid: str, body: MoveBody, who: Identity = Depends(h.write_gate)) -> JSONResponse:
@@ -1089,8 +1102,8 @@ def register(app: FastAPI, h: WriteHelpers, peers: Peers, prov: Any) -> Moves:
         return await h.audited(request, who, target, body.model_dump(exclude_none=True), lambda rec: m.move(rec, node, id_, body, who), vmid=id_)
 
     @app.get("/api/v1/vms/{node}/{vmid}/moved")
-    async def moved(node: str, vmid: str):
+    async def moved(request: Request, node: str, vmid: str):
         node, id_ = h.path_vm(node, vmid)
-        return {"data": await m.moved(node, id_)}
+        return {"data": await m.moved(node, id_, h.identity(request))}
 
     return m

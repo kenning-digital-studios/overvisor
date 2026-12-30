@@ -67,15 +67,18 @@ class Job:
     ended: float | None = None
     source: dict = field(default_factory=dict)  # {"vmid": 901, "node": "node4", "name": …} for deploy
     shown: str = ""  # OIDC-01: the name for other people (Identity.shown), when it is not `user`
+    role_from: str = ""  # Identity.role_from, for the audit lines of the later steps; in memory only
 
     def public(self) -> dict:
         d = asdict(self)
         d.pop("oid", None)
+        d.pop("role_from")
         d["user"] = d.pop("shown") or d["user"]
         return d
 
     def saved(self) -> dict:
         d = asdict(self)
+        d.pop("role_from")
         if not self.shown:  # an API from before OIDC-01 (after a rollback) refuses a field it does not know
             d.pop("shown")
         return d
@@ -122,9 +125,9 @@ class JobRunner:
     # ---- bookkeeping ----
 
     def new(self, *, kind: str, title: str, user: str, oid: str, chains: list[Chain], source: dict | None = None,
-            shown: str = "") -> Job:
+            shown: str = "", role_from: str = "") -> Job:
         job = Job(id=secrets.token_hex(8), kind=kind, title=title, user=user, oid=oid, node=chains[0].node if chains else "",
-                  created=self.wall(), chains=chains, source=source or {}, shown=shown if shown != user else "")
+                  created=self.wall(), chains=chains, source=source or {}, shown=shown if shown != user else "", role_from=role_from)
         self.jobs[job.id] = job
         self.save()
         return job

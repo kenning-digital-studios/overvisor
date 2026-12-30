@@ -4,7 +4,7 @@
 // off carries Overvisor, or the way to it, nothing answers any more.
 // SDN-01 phase 2: an apply of SDN has the same watch, about every node at once (`kind: 'sdn'`); its steps come per node.
 import { IS_LIVE, getNetworkWatch } from '../data'
-import { currentCluster } from './cluster'
+import { currentCluster, onClusterLost } from './cluster'
 import { LOST_FOR, createWatcher, stored, useWatcher } from './fwwatch'
 import { invalidate } from './invalidate'
 import { formatSince } from './time'
@@ -79,6 +79,7 @@ export function blocks({ watch: w, pending }) {
 export const netWatcher = (o) => createWatcher({ lostFor: LOST_FOR, lasting: (w) => ['failed', 'ended'].includes(w.state), ...o, going: GOING, passed: 'applied' })
 
 const watchers = new Map()
+onClusterLost((cid) => { watchers.delete(cid) })
 /** The one of a cluster. */
 export function netWatcherOf(cid = currentCluster()) {
   if (!watchers.has(cid)) {

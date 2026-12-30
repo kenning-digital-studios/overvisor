@@ -2,6 +2,7 @@
 // How a move to another cluster ended, as the API read it on both sides, and the commands for a node's shell that it gives.
 import { Link } from '../lib/router'
 import { currentCluster } from '../lib/cluster'
+import { seesCluster } from '../lib/clusters'
 import { outcomeTone } from '../lib/moves'
 import { focusRing } from './ui'
 
@@ -31,7 +32,7 @@ export function MoveOutcome({ job }) {
     <section role={tone === 'error' ? 'alert' : 'status'} data-testid="move-outcome" data-state={outcome.state} className={`space-y-3 rounded-xl p-4 ring-1 ${TONE[tone]}`}>
       <p className={outcome.state === 'both' ? 'text-lg font-semibold' : 'font-medium'}>{outcome.text}</p>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        {outcome.state !== 'original' && <Link to={`/c/${target.cluster}/guests/${target.vmid}`} className={link} data-testid="move-open-target">{name} on {target.name}</Link>}
+        {outcome.state !== 'original' && seesCluster(target.cluster) && <Link to={`/c/${target.cluster}/guests/${target.vmid}`} className={link} data-testid="move-open-target">{name} on {target.name}</Link>}
         {!(outcome.state === 'moved' && after === 'delete') && <Link to={`/guests/${vmid}`} className={link} data-testid="move-open-original">{name} on {currentCluster()}</Link>}
       </p>
       {(outcome.commands ?? []).map((c) => <Commands key={`${c.cluster}-${c.node}`} {...c} />)}

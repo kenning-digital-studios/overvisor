@@ -22,6 +22,8 @@
   16 addresses or networks: where the nodes see Overvisor and the admins come from. Without `console_sources` the firewall stays
   read only for that cluster (app/fwguard.py). A third key is optional: `"console_guest": 104` (Overvisor runs on this guest of this
   cluster) or `"console_guest": "outside"` (on none of them). With it, running guests whose addresses cannot be read can be changed.
+- `access` is optional: `{"view": ["<group>", ...], "admin": ["<group>", ...]}`, who may see and who may change this cluster. Without it the two global groups
+  decide. The global admin group is admin on every cluster (`Roles` below; "Roles per cluster" in api/README.md).
 - Unknown keys are refused (a typo must not silently drop a setting). Any error stops the process at start, like
   every other setting (app/config.py), and never prints a token.
 
@@ -41,9 +43,11 @@ import os
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Iterable
 from urllib.parse import urlsplit
 
-from .config import TOKEN_ID_RE, ConfigError, Settings, parse_endpoints
+from .auth import NO_CLUSTER, NOT_ALLOWED, Access, Identity, Person
+from .config import GROUP_RE, GUID_RE, TOKEN_ID_RE, ConfigError, Settings, parse_endpoints
 from .fwguard import OUTSIDE, Network, network
 
 CLUSTER_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}\Z")
@@ -52,7 +56,7 @@ SITE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ,._()/-]{0,62}\Z")
 PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,250}\Z")
 DEFAULT_FILE = "/etc/overvisor/clusters.json"
 KEYS = {"id", "name", "site", "endpoints", "ca", "read_token_id", "read_token_file", "ops_token_id", "ops_token_file",
-        "alerts_url", "firewall_guard", "node_config", "sdn_config", "incoming_token_id", "incoming_token_file"}
+        "alerts_url", "firewall_guard", "node_config", "sdn_config", "incoming_token_id", "incoming_token_file", "access"}
 REQUIRED = {"id", "endpoints", "ca", "read_token_id", "read_token_file"}
 
 
@@ -81,6 +85,7 @@ class ClusterEntry:
     sdn_config: bool = False  # SDN-01 phase 2: may it change zones, VNets and subnets?
     incoming_token_id: str | None = None  # the token that a move of a VM into this cluster is made with; None: no VM can be moved here
     incoming_token_file: str | None = None
+    access: Access | None = None  # None: the global groups decide
 
     @property
     def has_ops(self) -> bool:
@@ -130,6 +135,74 @@ def _firewall_guard(v: object, cid: str) -> FirewallGuard:
         except ValueError as e:
             raise ConfigError(f"clusters.json: {cid}: firewall_guard.{name}: {e}") from None
     return FirewallGuard(**out)
+
+
+def _access(v: object, cid: str) -> Access:
+    if not isinstance(v, dict) or set(v) != {"view", "admin"}:
+        raise ConfigError(f"clusters.json: {cid}: access is an object with view and admin, both, and nothing else")
+    for key, names in v.items():
+        if not isinstance(names, list) or len(names) > 20 or not all(isinstance(x, str) for x in names) or len(set(names)) != len(names):
+            raise ConfigError(f"clusters.json: {cid}: access.{key} must be a list of 0 to 20 different groups")
+    if not (v["view"] or v["admin"]):
+        raise ConfigError(f"clusters.json: {cid}: access names no group. Without the key everybody who signs in sees this cluster")
+    return Access(frozenset(v["view"]), frozenset(v["admin"]), {k: list(v[k]) for k in ("view", "admin")})
+
+
+def checked_access(e: ClusterEntry, s: Settings) -> ClusterEntry:
+    """The entry with the groups of `access` as this deployment's sign-in names them, or a ConfigError."""
+    if e.access is None:
+        return e
+    where = f"clusters.json: {e.id}: access"
+    if s.signin_emails_file:
+        raise ConfigError(f"{where} is for groups, and here a list of e-mail addresses says who may sign in")
+    entra, out = s.signin != "oidc", {}
+    for key, names in (("view", e.access.view), ("admin", e.access.admin)):
+        out[key] = frozenset(n.lower() if entra else n for n in names)
+        if not all((GUID_RE if entra else GROUP_RE).fullmatch(n) for n in out[key]):
+            raise ConfigError(f"{where}.{key}: " + ("each must be the object ID (a GUID) of an Entra group" if entra else
+                                                    "each must be one group's name, without a comma, quote, $, #, ` or backslash"))
+        if len(out[key]) != len(names):
+            raise ConfigError(f"{where}.{key} must be a list of 0 to 20 different groups")
+    return replace(e, access=replace(e.access, **out))
+
+
+class Roles:
+    """Who may do what on which cluster. A cluster on which a person has no role is, for that person, one that does not exist: whoever asks for
+    it here gets the same None as for an id that is not in clusters.json."""
+
+    def __init__(self, entries: Iterable[ClusterEntry]):
+        self.entries = {e.id: e for e in entries}
+        self.limited = any(e.access is not None for e in self.entries.values())  # False: every answer is as it was before there was `access`
+
+    def on(self, person: Person, cid: str) -> Identity | None:
+        e = self.entries.get(cid)
+        if e is None:
+            return None
+        who = person.on(e.access)
+        if not self.limited:
+            return replace(who, role_from="")
+        return replace(who, needs_admin=f"Needs admin on {e.name}") if who.is_viewer else None
+
+    def seen(self, person: Person) -> dict[str, Identity]:
+        """The clusters on which the person has a role, in the order of clusters.json."""
+        return {cid: who for cid in self.entries if (who := self.on(person, cid)) is not None and who.is_viewer}
+
+    def sees_all(self, person: Person) -> bool:
+        return len(self.seen(person)) == len(self.entries)
+
+    def is_admin(self, person: Person, cid: str) -> bool:
+        who = self.on(person, cid)
+        return who is not None and who.is_admin
+
+    def named(self, person: Person, cids: Iterable[str]) -> str:
+        """These clusters in a text for that person: the ones that are not seen, however many, are "another cluster"."""
+        cids = list(cids)
+        known = [c for c in cids if not self.limited or self.on(person, c) is not None]
+        return ", ".join(known + ["another cluster"] * (len(known) < len(cids)))
+
+    def why_none(self, person: Person) -> str:
+        """Why this person has no role on any cluster."""
+        return NO_CLUSTER if self.limited and person.why_not in ("", NOT_ALLOWED) else person.why_not
 
 
 def parse_registry(raw: str) -> list[ClusterEntry]:
@@ -223,7 +296,8 @@ def parse_registry(raw: str) -> list[ClusterEntry]:
                                 ops_token_id=oid, ops_token_file=ofile, alerts_url=alerts_url,
                                 firewall_guard=_firewall_guard(e["firewall_guard"], cid) if "firewall_guard" in e else None,
                                 node_config=e.get("node_config", False), sdn_config=e.get("sdn_config", False),
-                                incoming_token_id=iid, incoming_token_file=ifile))
+                                incoming_token_id=iid, incoming_token_file=ifile,
+                                access=_access(e["access"], cid) if "access" in e else None))
     # Two clusters sharing an endpoint would send one cluster's token to the other's nodes: refuse.
     owner: dict[str, str] = {}
     for c in out:
