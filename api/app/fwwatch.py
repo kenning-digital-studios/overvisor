@@ -663,7 +663,7 @@ class Watch:
         r, back, self.no_audit = self.r, self.r["back"], False
         at = pve_ops.FwDatacenter() if back["path"] in ("/cluster/firewall/rules", "/cluster/firewall/options") else pve_ops.FwCluster(back["group"])
         try:
-            rec = self.k.auditor.begin(user=BY_ITSELF, oid=BY_ITSELF, route="firewall_undo", method="TASK", target=r["target"],
+            rec = self.k.auditor.begin(user=BY_ITSELF, oid=BY_ITSELF, route="firewall_undo", method="TASK", target=r["target"], itself=True,
                                        params={"change": r["id"], "op": back["op"], "what": back["what"], "failed": list(r["failed"])})
         except AuditError as e:
             log.error("%s: the change of the firewall is not taken back yet: %s", self.k.cluster, e)

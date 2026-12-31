@@ -37,7 +37,7 @@ from .lxc import ACCEPT, CREATE_REFUSED, HOSTNAME_RE, Containers, CtPowerBody
 from .lxcedit import DigestBody, NetValue, check_digest, net_line, refusal
 from .prov import MIB, _node_or_auto, _pool, choose_node, gib
 from .pve import PveError, PveHttpError, PveUnauthorized
-from .pve_ops import PveWriteRefused, PveWriteUncertain
+from .pve_ops import PersonRefused, PveWriteRefused, PveWriteUncertain
 from .shacrypt import sha512_crypt
 from .writes import Strict, WriteRefused, _confirm, _no_control, check_tags
 
@@ -293,6 +293,8 @@ def register(app: FastAPI, o, cts: Containers, prov) -> None:
             raise
         except PveWriteRefused as e:
             raise PveWriteRefused(e.status, f"{e.message} ({which})", e.errors) from None
+        except PersonRefused:
+            raise
         except PveUnauthorized as e:
             raise WriteRefused(502, "pve_unauthorized", f"Proxmox answered {e.status} to Overvisor's write token ({which})", upstream_status=e.status) from None
 
@@ -311,7 +313,7 @@ def register(app: FastAPI, o, cts: Containers, prov) -> None:
             node, vmid = made["node"], made["vmid"]
             rec.base["target"] = {**rec.base["target"], "node": node, "vmid": vmid}  # before the call: it may end without an answer
             status, answer = await send_create(rec, node, vmid, {**made["params"], "password": hashed})
-            job = runner.new(kind="create-container", title=f"Create container {body.hostname}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid,
+            job = runner.new(kind="create-container", title=f"Create container {body.hostname}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, groups=who.groups,
                              chains=[Chain(vmid=vmid, name=body.hostname, node=node, steps=steps(body, vmid))])
             rec.base["target"] = {**rec.base["target"], "job": job.id}
             follow(job, answer["upid"], body.start)
@@ -364,6 +366,7 @@ def register(app: FastAPI, o, cts: Containers, prov) -> None:
         if blocks := lxcpolicy.blocks(now or {}, pending or {}):
             p.fail(step, "Overvisor does not manage the container that was made. " + " ".join(b["text"] for b in blocks))
             raise StepFailed()
+        p.keep(chain, chain.node, chain.vmid, "lxc", pending)
 
     async def sent(job, chain: Chain, step: Step, params: dict, send) -> None:
         """One audited call of phase 2, with its checks. Nobody can answer a question of a job, so its refusal does not ask one."""

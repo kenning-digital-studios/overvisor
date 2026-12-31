@@ -7,6 +7,7 @@ import json
 import logging
 import ssl
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
@@ -36,6 +37,9 @@ def test_two_people_with_the_same_user_name_do_not_share_an_account(lab):
     assert "Another person is signed in" in second.state()["problem"] and first.state()["signed_in"]
     assert len(lab.pve[AT].asked(personpve.LOGIN)) == 1 and lab.lines()[-1]["result"]["status"] == 409
     first.ask("DELETE", first.at(AT))
+    second.end(second.begin())  # the account stays the first one's, also when they are not signed in
+    assert not second.state()["signed_in"] and personpve.OWNED in second.state()["problem"] and len(lab.pve[AT].asked(personpve.LOGIN)) == 1
+    (Path(lab.settings.state_dir) / "pve-accounts.json").unlink()  # by hand, as SECURITY.md says
     assert second.sign_in()["as"] == f"{ADMIN}@entra"
 
 

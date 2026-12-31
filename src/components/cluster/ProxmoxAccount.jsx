@@ -5,6 +5,7 @@ import { KeyRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { IS_LIVE, getPveSignin, opsFor } from '../../data'
 import { accountOf, signinAddress } from '../../lib/personPve'
+import { read as readSignin, tellOthers, useSigninState } from '../../lib/pveSignin'
 import { formatClock } from '../../lib/time'
 import { usePolling } from '../../lib/usePolling'
 import { Chip, Notice, mono } from '../fw/parts'
@@ -50,7 +51,8 @@ export default function ProxmoxAccount({ cid }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const box = useRef(null)
-  const read = usePolling(() => getPveSignin(cid), [cid], IS_LIVE ? 60_000 : null, round)
+  const { changed } = useSigninState() // signed in or out elsewhere on this page, or on another one
+  const read = usePolling(() => getPveSignin(cid), [cid], IS_LIVE ? 60_000 : null, (round ?? 0) + changed || null)
   const a = accountOf(read.data, Date.now())
   const again = () => setRound((r) => (r ?? 0) + 1)
 
@@ -83,6 +85,8 @@ export default function ProxmoxAccount({ cid }) {
       if (a.signedIn) {
         await opsFor(cid).pveSignOut()
         again()
+        readSignin(cid).catch(() => {})
+        tellOthers(cid)
       } else {
         const to = signinAddress((await opsFor(cid).pveSignIn(`/c/${cid}`))?.go)
         leaveFor(cid)
@@ -112,7 +116,7 @@ export default function ProxmoxAccount({ cid }) {
       {failed && <p className={`mt-1.5 text-xs text-rose-800 dark:text-rose-300 ${wrap}`} data-testid="pve-account-unread">Could not be read: {String(failed.message ?? failed)}</p>}
       {a?.problem && <div className={`mt-2 ${wrap}`}><Notice tone="warn" testid="pve-account-problem">{a.problem}</Notice></div>}
       {a?.rights?.length > 0 && <Rights rows={a.rights} />}
-      {a && <p className={`mt-2 text-xs ${muted}`}>Changes are still made with Overvisor's own account.</p>}
+      {a && <p className={`mt-2 text-xs ${muted}`}>{read.data.data.changes === 'person' ? 'Changes are made with this account.' : 'Changes are still made with Overvisor\'s own account.'}</p>}
     </section>
   )
 }

@@ -103,7 +103,7 @@ The groups are named as the sign-in names them: Entra's object ids (capitals do 
 ## Each person's own sign-in to Proxmox
 
 `app/personpve.py`. Optional, per cluster in `clusters.json`: `"person_signin": "<realm>"`, the name of an OpenID realm of that Proxmox cluster, and `"person_signin_hours"`
-(1 to 12, default 8). Without it the routes say `off`. **Reads only so far: every change is still made with the ops token.**
+(1 to 12, default 8). Without it the routes say `off`. **With it, every change on that cluster is made with the person's own ticket.**
 
 | Route | What |
 |---|---|
@@ -296,8 +296,22 @@ Every answer is `{"data": …, "fetched_at": <epoch s>, "stale": <bool>}`. `/met
 ## A person's own sign-in to Proxmox
 
 Per cluster in `clusters.json`: `"person_signin": "<realm>"`, the name of an OpenID realm in Proxmox, and `"person_signin_hours"` (1 to 12, default 8).
-Without `person_signin` the state says `off` and the other routes do nothing. It reads only: changes keep using the write token. Setting it up:
+Without `person_signin` the state says `off` and the other routes do nothing. With it, every change is made with the person's own ticket (below). Setting it up:
 [docs/INSTALL.md](../docs/INSTALL.md).
+
+**Changes on a cluster with `person_signin`:**
+
+- The request to Proxmox carries the ticket's cookie and `CSRFPreventionToken`, never `Authorization`. No ticket, an ended one or a 401: the change is not sent or
+  ends there, and is not retried with a token.
+- A changing route, for a person who may make the change here but has no good ticket: 409 `{"code": "pve_signin", "detail": "Sign in to Proxmox on <cluster> first"}`,
+  before the audit line, before any call and before an upload's body is read. Dry runs and checks that only read need no ticket.
+- Proxmox's 403 comes back as 403 `pve_forbidden`, "Your Proxmox account may not do this: <its text>".
+- A job keeps the person, never the ticket. A job has `mine` (the asker started it). Without a ticket a step is `waiting` ("Waits until <person> signs in to Proxmox"), goes on after that person signs in
+  again, and fails after 1 hour. Stop works while it waits.
+- `vncproxy`, `termproxy` and their websocket use the same ticket. The end of the ticket does not close an open console.
+- The ops token is sent only for the list in [docs/SECURITY.md](../docs/SECURITY.md) "What still uses the write token".
+- The audit lines of a change have `pve_user`. Activity and Tasks show a Proxmox task of `name@realm` as that person's, once.
+- One Proxmox account, one person: the first (issuer, id) to sign in as an account is kept in the state directory; another is refused.
 
 | Route | Who | What |
 |---|---|---|
@@ -306,7 +320,16 @@ Without `person_signin` the state says `off` and the other routes do nothing. It
 | `GET /api/v1/pve-signin/callback?code=…&state=…` (not under a cluster) | the person who began | `POST /access/openid/login` on the same endpoint; always 303 to the `back` that was kept |
 | `DELETE /api/v1/clusters/{cid}/pve-signin`, with the headers of a write | the person | forgets the ticket |
 
-The state is `{"data": {"mode": "off"|"on", "realm", "signed_in", "as", "since", "until", "problem", "rights"}, "fetched_at", "stale"}`. `rights` is a list of
+**Changes** on such a cluster (`app/pve_ops.py`, `_auth`):
+
+- Without a ticket a changing route answers 409 `{"error": "pve_signin", "code": "pve_signin", "detail"}` before the audit line, any request and an upload's body. Checks and plans need none.
+- Proxmox's 403 is 403 `pve_forbidden` with its words; its 401 ends the ticket and is 409 `pve_signin`. Nothing is sent again with the ops token.
+- The ops token is left for `TOKEN_READS`, and for `TOKEN_MAY` (taking back a firewall change, unlocking SDN) in Overvisor's own audit lines.
+- A job's step without a ticket is `waiting`, for at most an hour; it goes on when the same person signs in. `POST /api/v1/imports/{job_id}/stop` stops any job that waits so.
+- `mine` in a job, `pve_user` in an audit line. `state/pve-accounts.json` keeps which person each Proxmox account belongs to; only a person at the machine takes a line out.
+- A new changing route needs a line in `tests/personpve.cases.json` (`tests/test_personpve_sweep.py`).
+
+The state is `{"data": {"mode": "off"|"on", "realm", "signed_in", "as", "since", "until", "problem", "rights", "changes": "person"|null}, "fetched_at", "stale"}`. `rights` is a list of
 `{area, path, state: "all"|"some"|"none", missing}`, or null when not signed in or not readable (then `problem` says why).
 `all`: nothing is missing at the area's path and at every path below it that Proxmox lists. `missing` has at most 6 entries and then "and N more"; one that is
 missing below names its path ("VM.Allocate on /vms/200"). An area's path that is not in Proxmox's list is asked for by itself (`?path=`). A sign-in and a sign-out each
@@ -782,7 +805,7 @@ When a node had not answered and then answers without what was applied, as after
 ## Write routes (ACT-01)
 
 Admin only. Each one: checks the request (below), re-reads what it guards from Proxmox with the read token, writes the
-audit line, sends **one** request with the ops token, writes the result line, and drops the cached reads of that guest.
+audit line, sends **one** request with the ops token (with `person_signin`: the person's ticket), writes the result line, and drops the cached reads of that guest.
 Routes that start a Proxmox task answer **202** `{"upid", "node"}`; the UI follows the task through the task routes.
 Bodies are strict pydantic models (unknown keys, wrong types and coercions are 400); the formats come from apidoc
 (`docs/reference/pve-9.3.1-apidoc.js.gz`) and pve-common. Every format check matches the whole value
@@ -858,14 +881,14 @@ For every guest route under `/vms/…`: a container is 400 (it has its own route
 
 **Before any write route runs** (in this order, and before the body is parsed: a FastAPI dependency): `X-Overvisor-Intent: 1` header (403 `csrf`); `Origin`, when present,
 equals `OVERVISOR_ORIGIN` (403 `csrf`); admin role on this cluster (403 "Needs overvisor-admins", or "Needs admin on <cluster>": "Roles per cluster"); the ops token is configured
-(503 `writes_not_configured`); at most 30 writes a minute per user (429 `rate_limited`). Then the body (400). The body is at most 64 KB
+(503 `writes_not_configured`); with `person_signin`, the person has a ticket (409 `pve_signin`); at most 30 writes a minute per user (429 `rate_limited`). Then the body (400). The body is at most 64 KB
 (413; a chunked body is 411), as in the app nginx. These refusals are in the access log, not the audit log: nothing was
 attempted.
 
 **No retry after send.** The ops client tries the next endpoint only when the connection could not be made (connect
 error or connect timeout). Once the request may have reached Proxmox (read timeout 30 s, a dropped connection), it is
 not sent again: 504 `write_uncertain`, "check the task list before retrying". Writes are never cached. The one
-exception is a **401**: Proxmox refused the token, so it did nothing. The API then reads the token file again and
+exception is a **401** to the ops token (never to a person's ticket): Proxmox refused the token, so it did nothing. The API then reads the token file again and
 sends the request once more only if the file holds a different secret.
 
 **The ops token file is read before every request**, so a remint by `scripts/Set-OvervisorOpsToken.ps1` (which
@@ -874,7 +897,7 @@ restart. An empty or unreadable file keeps the secret in use. If the file was mi
 stay off (503) until it is restarted.
 
 **Proxmox refusals** come back as 502 `pve_refused` with Proxmox's message (clipped, token scrubbed) and its per-field
-`errors` if any.
+`errors` if any. With `person_signin` a 403 of Proxmox stays 403 `pve_forbidden` (above).
 
 ## Create, template, deploy (PROV-01)
 
@@ -1061,13 +1084,13 @@ Reads (viewer role; read token unless noted):
 - `refreshed`: `{at, ok}` of the last `aptupdate` task that ended; both null when there is none or it could not be read, `ok` null when it ended with warnings. A refresh outside Proxmox leaves no task.
 - `fetched_at` is that of the oldest part; `stale` is true when any part is.
 
-Writes (every one through the same gate as ACT-01's: intent header and Origin, admin, ops token, rate limit, before
+Writes (every one through the same gate as ACT-01's: intent header and Origin, admin, ops token, with `person_signin` a ticket, rate limit, before
 the body is read; then audited before and after; then the guard rails):
 
 | Route | Body | Proxmox | Guard rails |
 |---|---|---|---|
 | `POST /api/v1/vms/{node}/{vmid}/console` | none | `POST qemu/{vmid}/vncproxy websocket=1` at **that node's own endpoint** (vncproxy and vncwebsocket have no proxyto) | VM running; returns `{port, ticket, expires_in: 30}`: `ticket` is ours (32 random bytes), single use, bound to the user (their id), node, VMID and port. The vncticket and the VNC password stay in the API |
-| `WEBSOCKET /api/v1/vms/{node}/{vmid}/console/ws?port=&ticket=` | | `GET qemu/{vmid}/vncwebsocket` (wss, ops token, the node's endpoint, CA-verified) | peer, Origin, token, admin and ops token checked by the route itself (middleware does not run for websockets); exactly `port` and `ticket` in the query. The API does the VNC authentication with Proxmox (QEMU's password is the vncticket) and offers the browser RFB 3.8 security type None. Audited: "console opened", then "console closed" with the duration and who closed it. 30 min without keyboard or mouse input closes it (code 4000); a client message of an unknown RFB type closes it at once, unforwarded (code 4001) |
+| `WEBSOCKET /api/v1/vms/{node}/{vmid}/console/ws?port=&ticket=` | | `GET qemu/{vmid}/vncwebsocket` (wss, ops token or the person's ticket, the node's endpoint, CA-verified) | peer, Origin, token, admin and ops token checked by the route itself (middleware does not run for websockets); exactly `port` and `ticket` in the query. The API does the VNC authentication with Proxmox (QEMU's password is the vncticket) and offers the browser RFB 3.8 security type None. Audited: "console opened", then "console closed" with the duration and who closed it. 30 min without keyboard or mouse input closes it (code 4000); a client message of an unknown RFB type closes it at once, unforwarded (code 4001) |
 | `PUT /api/v1/nodes/{node}/maintenance` | `enable` | `PUT nodes/{node}/maintenance maintenance-mode=enable\|disable` | node online; enabling needs another online node outside maintenance (409 `no_target`) and no HA container that cannot move (409 `migrate_blocked` with `blockers`, `sids`) |
 | `POST /api/v1/nodes/{node}/power` | `command` reboot/shutdown, `confirm` (the node name), `ignore_ha?` | `POST nodes/{node}/status` | node online; the rest of the cluster keeps quorum (409 `quorum`); no started HA guest on it unless `ignore_ha`: outside maintenance 409 `ha_guests_running`, in maintenance until HA has moved them all 409 `still_moving` (both with `sids`). On an only node (`only_node` in the maintenance plan) the quorum check and the HA-guest check do not apply |
 | `POST /api/v1/cluster/ha/resources` | `sid` (`vm:<id>` or `ct:<id>`), `state` started/stopped/disabled/ignored, `max_restart`, `max_relocate` (0–10), `failback`, `auto_rebalance`, `comment`, `confirm?`, `restart?` | `POST cluster/ha/resources` | the guest exists, is what `sid` says and not a template, not HA-managed yet; `ct:` in this route and the next ones: the guard of "Container actions" (409 `not_managed`), also for each `ct:` in a rule; `state` stopped/disabled on a running VM: `confirm` = its current name; "Restarts" below, as for the three next routes |
@@ -1425,6 +1448,8 @@ Status codes:
 | 404 | `not_found` | No such guest on that node; "unknown cluster": no such cluster, or none on which this person has a role. |
 | 405 | | A method other than GET, POST, PUT or DELETE (the app nginx answers it first). |
 | 409 | `moved`, `confirm_mismatch`, `protected`, `migrate_blocked` | Write guard rails. |
+| 403 | `pve_forbidden` | With `person_signin`: Proxmox refused the person's account. |
+| 409 | `pve_signin` | A change on a cluster with `person_signin` without a good ticket. |
 | 409 | `busy` | This container template is being downloaded on that node already. |
 | 409 | `not_managed`, `wrong_state`, `state_unknown`, `template`, `restart_required`, `ha_ignored`, `container_rule`, `full_required`, `snapshot_required`, `id_taken`, `id_is_vm`, `other_guest`, `container_backup`, `conflict`, `slot_in_use`, `idmap`, `has_snapshots`, `not_pending` | The same for containers ("Container actions"). |
 | 411, 413 | `length_required`, `too_large` | Chunked body; body over 64 KB. |

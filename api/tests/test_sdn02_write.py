@@ -565,3 +565,10 @@ def test_a_nodes_network_changes_during_the_apply(lab, upstream):
     r = lab.go("POST", "/apply", {"digest": d, "confirm": "acme-lab"})
     assert r.json()["error"] == "changed" and "node3" in r.json()["detail"] and not any(m == "PUT" for m, _, _ in lab.px.writes) and lab.px.lock is None
 
+
+
+def test_a_zone_that_nothing_uses_is_deleted(lab):
+    assert lab.new("/zones", id="more", type="vlan", values={"nodes": None, "mtu": None, "bridge": "vmbr1"}).status_code == 200
+    r = lab.go("DELETE", "/zones/more", {"digest": lab.digest()})
+    assert r.status_code == 200, r.text
+    assert "more" not in lab.px.then.zones

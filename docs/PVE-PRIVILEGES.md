@@ -58,8 +58,24 @@ A role on a path grants all of its privileges there, so the token's effective li
 
 Optional ([INSTALL.md](INSTALL.md) "Each person's own sign-in to Proxmox"). **Overvisor's tokens need no new privilege**: the API begins and ends the
 sign-in without a token, and reads the person's rights (`GET /access/permissions`) and renews with the person's own ticket. The people get theirs through a
-group `<group id>-<realm>`, with the same roles on the same paths as `overvisor-ops@pve`, and nothing more. In this version changes are still made with the
-write token.
+group `<group id>-<realm>`, with the same roles on the same paths as `overvisor-ops@pve`, and nothing more.
+
+On such a cluster every change and console uses **the person's ticket**, not the write token. Where this file says that a change uses the "ops" token, the
+same privilege is then checked for the person.
+
+### What the write token still needs on such a cluster
+
+**Do not take the others away yet.** The token keeps every privilege in this file. Cutting it down is a later version; until then you also need them to go back.
+This table only says what it is still used for.
+
+| Still sent with the write token | Privilege | ACL path |
+|---|---|---|
+| (a) taking back a firewall change that locked a node out | Sys.Modify | `/` |
+| (a) releasing SDN's lock (only with `OvervisorSdn`) | SDN.Allocate | `/sdn` |
+| (b) what backups hold | VM.Backup; Datastore.AllocateSpace | `/vms/{vmid}`; `/storage/<backup storage>` |
+| (b) the check before a migration | VM.Migrate | `/vms/{vmid}` |
+| (b) can a node reach the other cluster (before a move) | Sys.AccessNetwork | `/nodes/{node}` |
+| (c) `target-endpoint` of a move | not the write token: the target's incoming token, with its own roles ("Moving a VM to another cluster") | on the target |
 
 ## ACT-01 routes
 

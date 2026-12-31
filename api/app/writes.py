@@ -38,7 +38,7 @@ from .config import Settings
 from .ctstate import TASKS_TTL, CtStates
 from .pve import UPID_RE, PveClient, PveHttpError, PveUnauthorized, PveUnreachable
 from .inputs import CONTROL_BUT_LINES_RE, CONTROL_RE, DNS_LABEL, DNS_NAME_RE, text_problem  # noqa: F401 (re-exported)
-from .pve_ops import PveOpsClient, PveWriteRefused, PveWriteUncertain
+from .pve_ops import PersonRefused, PveOpsClient, PveWriteRefused, PveWriteUncertain
 
 # pve-common PVE::JSONSchema formats (not defined in apidoc, which only names them).
 CONFIGID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]+\Z")  # pve-configid: snapshot names
@@ -355,6 +355,21 @@ class WriteContext:
     ha_moves: Any = None  # LXC-01: app/hamoves.py's HaMoves, set by app/ha.py's register(): what HA moves when a guest starts, stops or goes
     roles: Any = None  # app/clusters.py's Roles, for what one cluster's answer says about another; app/main.py always passes it
     ha_add: Any = None  # LXC-01: app/ha.py's checks and call that put a guest into HA, set by its register()
+    signins: Any = None  # app/personpve.py's SignIns, only where changes are made with each person's own account in Proxmox
+    realm: str = ""  # of those accounts
+
+    def pve_user(self, oid: str) -> str:
+        """The person's own account in Proxmox, for the audit's line; empty where the ops token makes the changes."""
+        return self.signins.user(oid, self.cluster_id) if self.signins is not None else ""
+
+    def person_of(self, task: dict) -> str | None:
+        """Whose a task of Proxmox is that a person's own account runs."""
+        user = task.get("user")
+        return user.removesuffix(f"@{self.realm}") if self.realm and isinstance(user, str) and user.endswith(f"@{self.realm}") else None
+
+    def by_overvisor(self, user: Any, upid: Any) -> bool:
+        """Was it started here? With the ops token always; with a person's own account when the audit log names the task."""
+        return user == self.settings.ops_token_id or self.signins is not None and upid in self.upid_users
 
 
 @dataclass
@@ -362,6 +377,7 @@ class WriteHelpers:
     """What register() hands to the routes of later orders (PROV-01: app/prov.py; OPS-01: app/ops01.py), so they use
     the same gates, guard rails and audited path instead of their own."""
     write_gate: Callable[[Request], Awaitable[Identity]]
+    own_gate: Callable[[Request], Awaitable[Identity]]  # the same for a route that changes only what is Overvisor's own: it needs no sign-in to Proxmox
     check_gate: Callable[[Request], Awaitable[Identity]]
     audited: Callable[..., Awaitable[JSONResponse]]
     guest: Callable[[str, int], Awaitable[dict]]
@@ -397,6 +413,12 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         if e.errors:
             body["errors"] = e.errors
         return JSONResponse(body, status_code=502)
+
+    @app.exception_handler(PersonRefused)
+    async def _person_refused(_r, e: PersonRefused):
+        if e.status == 403:
+            return JSONResponse({"error": "pve_forbidden", "upstream_status": 403, "detail": e.detail, **e.more}, status_code=403)
+        return JSONResponse({"error": "pve_signin", "code": "pve_signin", "detail": e.detail, **e.more}, status_code=409)
 
     @app.exception_handler(PveWriteUncertain)
     async def _uncertain(_r, e: PveWriteUncertain):
@@ -438,6 +460,12 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
 
     async def write_gate(request: Request) -> Identity:
         """The dependency every write route declares: runs before FastAPI parses the body (L3 of the review)."""
+        who = gate_write(request)
+        if ctx.signins is not None:
+            await ctx.signins.need(who, ctx.cluster_id)
+        return who
+
+    async def own_gate(request: Request) -> Identity:
         return gate_write(request)
 
     async def check_gate(request: Request) -> Identity:
@@ -493,7 +521,8 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         """extra: more for the result line, whatever its status; `run` may fill it (FW-01: the lockout guard's verdict)."""
         route = getattr(request.scope.get("route"), "path", request.url.path)
         record = ctx.auditor.begin(user=who.user, oid=who.oid, role_from=who.role_from, route=route, method=request.method, target=target,
-                                   params=params)  # raises AuditError → 500, before anything reaches Proxmox
+                                   params=params, pve_user=ctx.pve_user(who.oid))  # raises AuditError → 500, before anything reaches Proxmox
+        record.groups = who.groups
         try:
             status, body = await run(record)
         except WriteRefused as e:
@@ -508,6 +537,9 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             raise
         except PveWriteUncertain as e:
             record.finish(504, error="sent, no answer" if e.status is None else f"Proxmox {e.status}: outcome not known", extra=extra)
+            raise
+        except PersonRefused as e:
+            record.finish(409 if e.status == 401 else 403, error=e.detail, extra=extra)
             raise
         except PveUnauthorized as e:
             record.finish(502, error=f"Proxmox {e.status}: token refused", extra=extra)
@@ -752,9 +784,11 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
     def shape(t: dict) -> dict:
         upid = t.get("upid")
         out = {k: t.get(k) for k in ("upid", "node", "type", "id", "user", "starttime", "endtime", "status") if k in t}
-        out["overvisor"] = t.get("user") == s.ops_token_id
+        out["overvisor"] = ctx.by_overvisor(t.get("user"), upid)
         if isinstance(upid, str) and upid in ctx.upid_users:
             out["by"] = ctx.upid_users[upid]
+        elif person := ctx.person_of(t):
+            out["by"] = person
         return out
 
     def note_done(t: dict) -> None:
@@ -805,7 +839,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
     @app.delete("/api/v1/tasks/{node}/{upid}")
     async def task_stop(request: Request, node: str, upid: str, who: Identity = Depends(write_gate)):
         node = check_upid(node, upid)
-        if upid.split(":")[7] != s.ops_token_id:
+        if not ctx.by_overvisor(upid.split(":")[7], upid) and upid.split(":")[7] != (ctx.pve_user(who.oid) or None):
             raise WriteRefused(403, "forbidden", "Only tasks that Overvisor started can be stopped here")
 
         async def run(rec):
@@ -827,7 +861,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         rows = ctx.auditor.read(limit=limit, before=before)
         return {"data": rows, "next_before": rows[-1]["time"] if len(rows) == limit else None}
 
-    return WriteHelpers(write_gate=write_gate, check_gate=check_gate, audited=audited, guest=guest,
+    return WriteHelpers(write_gate=write_gate, own_gate=own_gate, check_gate=check_gate, audited=audited, guest=guest,
                         fresh_resources=fresh_resources, config=config, confirm_name=confirm_name,
                         task_answer=task_answer, invalidate_guest=invalidate_guest, path_vm=path_vm, identity=identity, writes_reason=writes_reason, ctx=ctx)
 

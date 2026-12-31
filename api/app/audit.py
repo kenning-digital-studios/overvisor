@@ -52,6 +52,8 @@ class AuditRecord:
     base: dict
     finished: bool = False
     upids: list[str] = field(default_factory=list)
+    itself: bool = False  # Overvisor's own doing, not a person's: only app code says so, never a name or an id
+    groups: frozenset[str] | None = field(default=None, repr=False)  # the person's when they asked, for app/personpve.py; in no line
 
     def checked(self, facts: dict) -> None:
         """FW-01 phase 4: a line between the two others, with what the change was judged by. Raises AuditError: then the change must not happen."""
@@ -167,14 +169,15 @@ class Auditor:
         audit_log.info(line.rstrip("\n"))
 
     def begin(self, *, user: str, oid: str, route: str, method: str, target: dict, params: dict | None,
-              role_from: str = "") -> AuditRecord:
-        """Write the "attempt" line. Raises AuditError if it cannot be written. role_from: Identity.role_from."""
+              role_from: str = "", pve_user: str = "", itself: bool = False) -> AuditRecord:
+        """Write the "attempt" line. Raises AuditError if it cannot be written. role_from: Identity.role_from. pve_user: the person's own account in
+        Proxmox (name@realm), where changes are made with it."""
         rid = f"{int(self.wall() * 1000):x}-{next(self._seq)}"
         base = {"id": rid, **({"cluster": self.cluster} if self.cluster else {}), "user": user, "oid": oid,
-                **({"iss": self.issuer} if self.issuer else {}), **({"role_from": role_from} if role_from else {}), "method": method, "route": route, "target": target,
+                **({"iss": self.issuer} if self.issuer else {}), **({"role_from": role_from} if role_from else {}), **({"pve_user": pve_user} if pve_user else {}), "method": method, "route": route, "target": target,
                 "params": redact(params or {})}
         self._write({**base, "phase": "attempt", "time": self._now_iso()})
-        return AuditRecord(self, rid, base)
+        return AuditRecord(self, rid, base, itself=itself)
 
     def read(self, limit: int = 100, before: str | None = None) -> list[dict]:
         """Newest first. `before` is an ISO time: only lines strictly older. Malformed lines are skipped. The error of a

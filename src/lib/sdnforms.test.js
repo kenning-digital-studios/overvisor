@@ -213,10 +213,16 @@ describe('the answers', () => {
     const own = found(['sdnwrite.py', 'netreads.py', 'netwrite.py', 'netwatch.py'], /WriteRefused\(\s*\d+,\s*"([a-z_]+)"/g)
     expect(['changed', 'locked', 'lock_unknown', 'state_failed', 'staged_differs', 'busy', 'not_waiting', 'confirm_mismatch', 'sdn_config_off', 'sdn_privilege', 'writes_not_configured'].filter((c) => !own.includes(c))).toEqual([])
     const general = found(['main.py', 'writes.py'], /"error": "([a-z_]+)"/g)
-    expect(['pve_refused', 'write_uncertain', 'audit_failed', 'cluster_unreachable', 'pve_error', 'pve_unauthorized', 'unauthenticated', 'forbidden'].filter((c) => !general.includes(c))).toEqual([])
+    expect(['pve_refused', 'write_uncertain', 'audit_failed', 'cluster_unreachable', 'pve_error', 'pve_unauthorized', 'unauthenticated', 'forbidden', 'pve_signin', 'pve_forbidden'].filter((c) => !general.includes(c))).toEqual([])
     // `refused` has its rows, each with a word of its own; the others are of other routes: a container, an upload, the start of the API
     const not = ['refused', 'container_no_answer', 'too_large', 'length_required', 'duplicate_cluster']
     expect([...own, ...general].filter((c) => !wordOf(c) && !not.includes(c))).toEqual([])
+    // the two of changes under the person's own account: the API's sentence follows the word, and nothing was changed
+    const { refused_no_signin: ask, refused_by_proxmox: no } = JSON.parse(readFileSync(join(root, 'api/tests/personpve.changes.example.json'), 'utf8'))
+    for (const [{ status, body }, word] of [[ask, 'Sign-in to Proxmox needed'], [no, 'Your Proxmox account may not']]) {
+      const e = Object.assign(new Error(body.detail), { code: body.error, status, body })
+      expect([wordOf(body.error), refusal(e), outcomeOf(e)]).toEqual([word, [{ code: body.error, text: body.detail }], 'no'])
+    }
   })
   it('a lock that Overvisor still holds: from any answer, with the command, and never made up', () => {
     expect(lockLeft({ ok: true, lock_left: 'Not released.', lock_command: 'pvesh x' })).toEqual({ text: 'Not released.', command: 'pvesh x' })

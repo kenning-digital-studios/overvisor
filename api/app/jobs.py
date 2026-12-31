@@ -17,6 +17,8 @@ chain in the background and the UI follows the job: `GET /api/v1/jobs/{id}`, one
   shown as they were, a running one as "interrupted": nothing resumes it.
 - A person can stop an import of several VMs (app/imports.py): `source.stopped_by`. If nothing in it failed, the job ends as "stopped".
   It is saved as "failed", because an older API and its page do not know the word; reading it again makes it "stopped" from `source`.
+- Where changes are made with each person's own account in Proxmox, a job keeps who it is for (their id and groups) and never the ticket. A step without a good
+  sign-in is `waiting` (app/prov.py), and is saved as "running".
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ ENDED = frozenset({"ok", "warnings", "failed", "skipped", "interrupted"})
 class Step:
     key: str  # clone | configure | resize | ha | start | create | template | check
     label: str
-    status: str = "pending"  # pending | running | ok | warnings | failed | skipped | interrupted
+    status: str = "pending"  # pending | running | waiting (for a sign-in to Proxmox) | ok | warnings | failed | skipped | interrupted
     upid: str | None = None
     node: str | None = None
     detail: str | None = None
@@ -53,6 +55,15 @@ class Chain:
     node: str
     steps: list[Step]
     status: str = "pending"
+    guest = None  # app/prov.py `keep`: which guest it is about. No annotation, so no field: in no answer and in no file
+
+    @property
+    def waits(self) -> bool:
+        return any(s.status == "waiting" for s in self.steps)
+
+    def after_failure(self) -> str:
+        """A chain that a person stopped while it waited has no step that failed."""
+        return "failed" if any(s.status in ("failed", "interrupted") for s in self.steps) or not any(s.status == "skipped" for s in self.steps) else "skipped"
 
 
 @dataclass
@@ -70,17 +81,22 @@ class Job:
     source: dict = field(default_factory=dict)  # {"vmid": 901, "node": "node4", "name": …} for deploy
     shown: str = ""  # OIDC-01: the name for other people (Identity.shown), when it is not `user`
     role_from: str = ""  # Identity.role_from, for the audit lines of the later steps; in memory only
+    groups: tuple[str, ...] = ()  # the person's at the start; in memory only
 
     def public(self) -> dict:
         d = asdict(self)
         d.pop("oid", None)
         d.pop("role_from")
+        d.pop("groups")
         d["user"] = d.pop("shown") or d["user"]
         return d
 
     def saved(self) -> dict:
         d = asdict(self)
         d.pop("role_from")
+        d.pop("groups")
+        for s in (s for c in d["chains"] for s in c["steps"] if s["status"] == "waiting"):  # as below: an older API does not know the word
+            s["status"] = "running"
         if not self.shown:  # an API from before OIDC-01 (after a rollback) refuses a field it does not know
             d.pop("shown")
         if self.status == "stopped":  # as above: an older page would call it "Waiting"
@@ -116,6 +132,7 @@ class JobRunner:
         self.task_timeout = task_timeout
         self.read_status = read_status
         self.sleep = sleep
+        self.tend: Callable[[], Awaitable[None]] | None = None  # app/prov.py: keeps the sign-ins of the people whose jobs run
         self.jobs: dict[str, Job] = {}
         self._running: set[asyncio.Task] = set()
         self.noticed: dict[str, float] = {}  # the jobs found interrupted at this start -> when; in memory only
@@ -139,9 +156,9 @@ class JobRunner:
     # ---- bookkeeping ----
 
     def new(self, *, kind: str, title: str, user: str, oid: str, chains: list[Chain], source: dict | None = None,
-            shown: str = "", role_from: str = "") -> Job:
+            shown: str = "", role_from: str = "", groups: frozenset[str] = frozenset()) -> Job:
         job = Job(id=secrets.token_hex(8), kind=kind, title=title, user=user, oid=oid, node=chains[0].node if chains else "",
-                  created=self.wall(), chains=chains, source=source or {}, shown=shown if shown != user else "", role_from=role_from)
+                  created=self.wall(), chains=chains, source=source or {}, shown=shown if shown != user else "", role_from=role_from, groups=tuple(groups))
         self.jobs[job.id] = job
         self.save()
         return job
@@ -185,6 +202,9 @@ class JobRunner:
         t.add_done_callback(self._running.discard)
 
     def finish(self, job: Job) -> None:
+        if "stopped_by" in job.source:
+            for c in job.chains:
+                c.status = c.after_failure() if c.status == "failed" else c.status
         states = [c.status for c in job.chains]
         job.status = ("stopped" if job.stopped() else "failed" if any(s in ("failed", "skipped", "interrupted") for s in states)
                       else "warnings" if "warnings" in states else "ok")
@@ -198,6 +218,8 @@ class JobRunner:
         nobody can say how it is."""
         waited = 0.0
         while True:
+            if self.tend is not None:
+                await self.tend()
             try:
                 st = await self.read_status(node, upid)
             except Exception as e:  # noqa: BLE001 - a read that fails is tried again until the timeout

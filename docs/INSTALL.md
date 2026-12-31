@@ -614,14 +614,15 @@ Delete the application at the sign-in provider. Keep or delete `/etc/overvisor` 
 
 ## Each person's own sign-in to Proxmox (optional)
 
-On a cluster that has this, a person also signs in to **Proxmox** as themselves, through your sign-in provider, from the cluster page. The card
-**Proxmox account** shows their rights there. **In this version that only reads: changes are still made with Overvisor's own account.** Nothing else
-changes, and it can be undone. It is made for Proxmox VE 9.3 and was tried with Entra ID; another provider has not been tried.
+On a cluster that has this, a person also signs in to **Proxmox** as themselves, through your sign-in provider. **Every change on that cluster is then made
+with their own account**: Proxmox checks their rights and names them in its task log. The card **Proxmox account** shows their rights there. Clusters without
+it do not change. It can be undone. Overvisor's write token stays and keeps its rights: **do not cut them down yet** ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)). It is made for Proxmox VE 9.3 and was tried with Entra ID; another provider has not been tried.
 
 **Before you start**
 
 - The cluster is in `clusters.json`. A cluster that is set up in `.env` has to move there first (`docs/DEPLOY.md` §18).
 - Changes are on ("Turning on changes" above): the person's group gets the roles that `overvisor-ops@pve` has.
+- Every group that is admin of this cluster in Overvisor (also one named only in `access`) needs its own Proxmox group, as in point 3 of "In Proxmox".
 - **Every node** reaches the provider on 443 (Entra: `login.microsoftonline.com` and `graph.microsoft.com`). Proxmox itself talks to it.
 - A person's Proxmox name will be `<sign-in name>@<realm>`, for example `admin@acme.example@entra`: the provider's `preferred_username`, then the realm.
   Proxmox allows 64 characters for all of it, and no space, colon or slash.
@@ -706,6 +707,8 @@ As root on one node of the cluster; all of it counts for the whole cluster.
 
 ### 3. In Overvisor (agent can do this)
 
+**From the restart on, nobody can change anything on this cluster without the Proxmox sign-in.** So finish points 1 and 2 first, and tell your people.
+
 Add to that cluster's entry in `/etc/overvisor/clusters.json`:
 
 ```json
@@ -730,16 +733,46 @@ cd /opt/overvisor && docker compose up -d --force-recreate overvisor-api
 A failed sign-in says only "authentication failure", also for a disabled user. Look at: the secret and its expiry date, the client id, the assignment and
 consent at the provider, whether the user is enabled in Proxmox, and whether every node reaches the provider.
 
+### Check the changes (Person)
+
+Use a test guest that may be stopped.
+
+1. Sign out of Proxmox on the card. Press a button that changes something. Overvisor asks you to sign in to Proxmox, and nothing is sent.
+2. Sign in, then start or stop the test guest.
+3. In Proxmox's task log the task's user is `<your sign-in name>@<realm>`, not `overvisor-ops@pve!console`.
+4. Open its console. Make one more change in each area you use (storage, HA, firewall). A refusal starts with "Your Proxmox account may not do this".
+
+### What people see
+
+- A bar on every page of the cluster: "Changes on <cluster> need your Proxmox sign-in", with **Sign in to Proxmox**.
+- The sign-in opens in a small window that closes itself. What you have typed stays. If the browser blocks the window, the page says so and offers to go
+  to the sign-in with the whole page.
+- A change without a sign-in asks for it at that place. Afterwards press the button again: nothing is sent by itself.
+- A job can show **Waiting**: it waits for the sign-in of the person who started it, up to 1 hour.
+- A refusal of Proxmox is shown in its own words.
+
+### Limits
+
+- A task that the shared account started before cannot be stopped by a person without `Sys.Modify` on the node. Stop it in Proxmox as `root@pam`.
+- A person who loses rights in the middle of a job gets a failed step.
+- Buttons are not yet hidden by Proxmox's rights. A button can be there and Proxmox can still refuse.
+- After an update to the version that does this, everybody is asked to sign in on clusters that already had the setting.
+- A move to another cluster needs a sign-in on this cluster only. What happens on the target is done with the target's incoming token.
+
 ### The way in when the provider is down (Person)
 
 `root@pam` stays, on Proxmox's own page; Overvisor never uses it. Overvisor itself signs in through the provider, so this is your way in then. Test it
 **before** you rely on anything else, and again from time to time: open `https://<node>:8006` in a private window and sign in as `root` with the realm
 **Linux PAM standard authentication**, the password and the second factor. Keep both somewhere that does not need the same provider to open.
 
+It is also your way in when the provider works but **the nodes cannot reach it**: Proxmox itself asks the provider at each sign-in, so nobody can sign in to
+Proxmox anew then, and Overvisor sends no change for a person without a sign-in, not even turning the firewall off. A sign-in that is still good keeps working
+until its end.
+
 ### Undo
 
-1. Take `person_signin` and `person_signin_hours` out of `clusters.json` and run the `docker compose` line above. The card is gone, and the
-   sign-ins that the API held are forgotten.
+1. Take `person_signin` and `person_signin_hours` out of `clusters.json` and run the `docker compose` line above. The card is gone, the sign-ins that the
+   API held are forgotten, and changes are made with Overvisor's own account again. That needs `overvisor-ops@pve` with its permissions.
 2. As root on one node, the permissions first, then the users of the realm, the group and the realm:
 
    ```bash

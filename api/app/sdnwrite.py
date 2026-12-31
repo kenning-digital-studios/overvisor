@@ -34,6 +34,7 @@ from fastapi import Depends, FastAPI, Request
 from pydantic import AfterValidator, Field
 
 from . import netcarry, netguard, netreads, netstate, netwatch, netwrite, pve_ops, sdnguard, sdnmodel, sdnstate
+from .audit import AuditError
 from .auth import Identity
 from .fwguard import NODE_RE
 from .fwview import VNET_RE, error_word
@@ -43,7 +44,7 @@ from .netcarry import natural
 from .netreads import FIREWALL, Everything, body_of
 from .netwrite import SHORTEST, Applied, Confirmed, Digest, Remove, Shape, invalid, parse
 from .pve import UPID_RE, PveError, PveHttpError, PveUnauthorized, PveUnreachable
-from .pve_ops import SDN_ID, SDN_TOKEN, PveWriteRefused, PveWriteUncertain
+from .pve_ops import SDN_ID, SDN_TOKEN, PersonRefused, PveWriteRefused, PveWriteUncertain
 from .sdnguard import row
 from .sdnmodel import Obj, Side
 from .state import StateError
@@ -356,7 +357,19 @@ class Lock:
         return token
 
     async def release(self, rec: Any, token: str, tries: int = TRIES) -> str | None:
-        """None: it is released, or is not Overvisor's any more. Else what to say; then it is tried again in the background."""
+        """None: it is released, or is not Overvisor's any more. Else what to say; then it is tried again in the background.
+        Where changes are made with each person's own account, Overvisor itself releases it: it must work when that account's sign-in has ended meanwhile."""
+        if self.k.helpers.ctx.signins is None or rec.itself:
+            return await self._release(rec, token, tries)
+        try:
+            own = self.k.auditor.begin(user=BY_ITSELF, oid=BY_ITSELF, route="sdn_unlock", method="TASK", target={"sdn": self.k.cluster, "for": rec.base["user"]}, params=None, itself=True)
+        except AuditError:
+            return await self._release(None, token, 0)  # nothing is sent without its line: the tries in the background go on
+        stays = await self._release(own, token, tries)
+        own.finish(200 if stays is None else 502, error=stays)
+        return stays
+
+    async def _release(self, rec: Any, token: str, tries: int) -> str | None:
         for i in range(tries):
             if i:
                 await self.k.sleep(0.5 * i)
@@ -389,7 +402,7 @@ class Lock:
             if token is None:
                 return
             if self.rec is None:
-                self.rec = self.k.auditor.begin(user=BY_ITSELF, oid=BY_ITSELF, route="sdn_unlock", method="TASK", target={"sdn": self.k.cluster}, params=None)
+                self.rec = self.k.auditor.begin(user=BY_ITSELF, oid=BY_ITSELF, route="sdn_unlock", method="TASK", target={"sdn": self.k.cluster}, params=None, itself=True)
             if await self.release(self.rec, token, 1) is None:
                 self.done(200)
 
@@ -511,6 +524,8 @@ def register(app: FastAPI, k: Kit) -> Lock:
     async def send(call: Callable[[], Awaitable[Any]]) -> Any:
         try:
             return await call()
+        except PersonRefused:
+            raise
         except PveUnauthorized as e:
             if e.status != 403:
                 raise

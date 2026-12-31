@@ -37,7 +37,7 @@ from .jobs import Chain, Step, StepFailed, phase_of
 from .prov import (JOB_ID_RE, LINKED_IF_QCOW2, MIB, OSTYPES, CreateBody, _label, _pool, _storage, choose_node, create_params, gib,
                    needs_virtio_drivers)
 from .pve import PveError, PveHttpError, PveNoAnswer, PveUnauthorized
-from .pve_ops import PROXY_LOST, PveWriteRefused, PveWriteUncertain
+from .pve_ops import PROXY_LOST, PersonRefused, PveWriteRefused, PveWriteUncertain
 from .writes import NODE_RE, Strict, WriteRefused, check_tags
 
 VOLID_MAX = 1024
@@ -661,11 +661,13 @@ def register(app: FastAPI, o, prov) -> None:
             except PveWriteRefused as e:
                 if e.status in PROXY_LOST:
                     raise PveWriteUncertain("Proxmox's proxy lost the node: the import may have begun", e.status) from None
-                if esxi and "missing privileges" in " ".join((e.message, *e.errors.values())).lower():  # how Proxmox may say it for a disk without an owner
+                if esxi and o.ctx.signins is None and "missing privileges" in " ".join((e.message, *e.errors.values())).lower():  # how Proxmox may say it for a disk without an owner
                     raise not_allowed(e.status) from None
                 raise
         except PveWriteUncertain as e:
             e.note = f"It was the import as VM {vmid} on {node}, which may be running now."
+            raise
+        except PersonRefused:
             raise
         except PveUnauthorized as e:
             raise not_allowed(e.status) from None
@@ -681,7 +683,7 @@ def register(app: FastAPI, o, prov) -> None:
             node, vmid = made["node"], made["vmid"]
             rec.base["target"] = {**rec.base["target"], "vmid": vmid}  # before the call: it may end without an answer
             status, answer = await send(rec, body, made)
-            job = runner.new(kind="import", title=f"Import {body.name}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid,
+            job = runner.new(kind="import", title=f"Import {body.name}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, groups=who.groups,
                              chains=[Chain(vmid=vmid, name=body.name, node=node, steps=[Step("import", f"Import as VM {vmid}")])])
             rec.base["target"] = {**rec.base["target"], "job": job.id}
 
@@ -705,7 +707,7 @@ def register(app: FastAPI, o, prov) -> None:
                 raise WriteRefused(400, "bad_request", f"{first.storage} is no ESXi host: import files one by one")
             made = await plan(items, batch=True)
             vms = [{"vmid": m["vmid"], "name": x.name, "node": m["node"], "warnings": m["warnings"]} for x, m in zip(items, made)]
-            job = runner.new(kind="import", title=f"Import {len(vms)} VM{'' if len(vms) == 1 else 's'} from {first.storage}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid,
+            job = runner.new(kind="import", title=f"Import {len(vms)} VM{'' if len(vms) == 1 else 's'} from {first.storage}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, groups=who.groups,
                              chains=[Chain(vmid=v["vmid"], name=v["name"], node=v["node"], steps=[Step("import", f"Import as VM {v['vmid']}")]) for v in vms])
             rec.base["target"] = {**rec.base["target"], "vmids": [v["vmid"] for v in vms], "job": job.id}
             fixed = [x.model_copy(update={"vmid": v["vmid"]}) for x, v in zip(items, vms)]
@@ -738,7 +740,7 @@ def register(app: FastAPI, o, prov) -> None:
                 upid = await p.step_run(job, chain, chain.steps[0], "POST", chain.node, body.audit_params(), "/api/v1/imports/batch", lambda rec, b=body: one(rec, b), wait=False)
                 ended = await follow(chain, upid, targets_of(body))
             except StepFailed:
-                chain.status = "failed"
+                chain.status = chain.after_failure()
             runner.save()
         if job.stopped():
             done = sum(c.status in ("ok", "warnings") for c in job.chains)
@@ -750,15 +752,15 @@ def register(app: FastAPI, o, prov) -> None:
         runner.save()
 
     @app.post("/api/v1/imports/{job_id}/stop")
-    async def import_stop(request: Request, job_id: str, who: Identity = Depends(kit.write_gate)):
+    async def import_stop(request: Request, job_id: str, who: Identity = Depends(kit.own_gate)):
         if not JOB_ID_RE.fullmatch(job_id):
             raise WriteRefused(400, "bad_request", "not a job id")
 
         async def run(rec):
             job = runner.get(job_id)
-            if job is None or job.kind != "import":
+            if job is None or job.kind != "import" and not any(c.waits for c in job.chains):  # any job can be stopped while it waits for a sign-in
                 raise WriteRefused(404, "not_found", "No such import")
-            waiting = [c for c in job.chains if c.status == "pending"] if job.status == "running" else []
+            waiting = [c for c in job.chains if c.status == "pending" or c.waits] if job.status == "running" else []
             if not waiting:
                 raise WriteRefused(409, "nothing_to_stop", "No VM of this import is waiting any more: the one that runs goes on")
             job.source["stopped_by"] = who.shown

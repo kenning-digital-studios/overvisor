@@ -32,6 +32,7 @@ KEY_ID_RE = re.compile(r"^[0-9a-f]{12}\Z")
 MAX_KEYS_PER_USER = 20
 MAX_JOBS = 100
 MAX_MOVES = 200
+PVE_ACCOUNTS = "pve-accounts.json"
 
 
 class StateError(Exception):
@@ -126,6 +127,23 @@ class StateStore:
 
     def save_moves(self, cluster: str, rows: list[dict]) -> None:
         self._write(f"moves-{cluster}.json", rows[-MAX_MOVES:])
+
+    # ---- whose a Proxmox account is (app/personpve.py): {cluster: {name@realm: [issuer, the person's id]}} ----
+
+    def pve_accounts(self) -> dict[str, dict[str, list[str]]]:
+        """No file: nobody has signed in yet. One that cannot be read or understood is an error: it would let somebody else have an account."""
+        try:
+            got = json.loads((self.dir / PVE_ACCOUNTS).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as e:
+            raise StateError(f"{PVE_ACCOUNTS} cannot be read ({type(e).__name__})") from None
+        if not isinstance(got, dict) or not all(isinstance(m, dict) and all(isinstance(o, list) and len(o) == 2 and all(isinstance(x, str) for x in o) for o in m.values()) for m in got.values()):
+            raise StateError(f"{PVE_ACCOUNTS} is not understood")
+        return got
+
+    def save_pve_accounts(self, accounts: dict[str, dict[str, list[str]]]) -> None:
+        self._write(PVE_ACCOUNTS, accounts)
 
     # ---- SSH keys ----
 

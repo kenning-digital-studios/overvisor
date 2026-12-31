@@ -115,8 +115,11 @@ def test_personpve_calls_four_fixed_paths():
     from app import personpve
     assert (personpve.AUTH_URL, personpve.LOGIN, personpve.TICKET, personpve.PERMISSIONS) == ("/access/openid/auth-url", "/access/openid/login", "/access/ticket", "/access/permissions")
     assert "PveClient" not in src and "PveOpsClient" not in src and "read_token" not in src
-    # nothing else asks for a person's ticket yet
-    assert [p.name for p in _py_sources() if "signins.ticket(" in p.read_text()] == []
+    # who asks for a person's ticket: the gate of every change, the console's websocket, a job's step, and the one place that sends
+    asks = {(p.name, m) for p in _py_sources() for m in re.findall(r"signins\.(need|usable|of|ticket)\(", p.read_text())}
+    assert asks == {("writes.py", "need"), ("console.py", "need"), ("prov.py", "usable"), ("pve_ops.py", "of")}
+    ops = (API / "app" / "pve_ops.py").read_text()
+    assert ops.count("self.__auth()") == 2 and ops.count("PVEAuthCookie") == 1 and ops.count("await self._auth(") == 2  # one place puts the token or the ticket on
 
 
 def test_only_the_six_http_modules_use_httpx():
@@ -402,7 +405,7 @@ def test_every_route_that_changes_a_network_has_its_gate(settings):
     gates = {(r.path, tuple(sorted(r.methods))): [d.call.__name__ for d in r.dependant.dependencies] for r in all_routes(app) if hasattr(r, "methods") and (r.path, tuple(sorted(r.methods))) in NET02 | SDN02}
     assert (len(NET02), len(SDN02), len(gates)) == (9, 13, 22)
     for (path, methods), names in gates.items():
-        assert names == ([] if path.endswith("/watch") else ["look_gate"] if path.endswith("/check") or methods == ("GET",) else ["write_gate"]), path
+        assert names == ([] if path.endswith("/watch") else ["look_gate"] if path.endswith("/check") or methods == ("GET",) else ["own_gate"] if path.endswith("/watch/end") else ["write_gate"]), path  # own_gate: it ends only Overvisor's own waiting
 
 
 def test_install_md_removes_each_token_before_its_user():

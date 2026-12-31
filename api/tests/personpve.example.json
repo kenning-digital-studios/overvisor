@@ -8,7 +8,8 @@
    "since": null,
    "until": null,
    "problem": null,
-   "rights": null
+   "rights": null,
+   "changes": null
   },
   "fetched_at": 1798661400.0,
   "stale": false
@@ -22,7 +23,8 @@
    "since": null,
    "until": null,
    "problem": null,
-   "rights": null
+   "rights": null,
+   "changes": "person"
   },
   "fetched_at": 1798661400.0,
   "stale": false
@@ -91,7 +93,8 @@
      "state": "all",
      "missing": []
     }
-   ]
+   ],
+   "changes": "person"
   },
   "fetched_at": 1798661400.0,
   "stale": false
@@ -187,7 +190,8 @@
       "Sys.Modify"
      ]
     }
-   ]
+   ],
+   "changes": "person"
   },
   "fetched_at": 1798661400.0,
   "stale": false
@@ -286,7 +290,8 @@
       "Sys.Modify"
      ]
     }
-   ]
+   ],
+   "changes": "person"
   },
   "fetched_at": 1798661400.0,
   "stale": false
@@ -300,7 +305,8 @@
    "since": null,
    "until": null,
    "problem": "Proxmox refused the sign-in: \"authentication failure\". It says no more than this. Look at whether the account admin@acme.example@entra is enabled in Proxmox, and at the realm entra.",
-   "rights": null
+   "rights": null,
+   "changes": "person"
   },
   "fetched_at": 1798661400.0,
   "stale": false
@@ -314,7 +320,8 @@
    "since": 1798660800,
    "until": 1798689600,
    "problem": "Proxmox did not answer in time, so your rights could not be read.",
-   "rights": null
+   "rights": null,
+   "changes": "person"
   },
   "fetched_at": 1798661400.0,
   "stale": false

@@ -81,8 +81,12 @@ it ends our own session only. A link on any other site can sign a person out, he
 
 ## A person's own sign-in to Proxmox
 
-Only on a cluster with `person_signin` ([INSTALL.md](INSTALL.md)). **In this version it only reads the person's rights. Every change is still made with
-Overvisor's own token**, and Proxmox's task log names that token.
+Only on a cluster with `person_signin` ([INSTALL.md](INSTALL.md)). There **every change is made with the person's own ticket**: Proxmox checks that
+person's rights and writes their name in its task log. Without a good ticket the change is not sent. A cluster without the setting makes its changes with
+Overvisor's own write token.
+
+**This does not yet protect against a stolen write token.** The token keeps all the rights it has on such a cluster, and whoever steals it can use every one
+of them directly in Proxmox, as before ("What remains" below). Cutting its rights down comes in a later version.
 
 | What | Where | How long |
 |---|---|---|
@@ -92,11 +96,12 @@ Overvisor's own token**, and Proxmox's task log names that token.
 | the user in Proxmox | `user.cfg`, made at the first sign-in | until you delete it |
 
 **What ends it:** signing out of Overvisor, **Sign out of Proxmox**, losing the role on the cluster, other groups in the ID token, Proxmox refusing the
-ticket, the hours above, a change of the cluster's settings and a restart of the API. After one hour it is renewed when it is used, and only then.
+ticket, the hours above, a change of the cluster's settings and a restart of the API. After one hour it is renewed when it is used, and while a job of that
+person runs, so a job can keep it until the hours above are over, with nobody there.
 Forgetting a ticket does not cancel it in Proxmox: a ticket is good for 2 hours from when it was made.
 
 - **The API keeps a ticket only for the person who signed in**: the user in Proxmox's answer must be that person's sign-in name. It never uses another
-  person's ticket, and never a token in its place.
+  person's ticket, and never a token in place of a ticket for a person's change.
 - **A stolen ticket** can do in Proxmox all that the person can, from anywhere that reaches port 8006, and it can get itself a new ticket again and again,
   without the provider. A renewed ticket does not end the old one. So after a theft: **disable the user in Proxmox**
   (`pveum user modify '<sign-in name>@<realm>' --enable 0`), which stops every ticket of that user at once, **wait 2 hours**, and only then enable it
@@ -106,8 +111,9 @@ Forgetting a ticket does not cancel it in Proxmox: a ticket is good for 2 hours 
 - **Whoever controls the API container** can also use the tickets it holds, besides its tokens.
 - **The redirect address is Overvisor's only.** The nodes' addresses are not registered, so nobody signs in to Proxmox's own page with this application.
   Whoever may change the application at the provider can change that.
-- **One account, one person at a time.** While somebody holds a ticket for a user in Proxmox, a sign-in of another person (another id at the provider) with
-  the same user name is refused. That catches only the time in which both are signed in, so the provider must give each name to one person only ([INSTALL.md](INSTALL.md)).
+- **One Proxmox account, one person.** The first person (issuer and id at the provider) who signs in as a user of Proxmox on a cluster is kept in Overvisor's
+  state. Another id with the same user name is refused: "This Proxmox account belongs to another sign-in". If the file cannot be read, everybody is refused.
+  To clear it, see "A Proxmox account that goes to somebody else" below. The provider must still give each name to one person only ([INSTALL.md](INSTALL.md)).
 - **A single guest where the person has `NoAccess` is not seen**: Proxmox leaves it out of its answer about rights, so "Guests" can say "Full" although that
   guest is closed to them. The same holds for a single node, storage, bridge or device. Proxmox itself still refuses.
 - **`/me` tells every signed-in person that some cluster has this setting** (it names the API's sign-out address), also a person without a role on that
@@ -115,8 +121,54 @@ Forgetting a ticket does not cancel it in Proxmox: a ticket is good for 2 hours 
 - **The callback's address holds `code` and `state`.** The API logs neither, and the access log of the console's nginx has that line without them. The host's nginx
   (or another reverse proxy) and oauth2-proxy still log both, and the console's nginx does in its error log when the API does not answer. The API takes a
   state only once, within 5 minutes.
-- **Proxmox's own logs** name the person for a sign-in; the address is Overvisor's, not theirs.
+- **Proxmox's own logs** name the person; the address is Overvisor's, not theirs. A change that is no task is only in `/var/log/pveproxy/access.log`.
+  Overvisor's audit log is the full one, and its lines of such a change also have `pve_user`.
+- **Proxmox decides what a person may do**, after Overvisor's own role check. A person who loses rights in the middle of a job gets a failed step.
+- **An open console** stays open when the ticket ends. It ends no later than it did before.
 - **`root@pam` is the way in when the provider is down** and is outside all of this. Protect it with a second factor.
+
+### What still uses the write token
+
+On a cluster with `person_signin` the API sends the write token only for this fixed list. The API checks it, by method and path, where it puts the token on.
+
+| What | Why not the person's ticket |
+|---|---|
+| taking back a change that locked a node out: only of the cluster's firewall; and releasing SDN's lock | it must work when the person is gone. The audit line names Overvisor, and "for <person>" where one started it |
+| reading what backups hold, the check before a migration, and the check that another cluster can be reached | reads that the read token may not do |
+
+Overvisor takes back nothing else by itself. A change of a node's network or of SDN that locked a node out is taken back by a person: see "By hand, on the
+node's console" and "By hand, on the console of each node" below. The configuration inside a backup is read with the person's ticket.
+
+A move to another cluster also sends the **target's incoming token**, as before ("Moving a VM to another cluster" below). That is not the write token.
+
+### Jobs that wait
+
+A job keeps who started it, never the ticket. Each step asks for the ticket when it needs it. Without one (it ended, or the person signed out)
+the step shows "Waits until <person> signs in to Proxmox". It goes on by itself after that same person signs in again, and fails after 1 hour. **Stop**
+works while it waits. What Proxmox already runs goes on in Proxmox. A restart of the API ends a waiting job as "interrupted". A move
+between two clusters needs the sign-in on the source only: what happens on the target is done with the target's incoming token.
+
+While a step waits, its VM can be deleted and its number given to another one. So after every wait Overvisor reads again which guest has the number. If it is
+another one, or gone, or cannot be read, the step fails with "VM <n> is not the one this job made any more: nothing was changed", and the job ends there.
+
+### A Proxmox account that goes to somebody else
+
+This is needed when a user name is given to a new person, or when the application at the provider was replaced and the ids changed. First make sure that the
+new person should have the old account and its rights. Overvisor keeps this in `pve-accounts.json`, by cluster and account. On the Docker host, with your
+cluster's id and the account's name:
+
+```bash
+cd /opt/overvisor && docker compose stop overvisor-api
+sudo python3 - acme-lab admin@acme.example@entra <<'EOF'
+import json, sys
+file = "/var/lib/overvisor/state/pve-accounts.json"
+with open(file, "r+") as f:
+    all = json.load(f)
+    print("taken out:", all[sys.argv[1]].pop(sys.argv[2]))
+    f.seek(0); json.dump(all, f); f.truncate()
+EOF
+docker compose start overvisor-api
+```
 
 ## Roles per cluster
 
@@ -193,7 +245,7 @@ console, and change its HA settings, resources, networks, volumes, options and f
 - **What such a config says stays in the API.** A refused restore names the options, never a value or a path. No text of it is in an answer,
   the audit log or a log, and when Proxmox refuses the restore, its message is replaced by a sentence of Overvisor.
 - **A change of a container's configuration** sets a fixed list of options: name, tags, notes, start at boot, start order, protection; cores, CPU limit and units,
-  memory, swap, DNS, time zone, console on or off and number of terminals, `nesting`; networks; the options, size and place of volumes. Proxmox lets Overvisor's token set more, `env`,
+  memory, swap, DNS, time zone, console on or off and number of terminals, `nesting`; networks; the options, size and place of volumes. Proxmox lets the identity that makes the change set more, `env`,
   `entrypoint`, `cmode`, `ostype`, `arch` and `lock` among them: that list is the only thing that stops it, and it is checked again just before the call.
   - The rule above is applied to the container as it is **and as it would be after the change**. If either is not allowed, nothing is sent.
   - A volume is named by its place (`mp0`, `unused1`), never by its ID, a path or a device. A new one is a storage and a size.
@@ -248,7 +300,7 @@ console, and change its HA settings, resources, networks, volumes, options and f
 - **One last check** sits before every call to Proxmox: the path must be exactly the one that is sent. For a container there is a fixed list of calls and
   of the parameters each may have.
 
-`docs/PVE-PRIVILEGES.md` lists what the write token could do in Proxmox if it were stolen. `Permissions.Modify` and
+`docs/PVE-PRIVILEGES.md` lists what the write token could do in Proxmox if it were stolen, also on a cluster with `person_signin`. `Permissions.Modify` and
 `User.Modify` are not among it.
 
 ## Files that are imported
@@ -505,13 +557,15 @@ change, "attempt" and "result", and for a change of what reaches the nodes a thi
 secrets, the Proxmox task and the outcome. If the attempt cannot be written, the change does not happen. A change that Overvisor takes back by itself has the user `overvisor`.
 
 The API can write these files and so could somebody who controls it. Send the container's output to a log server if you
-need a copy that cannot be changed. Proxmox's own task log shows the same changes as `overvisor-ops@pve!console`.
+need a copy that cannot be changed. Proxmox's own task log shows the same changes as `overvisor-ops@pve!console`, or, on a cluster with
+`person_signin`, under the person's own name.
 
 The log contains names of people. Decide how long you keep it; Overvisor never deletes it.
 
 ## What remains
 
-- **The API container is the thing to protect.** Whoever controls it can do with the VMs what the write token can.
+- **The API container is the thing to protect.** Whoever controls it can do with the VMs what the write token can, and what the people whose tickets it holds can.
+  `person_signin` does not make the write token weaker yet.
   Revoke the tokens on a Proxmox node: `pveum user token remove overvisor-ops@pve console` and `pveum user token
   remove overvisor@pve console`, and on a cluster that VMs may move into `pveum user token remove overvisor-incoming@pve move`. Their permissions stay behind; the **Check** under "Removing it" in `docs/INSTALL.md` finds and clears them.
 - **Root on the Docker host**, and members of its `docker` group, can read the tokens.

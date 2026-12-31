@@ -211,7 +211,7 @@ def read_audit(directory, limit_lines: int = MAX_AUDIT_LINES, owns=None) -> list
     return out
 
 
-def task_row(t: dict, by: dict[str, str]) -> dict:
+def task_row(t: dict, by: dict[str, str], person: str | None = None) -> dict:
     upid = t.get("upid")
     st = t.get("status")
     status = "running" if st is None and not t.get("endtime") else "ok" if st == "OK" else \
@@ -221,7 +221,7 @@ def task_row(t: dict, by: dict[str, str]) -> dict:
             "action": t.get("type"), "task_type": t.get("type"), "node": t.get("node"),
             "vmid": int(vmid) if isinstance(vmid, str) and vmid.isdigit() else None, "target": {"id": vmid} if vmid else {},
             "status": status, "detail": st if status in ("failed", "warning") else None, "upid": upid,
-            "finished": t.get("endtime"), "by": by.get(upid) if isinstance(upid, str) else None}
+            "finished": t.get("endtime"), "by": (by.get(upid) if isinstance(upid, str) else None) or person}
 
 
 def order_key(r: dict) -> tuple[int, str]:
@@ -291,7 +291,7 @@ def register(app: FastAPI, o) -> None:
                 return n, [], type(e).__name__
         got = await asyncio.gather(*(one(n) for n in nodes))
         by = kit.ctx.upid_users
-        rows = [task_row(t, by) for _n, ts, _e in got for t in ts if isinstance(t, dict)]
+        rows = [task_row(t, by, kit.ctx.person_of(t)) for _n, ts, _e in got for t in ts if isinstance(t, dict)]
         errors = [{"node": n, "error": e} for n, _ts, e in got if e]
         return rows, errors
 
@@ -320,7 +320,7 @@ def register(app: FastAPI, o) -> None:
                         r["status"] = t["status"]
                         r["detail"] = t.get("detail") or r.get("detail")
             rows += audit
-        rows += [t for t in task_rows if not (t.get("upid") in audit_upids and t["user"] == s.ops_token_id)]
+        rows += [t for t in task_rows if not (t.get("upid") in audit_upids and kit.ctx.by_overvisor(t["user"], t["upid"]))]
         rows = [r for r in rows if keep(r, f) and (after is None or order_key(r) < after)]
         rows.sort(key=order_key, reverse=True)
         out = rows[:limit]

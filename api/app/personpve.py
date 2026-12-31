@@ -7,9 +7,11 @@
     GET    /api/v1/pve-signin/callback           (root) the provider sends the browser back here
 
 Proxmox's ticket and its CSRF token stay in this process's memory, by issuer, person and cluster: in no answer, log or audit line, error or file.
-A restart forgets them. Nothing here uses, or falls back to, the read token or the ops token. Every change still uses the ops token.
+A restart forgets them. Nothing here uses, or falls back to, the read token or the ops token.
 
-`SignIns.ticket` is the one way to a ticket: it renews one that is old, and says why there is none.
+Every change on such a cluster is made with the ticket of the person whose audit record it is: app/pve_ops.py asks `SignIns.of` for it right before each
+request. `SignIns.need` is asked before a changing route does anything. Whose a Proxmox account is stays in the state directory (`pve-accounts.json`): the first
+person who signs in with it.
 """
 
 from __future__ import annotations
@@ -30,11 +32,13 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict
 
-from .audit import AuditError, Auditor
+from .audit import AuditError, AuditRecord, Auditor
 from .auth import Identity, Person, https_url
 from .clusters import ClusterEntry, Roles
 from .config import Settings, tls_context
 from .pve import current_stats
+from .pve_ops import PersonRefused
+from .state import StateError, StateStore
 from .writes import RateLimit, WriteRefused
 
 CALLBACK = "/api/v1/pve-signin/callback"
@@ -50,6 +54,8 @@ RENEW_AFTER = 3600
 TICKET_LIFE = 7200 - 60  # Proxmox's 2 hours, less a minute for clocks that differ
 RENEW_AGAIN = 60  # after a renewal that got no answer
 PROBLEM_SECONDS = 3600
+CHANGED = "The groups or the role of this account have changed since this was started, so nothing more was sent"
+OWNED = "This Proxmox account belongs to another sign-in"
 
 log = logging.getLogger("overvisor.pve")
 
@@ -155,6 +161,10 @@ class Ticket:
     def __repr__(self) -> str:
         return f"Ticket(user={self.user!r}, cluster={self.entry.id!r})"
 
+    def unsaid(self, text: str) -> str:
+        """The text, or nothing when a secret of this sign-in is in it."""
+        return "" if any(x in text for v in (self.value, self.csrf) for x in (v, quote(v, safe=""))) else text
+
 
 @dataclass(eq=False)
 class Begun:
@@ -255,6 +265,7 @@ class SignIns:
         self._begun: dict[str, Begun] = {}
         self._ending: set[Begun] = set()  # taken out of `_begun`, and Proxmox has not answered yet
         self._problems: dict[tuple[str, str, str], tuple[str, float]] = {}
+        self._store = StateStore(settings.state_dir, wall)
         self.limit = RateLimit(settings.writes_per_minute, clock=clock)
 
     def add(self, entry: ClusterEntry, auditor: Auditor) -> None:
@@ -276,18 +287,18 @@ class SignIns:
 
     # ---- what ends a sign-in ----
 
-    def look(self, person: Person) -> None:
-        """At every request: what is over goes, and what this person's token now contradicts."""
+    def look(self, person: Person | None) -> None:
+        """At every request: what is over goes, and what this person's token now contradicts. None: a job asks, for which nobody's token is here."""
         now = self._wall()
         for key, t in list(self._tickets.items()):
             if now >= t.until or self._clock() >= t.ends or self._roles.entries.get(key[2]) != t.entry:
                 del self._tickets[key]
             elif now >= t.got + TICKET_LIFE:
                 self._drop(key, t, "Proxmox ends a sign-in that is not used for two hours. Sign in again.")
-            elif key[:2] == (self.issuer, person.oid) and not self._same(person, t, key[2]):
+            elif person is not None and key[:2] == (self.issuer, person.oid) and not self._same(person, t, key[2]):
                 self._drop(key, t, "Your groups have changed since you signed in to Proxmox. Sign in again.")
         for b in self._ending:
-            if b.who[:2] == (self.issuer, person.oid) and not self._same(person, b, b.who[2]):
+            if person is not None and b.who[:2] == (self.issuer, person.oid) and not self._same(person, b, b.who[2]):
                 b.dropped = True
         self._problems = {k: v for k, v in self._problems.items() if now < v[1] + PROBLEM_SECONDS}
         self._begun = {k: b for k, b in self._begun.items() if now < b.at + 2 * BEGUN_SECONDS}  # kept a little longer, to say that it was too late
@@ -322,17 +333,59 @@ class SignIns:
 
     async def ticket(self, person: Person, cid: str) -> tuple[Ticket | None, str]:
         """This person's ticket for this cluster, renewed when it is more than an hour old; or None, and why."""
+        t = await self._good_now(self._key(person, cid), person)
+        return (t, "") if t is not None else (None, self.problem(person, cid) or "Sign in to Proxmox")
+
+    async def _good_now(self, key: tuple[str, str, str], person: Person | None) -> Ticket | None:
         self.look(person)
-        key = self._key(person, cid)
         t = self._tickets.get(key)
         if t is not None and self._wall() >= t.renew_at:
             async with t.lock:
                 if self._tickets.get(key) is t and self._wall() >= t.renew_at:
                     await self._renew(key, t)
             self.look(person)
-        if t is None or self._tickets.get(key) is not t:
-            return None, self.problem(person, cid) or "Sign in to Proxmox"
-        return t, ""
+        return t if t is not None and self._tickets.get(key) is t else None
+
+    # ---- a change with the person's own account ----
+
+    def _sign_in(self, cid: str) -> PersonRefused:
+        entry = self._roles.entries.get(cid)
+        return PersonRefused(401, f"Sign in to Proxmox on {entry.name if entry else cid} first")
+
+    async def need(self, person: Person, cid: str) -> None:
+        """Before a change does anything: refused without a good sign-in."""
+        if await self._good_now(self._key(person, cid), person) is None:
+            raise self._sign_in(cid)
+
+    async def usable(self, oid: str, cid: str, groups: frozenset[str] | None) -> Ticket:
+        """The ticket of exactly this person. groups: theirs when they asked for the change; a sign-in with others does not go on with it."""
+        t = await self._good_now((self.issuer, oid, cid), None)
+        if t is None:
+            raise self._sign_in(cid)
+        if groups != t.groups or "admin" not in t.roles:
+            raise PersonRefused(403, CHANGED)
+        return t
+
+    async def of(self, record: AuditRecord) -> Ticket:
+        if record.itself or record.base.get("iss", "") != self.issuer:
+            raise RuntimeError("not the record of a person who can sign in here")
+        return await self.usable(record.base["oid"], record.base["cluster"], record.groups)
+
+    def ended(self, t: Ticket) -> PersonRefused:
+        """Proxmox answered 401 to it."""
+        for key, x in list(self._tickets.items()):
+            if x is t:
+                self._drop(key, t, f"Proxmox no longer accepts the sign-in. Sign in again; if that fails, look at whether the account {t.user} is enabled in Proxmox.")
+        return self._sign_in(t.entry.id)
+
+    def user(self, oid: str, cid: str) -> str:
+        """name@realm, for the audit's line; empty when there is no sign-in."""
+        t = self._tickets.get((self.issuer, oid, cid))
+        return t.user if t is not None else ""
+
+    async def keep(self, oid: str, cid: str) -> None:
+        """While a job of this person runs: the ticket is renewed though nobody uses it, until its end."""
+        await self._good_now((self.issuer, oid, cid), None)
 
     async def _renew(self, key: tuple[str, str, str], t: Ticket) -> None:
         asked = self._wall()
@@ -473,6 +526,22 @@ class SignIns:
         """Another person holds a ticket for this user of this cluster: a provider may give two people one name."""
         return any(k[2] == key[2] and k[:2] != key[:2] and t.user == user for k, t in self._tickets.items())
 
+    def _not_theirs(self, key: tuple[str, str, str], user: str, keep: bool = False) -> str | None:
+        """Why this person may not have this account: it is kept for the first one who signs in with it. A list that cannot be read or written refuses everybody."""
+        try:
+            accounts = self._store.pve_accounts()
+            mine = accounts.setdefault(key[2], {})
+            owner = mine.setdefault(user, list(key[:2]))
+            if owner != list(key[:2]):
+                log.warning("Proxmox on %s: %s belongs to another person's sign-in: refused", key[2], user)
+                return f"{OWNED}: {user} was first used here by somebody else. Tell an admin."
+            if keep:
+                self._store.save_pve_accounts(accounts)
+        except StateError as e:
+            log.error("whose an account of Proxmox is cannot be looked up, so nobody can sign in to Proxmox: %s", e)
+            return "Overvisor could not look up whose this Proxmox account is, so nobody can sign in to Proxmox now. Tell an admin: the API's log says why."
+        return None
+
     async def _login(self, who: Identity, b: Begun, state: str, code: str) -> str | None:
         """Ends the sign-in on the node that began it, once. Proxmox may create the user then, so the audit log has its line first."""
         place, realm, user = self._places[b.entry.id], b.entry.person_signin, f"{who.token_user}@{b.entry.person_signin}"
@@ -484,6 +553,9 @@ class SignIns:
         if self._taken(b.who, user):  # before the call: it could set the account's groups
             record.finish(409, error="not sent: another person holds a ticket for this user")
             return taken
+        if why := self._not_theirs(b.who, user):
+            record.finish(409, error=f"not sent: {why}")
+            return why
         asked, asked_clock = self._wall(), self._clock()
         try:
             data, _ = await place.client.call("POST", LOGIN, {"state": state, "code": code, "redirect-url": self._redirect}, endpoint=b.endpoint)
@@ -509,6 +581,9 @@ class SignIns:
         if self._taken(b.who, user):  # both were under way
             record.finish(409, error="another person holds a ticket for this user: the new one was dropped")
             return taken
+        if why := self._not_theirs(b.who, user, keep=True):
+            record.finish(409, error=f"the ticket was dropped: {why}")
+            return why
         seconds = b.entry.person_signin_hours * 3600
         self._tickets[b.who] = Ticket(data["ticket"], data["CSRFPreventionToken"], user, b.entry, b.groups, b.roles, asked, asked + seconds, asked_clock + seconds, asked, asked + RENEW_AFTER)
         self._problems.pop(b.who, None)
@@ -539,7 +614,8 @@ def register(app: FastAPI, signins: SignIns, entry: ClusterEntry, origin: str, w
     async def state(who: Identity) -> dict:
         t, may, problem = await signins.rights(who, entry.id) if entry.person_signin else (None, None, None)
         return {"data": {"mode": "on" if entry.person_signin else "off", "realm": entry.person_signin, "signed_in": t is not None, "as": t.user if t else None,
-                         "since": int(t.since) if t else None, "until": int(t.until) if t else None, "problem": problem, "rights": may},
+                         "since": int(t.since) if t else None, "until": int(t.until) if t else None, "problem": problem, "rights": may,
+                         "changes": "person" if entry.person_signin else None},
                 "fetched_at": wall(), "stale": False}
 
     @app.get("/api/v1/pve-signin")

@@ -2,6 +2,7 @@
 import { Check, ClipboardCopy, ListChecks, Loader2, Square, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { IS_LIVE } from '../data'
+import { currentCluster } from '../lib/cluster'
 import { STATUS_MS, loadLog, stopTask, useTaskState } from '../lib/taskStore'
 import { Link } from '../lib/router'
 import { chipText, jobProgress, progressOf, runningCount, titleOf, visible, visibleJobs, whoOf, wordOf } from '../lib/tasks'
@@ -10,6 +11,7 @@ import { formatTimestamp } from '../lib/time'
 import Dialog from './Dialog'
 import { GatedButton } from './Gated'
 import JobStop from './JobStop'
+import { JobSignin } from './PveSignin'
 import Tooltip from './Tooltip'
 import { btnNeutral, ease, focusRing, muted } from './ui'
 
@@ -23,8 +25,8 @@ const CHIP = {
 
 export function ResultChip({ e }) {
   return (
-    <span data-testid="task-result" data-phase={e.phase} className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${CHIP[e.phase]}`}>
-      {e.phase === 'running' && <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin motion-reduce:animate-none" />}
+    <span data-testid="task-result" data-phase={e.phase} className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${CHIP[e.waits ? 'stopped' : e.phase]}`}>
+      {e.phase === 'running' && !e.waits && <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin motion-reduce:animate-none" />}
       {e.stopping && e.phase === 'running' ? 'Stopping…' : chipText(e)}
     </span>
   )
@@ -152,7 +154,7 @@ export default function TaskTray({ guests = null }) {
                   <Link to={`/jobs/${j.id}`} onClick={() => setOpen(false)} className={`block px-4 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-white/[0.04] ${focusRing}`}>
                     <span className="flex items-center gap-2">
                       <span className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
-                      <ResultChip e={{ phase: j.phase, stopping: false }} />
+                      <ResultChip e={{ phase: j.phase, waits: j.waits, stopping: false }} />
                     </span>
                     <span className={`mt-0.5 flex flex-wrap gap-x-3 text-xs ${muted}`}>
                       <span>{j.kind === 'create-container' ? '1 container' : `${j.chains?.length ?? 0} VM${j.chains?.length === 1 ? '' : 's'}`}</span>
@@ -164,6 +166,7 @@ export default function TaskTray({ guests = null }) {
                     {j.phase !== 'ok' && j.source?.outcome && <span className={`mt-1 block text-xs ${j.phase === 'failed' ? 'text-rose-700 dark:text-rose-300' : j.phase === 'stopped' ? muted : 'text-amber-800 dark:text-amber-300'}`}>{j.source.outcome.text}</span>}
                   </Link>
                   <JobStop job={j} className="px-4 pb-2.5" />
+                  <JobSignin job={j} cid={currentCluster()} className="px-4 pb-2.5" />
                 </li>
               )
             })}

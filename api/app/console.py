@@ -45,7 +45,7 @@ from .audit import AuditError
 from .auth import AuthError, Identity
 from .lxc import Containers
 from .pve import PveError
-from .pve_ops import VNC_TICKET
+from .pve_ops import VNC_TICKET, PersonRefused
 from .writes import WriteRefused
 
 TICKET_TTL = 30.0
@@ -353,13 +353,19 @@ def register(app: FastAPI, o) -> None:
         port_s, ticket = ws.query_params.get("port", ""), ws.query_params.get("ticket", "")
         if not PORT_RE.fullmatch(port_s) or len(ws.query_params) != 2:
             return await deny(400, "bad query")
+        if kit.ctx.signins is not None:
+            try:
+                await kit.ctx.signins.need(who, kit.ctx.cluster_id)
+            except PveError:
+                return await deny(409, "pve_signin")
         pending = tickets.take(ticket, who.oid, node_, id_, int(port_s), kind)
         if pending is None:
             return await deny(403, "ticket")
         try:
             record = kit.ctx.auditor.begin(user=who.user, oid=who.oid, role_from=who.role_from, route=ROUTES[kind],
                                            method="WEBSOCKET", target={"node": node_, "vmid": id_},
-                                           params={"port": pending.port, "action": "console opened"})
+                                           params={"port": pending.port, "action": "console opened"}, pve_user=kit.ctx.pve_user(who.oid))
+            record.groups = who.groups
         except AuditError:
             return await deny(500, "audit")
         opened = clock()
@@ -371,7 +377,7 @@ def register(app: FastAPI, o) -> None:
                 up = Buffered(upstream.read)
                 await asyncio.wait_for(handshake_upstream(up, upstream.write, pending.password), HANDSHAKE_TIMEOUT)
             except (PveError, ConsoleError, asyncio.TimeoutError, OSError) as e:
-                msg = str(e) if isinstance(e, ConsoleError) else type(e).__name__
+                msg = str(e) if isinstance(e, ConsoleError) else e.detail if isinstance(e, PersonRefused) else type(e).__name__
                 if kind == "lxc":
                     msg = msg.replace("the VM's", "the container's")
                 record.finish(502, error=f"console: {msg}")

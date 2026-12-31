@@ -365,7 +365,7 @@ def register(app: FastAPI, k: Kit, shared: Shared, watch: fwwatch.Watch, net_bus
                     rec.checked({"doors": note["doors"]})
                     if back:
                         after_ = fwwatch.with_list(fwwatch.shapes(fwwatch.lists_of(all_.cluster)), back, back.after)
-                        watch.arm(rec.id, back, seen.names, self.target(), fwdoors.said(before), fwwatch.mark(after_), seen)
+                        watch.arm(rec.id, back, seen.names, {**self.target(), **({"for": rec.base["user"]} if ctx.signins is not None else {})}, fwdoors.said(before), fwwatch.mark(after_), seen)
             sent = watch.sent if self.watched else None
             if own:
                 closes = [g.row for g in fwdoors.closing(all_.state, guests)] if op == "enable" else []

@@ -46,7 +46,7 @@ The three containers have a read-only file system, no capabilities and a memory 
 | Token | Role in Proxmox | Used for |
 |---|---|---|
 | read, `overvisor@pve!console` | PVEAuditor on `/` | every read |
-| write, `overvisor-ops@pve!console` | three small roles ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | changes, the VM console, and two reads PVEAuditor may not do |
+| write, `overvisor-ops@pve!console` | three small roles ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | changes, the VM console, and two reads PVEAuditor may not do. With `person_signin` only a short fixed list (below) |
 | incoming, `overvisor-incoming@pve!move`, optional | four small roles | moving a VM of another cluster into this one |
 
 They are files that only uid 10098 can read. Every cluster has its own, and a token is only ever sent to the
@@ -59,8 +59,12 @@ A backup server has a token of its own, which can only look: `overvisor@pbs!cons
 
 Optional, per cluster (`person_signin`, the name of an OpenID realm in Proxmox). The API asks one node for the provider's address, the browser goes there
 with an application that is Proxmox's own, and returns to `/api/v1/pve-signin/callback`. The API ends the sign-in on the same node and keeps the ticket
-in its memory, for that person and cluster. In this version the ticket only reads that person's rights; every change still uses the write token. The
-browser never gets the ticket. [SECURITY.md](SECURITY.md) has how long it lives.
+in its memory, for that person and cluster. The browser never gets the ticket. [SECURITY.md](SECURITY.md) has how long it lives.
+
+On such a cluster every change and console uses that ticket, not the write token. The client that writes (`pve_ops.py`) chooses by the audit record: a person's
+record gets that person's ticket, Overvisor's own record the write token. A route asks for the ticket before the audit line; a job asks before each step and
+waits without one. The write token is left for taking back what locks people out and for a few reads ([SECURITY.md](SECURITY.md)). It keeps all its rights in
+this version.
 
 ## Copies of the backups
 
@@ -87,7 +91,7 @@ Only times that the backup server names are used. A backup server is read once f
 3. It checks every value against a strict format, then reads the current state from Proxmox. A VM that has moved, is
    protected or has changed meanwhile stops the request.
 4. It writes an "attempt" line to the audit log. If that fails, it stops.
-5. It sends **one** request to Proxmox. It never repeats a write whose answer did not come.
+5. It sends **one** request to Proxmox, with the write token or, on a cluster with `person_signin`, with the person's ticket. It never repeats a write whose answer did not come.
 6. It writes a "result" line and gives the browser the Proxmox task to follow.
 
 For a container there are two more checks in step 3. Does Overvisor manage it at all (`lxcpolicy.py`), which counts for a change of its firewall too? The same question is asked about the config of a
@@ -158,4 +162,4 @@ running one, for the networks and for SDN. `lib/netforms.js` has the values of t
 ## State
 
 The API keeps no database. It has the audit log, saved SSH public keys, the progress of running jobs, the identity
-of each cluster, and for each cluster the last change of what reaches its nodes with its opposite (`firewall-watch-<cluster>.json`), the last apply of a node's network or of SDN with the steps for the consoles (`net-watch-<cluster>.json`) and Proxmox's lock on SDN while Overvisor holds it (`sdn-lock-<cluster>.json`), for each cluster the originals that were kept after a move (`moves-<cluster>.json`, the newest 200), all as files in two directories. Everything else is read from Proxmox and cached for seconds.
+of each cluster, and for each cluster the last change of what reaches its nodes with its opposite (`firewall-watch-<cluster>.json`), the last apply of a node's network or of SDN with the steps for the consoles (`net-watch-<cluster>.json`) and Proxmox's lock on SDN while Overvisor holds it (`sdn-lock-<cluster>.json`), for each cluster the originals that were kept after a move (`moves-<cluster>.json`, the newest 200), with `person_signin` which person has which Proxmox account (`pve-accounts.json`), all as files in two directories. Everything else is read from Proxmox and cached for seconds.

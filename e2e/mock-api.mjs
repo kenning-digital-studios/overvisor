@@ -668,6 +668,8 @@ function api(req, res, url, body) {
   }
   if (!['GET', 'POST', 'PUT', 'DELETE'].includes(req.method)) return send(405, { detail: 'Method Not Allowed' })
   if (access) return send(access.status, access.body)
+  const first = S.role === 'admin' && personPve.refused(S, req, url)
+  if (first) return send(first.status, first.body)
   const change = fw02.handle(S, req, url, body)
   if (change) return send(change.status, change.body)
   if (S.mode === 'signed_out') return send(401, { error: 'unauthenticated', detail: 'expired' })

@@ -127,7 +127,7 @@ def test_the_last_check_is_the_last_thing_before_the_request():
     src = (APP / "pve_ops.py").read_text()
     call = src[src.index("    async def call("):]
     body = call[:call.index("\n    async def ", 10)]
-    assert body.index("check_call(method, path, form)") < body.index("return await self._send_authed(method, path, form, only)")
+    assert body.index("check_call(method, path, form)") < body.index("return await self._send_authed(method, path, form, only, record)")
 
 
 @pytest.mark.parametrize("path", ["", "nodes/node1/lxc", "/", "//nodes/node1/lxc", "/nodes/node1/lxc/", "/nodes/node1//lxc", "/nodes/node1/lxc/312/../313",

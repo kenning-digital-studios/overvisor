@@ -71,6 +71,14 @@ const job_ = (s) => { if (!JOB_RE.test(s)) throw new TypeError('invalid job id')
 /** @param {string} s */
 const key_ = (s) => { if (!KEYID_RE.test(s)) throw new TypeError('invalid key id'); return s }
 
+const signinSubs = new Set()
+/** A change was refused because this person is not signed in to Proxmox there. @param {(cid: string|null, body: any) => void} fn */
+export const onSigninNeeded = (fn) => { signinSubs.add(fn); return () => signinSubs.delete(fn) }
+/** The one place that knows this refusal: every write helper gives its failed answers here before it throws. @param {string|null} cid @param {number} status @param {any} body */
+export function noteRefusal(cid, status, body) {
+  if (status === 409 && body?.code === 'pve_signin') signinSubs.forEach((fn) => fn(cid, body))
+}
+
 /** A plain sentence from an API error body. */
 export function messageOf(status, body) {
   if (status === 401) return 'Your session has expired: sign in again'
@@ -123,6 +131,7 @@ export function createOpsClient(opts = {}) {
     // (phase 4: the create and its plan, and the conversion to a template, say what to do themselves, too)
     const edits = /^\/cts\/[^/]+\/\d+\/(?:options|resources|volumes\/|pending\/|template$)|^\/cts(?:\/plan)?$/.test(path)
     if (saysUnknown(res.status, data)) loseCluster(cid)
+    noteRefusal(cid, res.status, data)
     const said = messageOf(res.status, data)
     if (!res.ok) throw new OpsError(edits ? ctEditRefusal(said, data) : ct || ha || asks ? ctRefusal(said, data, { advice: ct && !asks }) : said, { status: res.status, code: data?.error ?? null, body: data })
     return data
@@ -321,6 +330,7 @@ export function createOpsClient(opts = {}) {
      */
     upload: (node, storage, what, hooks = {}) => new Promise((resolve, reject) => {
       const url = `${baseOf()}/nodes/${node_(node)}/storage/${storage_(storage)}/upload${qs({ content: what.content, filename: what.filename, checksum: what.checksum, checksum_algorithm: what.checksum ? what.checksum_algorithm : undefined })}`
+      const cid = opts.cluster ?? currentCluster()
       const X = opts.xhr ?? globalThis.XMLHttpRequest
       const xhr = new X()
       xhr.open('POST', url)
@@ -335,8 +345,9 @@ export function createOpsClient(opts = {}) {
       xhr.onload = () => {
         let data = null
         try { data = JSON.parse(xhr.responseText) } catch { /* not JSON */ }
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data)
-        else reject(new OpsError(messageOf(xhr.status, data), { status: xhr.status, code: data?.error ?? null, body: data }))
+        if (xhr.status >= 200 && xhr.status < 300) { resolve(data); return }
+        noteRefusal(cid, xhr.status, data)
+        reject(new OpsError(messageOf(xhr.status, data), { status: xhr.status, code: data?.error ?? null, body: data }))
       }
       xhr.send(what.file)
     }),

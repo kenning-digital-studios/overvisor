@@ -6,7 +6,7 @@
 import { apiBase, currentCluster, loseCluster, saysUnknown } from '../lib/cluster'
 import { understood } from '../lib/personPve'
 import { reportLiveStatus } from './liveStatus'
-import { OpsError, messageOf } from './ops'
+import { OpsError, messageOf, noteRefusal } from './ops'
 
 /** @typedef {import('./types').FleetReader} FleetReader */
 /** @typedef {'network'|'signed_out'|'forbidden'|'unauthorized'|'unreachable'|'bad_request'|'not_found'|'upstream'|'invalid'|'no_answer'} ApiErrorKind */
@@ -300,6 +300,7 @@ const sender = (opts) => (
     let data = null
     try { data = await res.json() } catch { /* empty or not JSON */ }
     if (saysUnknown(res.status, data)) loseCluster(cid)
+    noteRefusal(cid, res.status, data)
     if (!res.ok) throw new OpsError(messageOf(res.status, data), { status: res.status, code: data?.error ?? null, body: data })
     if (asks ? !data || typeof data !== 'object' : data?.ok !== true) throw new OpsError(MESSAGES.invalid, { status: res.status, code: 'invalid_answer' })
     return data

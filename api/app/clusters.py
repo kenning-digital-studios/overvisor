@@ -25,7 +25,7 @@
 - `access` is optional: `{"view": ["<group>", ...], "admin": ["<group>", ...]}`, who may see and who may change this cluster. Without it the two global groups
   decide. The global admin group is admin on every cluster (`Roles` below; "Roles per cluster" in api/README.md).
 - `person_signin` is optional: the name of an OpenID realm of this Proxmox cluster, through which each person signs in with their own account (app/personpve.py). The realm must
-  use the provider that Overvisor uses. `person_signin_hours` (1 to 12, default 8): how long such a sign-in lasts. Changes are still made with the ops token.
+  use the provider that Overvisor uses. `person_signin_hours` (1 to 12, default 8): how long such a sign-in lasts. Every change is then made with it (app/pve_ops.py).
 - Unknown keys are refused (a typo must not silently drop a setting). Any error stops the process at start, like
   every other setting (app/config.py), and never prints a token.
 

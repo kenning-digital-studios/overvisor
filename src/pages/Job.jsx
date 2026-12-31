@@ -6,10 +6,12 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from '../lib/router'
 import { JobSteps, StepIcon, stepLook } from '../components/prov/JobSteps'
 import JobStop from '../components/JobStop'
+import { JobSignin } from '../components/PveSignin'
 import { MoveOutcome } from '../components/MoveResult'
 import { TaskLogDialog } from '../components/TaskTray'
 import { Loading, PageError, card, focusRing, muted } from '../components/ui'
 import { IS_LIVE } from '../data'
+import { currentCluster } from '../lib/cluster'
 import { jobProgress } from '../lib/tasks'
 import { followJob, jobOf, knowTask, useTaskState } from '../lib/taskStore'
 import { formatTimestamp } from '../lib/time'
@@ -31,6 +33,7 @@ export default function Job() {
   if (!job || !job.chains?.length) return <Loading />
   const p = jobProgress(job)
   const running = job.phase === 'running'
+  const look = job.waits ? 'waiting' : job.status
   return (
     <div className="space-y-6" data-testid="job-page" data-status={job.status}>
       <nav aria-label="Breadcrumb" className={`flex items-center gap-1 text-sm ${muted}`}>
@@ -40,9 +43,10 @@ export default function Job() {
       </nav>
       <header className={`space-y-3 p-5 ${card}`}>
         <div className="flex flex-wrap items-center gap-3">
-          <StepIcon status={job.status === 'interrupted' ? 'interrupted' : job.status} className="h-6 w-6" />
+          <StepIcon status={look} className="h-6 w-6" />
           <h1 className="text-2xl font-semibold">{job.title}</h1>
-          <span className="text-sm font-medium" data-testid="job-status" aria-live="polite">{stepLook(job.status).text}</span>
+          <span className="text-sm font-medium" data-testid="job-status" aria-live="polite">{stepLook(look).text}</span>
+          <JobSignin job={job} cid={currentCluster()} />
           <JobStop job={job} className="ml-auto" />
         </div>
         <div role="progressbar" aria-label="Progress" aria-valuenow={running ? p.pct : 100} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">

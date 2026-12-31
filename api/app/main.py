@@ -105,8 +105,9 @@ def _setup_logging() -> None:
             pve_log.addHandler(h)
             pve_log.setLevel(logging.INFO)
             pve_log.propagate = False
-    # httpx/httpcore log request lines at INFO/DEBUG; keep them quiet. They never log headers, but nothing is gained.
-    for name in ("httpx", "httpcore"):
+    # httpx/httpcore log request lines at INFO/DEBUG; keep them quiet: nothing is gained. websockets logs the address and every header at DEBUG,
+    # which are the console's ticket and the person's.
+    for name in ("httpx", "httpcore", "websockets"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
@@ -1123,7 +1124,9 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     wctx = writes.WriteContext(
         settings=settings, client=client, ops=ops, ops_reason=ops_reason, cache=cache, auditor=auditor,
         check_node=check_node, check_vmid=check_vmid, wall=wall, clock=clock, upid_users=auditor.users_by_upid(),
-        cluster_id=entry.id, ct_states=ct_states, roles=roles, jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
+        cluster_id=entry.id, ct_states=ct_states, roles=roles, signins=signins if entry.person_signin and ops is not None else None, realm=entry.person_signin or "", jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
+    if wctx.signins is not None:
+        ops.signins = signins  # from here on every change of a person is sent with their own ticket
     helpers = writes.register(app, wctx)
     # FW-01 phase 2: changing a guest's firewall (app/fwwrite.py)
     fw_kit = fwwrite.Kit(client=client, helpers=helpers, guard=fw_guard, view=fw_view)

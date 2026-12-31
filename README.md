@@ -7,7 +7,7 @@
 
 Overvisor is a web console for Proxmox VE clusters. It shows the state of your clusters on one page and lets the people you choose
 change things, with every change checked, limited and written to an audit log. Users sign in with Microsoft Entra ID or any
-OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody needs a Proxmox account.
+OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody needs a Proxmox account, unless you have people make changes under their own.
 
 ![The cluster view of the demonstration cluster](docs/screenshots/clu01-cluster-view-light.png)
 
@@ -28,7 +28,8 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
   a problem, and import it as a new VM; from an ESXi host also several in one job.
 - One page for backups: guests that are late, never backed up or in no backup job, the jobs and their last runs, and the
   backups kept of deleted guests.
-- Optional: each person also signs in to Proxmox as themselves and sees their rights there. Changes are still made with Overvisor's own account.
+- Optional, per cluster: each person also signs in to Proxmox as themselves, and changes are then made with their own account. Proxmox checks their rights and names them in its task log.
+  Without it, changes are made with Overvisor's own account.
 - One page for the Proxmox firewall: which rules really filter, why the others do not, and what still reaches each node. Change the firewall of a
   guest or of the cluster (rules, security groups, aliases, IP sets), with a guard against locking yourself out.
 - The network of every node: each interface, what it carries (management, corosync, storage, guests), and changes that are staged in

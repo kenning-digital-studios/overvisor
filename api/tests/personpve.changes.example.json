@@ -1,0 +1,238 @@
+{
+ "off": {
+  "data": {
+   "mode": "off",
+   "realm": null,
+   "signed_in": false,
+   "as": null,
+   "since": null,
+   "until": null,
+   "problem": null,
+   "rights": null,
+   "changes": null
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "not_signed_in": {
+  "data": {
+   "mode": "on",
+   "realm": "entra",
+   "signed_in": false,
+   "as": null,
+   "since": null,
+   "until": null,
+   "problem": null,
+   "rights": null,
+   "changes": "person"
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "signed_in": {
+  "data": {
+   "mode": "on",
+   "realm": "entra",
+   "signed_in": true,
+   "as": "admin@acme.example@entra",
+   "since": 1798660800,
+   "until": 1798689600,
+   "problem": null,
+   "rights": [
+    {
+     "area": "Guests",
+     "path": "/vms",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Storage",
+     "path": "/storage",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "ISO images and templates",
+     "path": "/storage",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Networks of guests",
+     "path": "/sdn/zones/localnetwork",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Mapped devices",
+     "path": "/mapping",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Nodes",
+     "path": "/nodes",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Network of the nodes",
+     "path": "/nodes",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "SDN",
+     "path": "/sdn",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Cluster",
+     "path": "/",
+     "state": "all",
+     "missing": []
+    }
+   ],
+   "changes": "person"
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "refused_no_signin": {
+  "status": 409,
+  "body": {
+   "error": "pve_signin",
+   "code": "pve_signin",
+   "detail": "Sign in to Proxmox on acme-lab first"
+  }
+ },
+ "refused_by_proxmox": {
+  "status": 403,
+  "body": {
+   "error": "pve_forbidden",
+   "upstream_status": 403,
+   "detail": "Your Proxmox account may not do this: Permission check failed (/vms/120, VM.PowerMgmt)"
+  }
+ },
+ "job_waiting": {
+  "data": {
+   "id": "0f1e2d3c4b5a6978",
+   "kind": "deploy",
+   "title": "Deploy 1 from debian-13-cloud",
+   "user": "admin@acme.example",
+   "node": "node1",
+   "created": 1798661400.0,
+   "chains": [
+    {
+     "vmid": 120,
+     "name": "web-1",
+     "node": "node1",
+     "steps": [
+      {
+       "key": "clone",
+       "label": "Clone",
+       "status": "ok",
+       "upid": "UPID:node1:0000C350:0010F447:6B354A80:qmclone:901:admin@acme.example@entra:",
+       "node": "node1",
+       "detail": null,
+       "started": 1798661400.0,
+       "ended": 1798661520.0
+      },
+      {
+       "key": "configure",
+       "label": "Configure",
+       "status": "waiting",
+       "upid": null,
+       "node": null,
+       "detail": "Waits until admin@acme.example signs in to Proxmox",
+       "started": 1798661521.0,
+       "ended": null
+      },
+      {
+       "key": "start",
+       "label": "Start",
+       "status": "pending",
+       "upid": null,
+       "node": null,
+       "detail": null,
+       "started": null,
+       "ended": null
+      }
+     ],
+     "status": "running"
+    }
+   ],
+   "status": "running",
+   "ended": null,
+   "source": {
+    "vmid": 901,
+    "node": "node1",
+    "name": "debian-13-cloud"
+   },
+   "mine": true
+  },
+  "fetched_at": 1798661600.0,
+  "stale": false
+ },
+ "job_failed_after_the_hour": {
+  "data": {
+   "id": "0f1e2d3c4b5a6978",
+   "kind": "deploy",
+   "title": "Deploy 1 from debian-13-cloud",
+   "user": "admin@acme.example",
+   "node": "node1",
+   "created": 1798661400.0,
+   "chains": [
+    {
+     "vmid": 120,
+     "name": "web-1",
+     "node": "node1",
+     "steps": [
+      {
+       "key": "clone",
+       "label": "Clone",
+       "status": "ok",
+       "upid": "UPID:node1:0000C350:0010F447:6B354A80:qmclone:901:admin@acme.example@entra:",
+       "node": "node1",
+       "detail": null,
+       "started": 1798661400.0,
+       "ended": 1798661520.0
+      },
+      {
+       "key": "configure",
+       "label": "Configure",
+       "status": "failed",
+       "upid": null,
+       "node": null,
+       "detail": "admin@acme.example did not sign in to Proxmox within an hour, so this step was not sent",
+       "started": 1798661521.0,
+       "ended": 1798665121.0
+      },
+      {
+       "key": "start",
+       "label": "Start",
+       "status": "skipped",
+       "upid": null,
+       "node": null,
+       "detail": "Not run: an earlier step failed",
+       "started": null,
+       "ended": null
+      }
+     ],
+     "status": "failed"
+    }
+   ],
+   "status": "failed",
+   "ended": 1798665121.0,
+   "source": {
+    "vmid": 901,
+    "node": "node1",
+    "name": "debian-13-cloud"
+   },
+   "mine": true
+  },
+  "fetched_at": 1798665200.0,
+  "stale": false
+ }
+}

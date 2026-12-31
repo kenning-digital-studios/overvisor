@@ -19,6 +19,7 @@ import Logo from './Logo'
 import LiveLabel from './LiveLabel'
 import { AlertIndicator } from './Alerts'
 import NewMenu from './prov/NewMenu'
+import { SigninBar, SigninQuestion } from './PveSignin'
 import TaskTray from './TaskTray'
 import Toasts from './Toasts'
 import Tooltip from './Tooltip'
@@ -219,6 +220,7 @@ export default function Layout({ cid = null, children = null }) {
           </div>
         </div>
       </header>
+      {IS_LIVE && scoped && <SigninBar cid={cid} name={here?.name ?? cid} />}
       <NoRole />
       <main id="main" data-testid="main" className="mx-auto w-full min-w-0 max-w-[1920px] flex-1 px-4 py-6 sm:px-6">
         {children ?? <Outlet context={fleet} />}
@@ -242,6 +244,7 @@ export default function Layout({ cid = null, children = null }) {
       </footer>
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} index={index} />
       <Toasts />
+      <SigninQuestion />
     </div>
   )
 }

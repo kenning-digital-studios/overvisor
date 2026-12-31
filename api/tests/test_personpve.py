@@ -214,7 +214,7 @@ def test_the_setting_is_a_realm_and_1_to_12_hours():
 def test_without_the_setting_every_route_says_off_and_nothing_is_asked(lab):
     lab.open(lab.entry("acme-lab", person_signin=None))
     p = lab.person()
-    assert p.state() == {"mode": "off", "realm": None, "signed_in": False, "as": None, "since": None, "until": None, "problem": None, "rights": None}
+    assert p.state() == {"mode": "off", "realm": None, "signed_in": False, "as": None, "since": None, "until": None, "problem": None, "rights": None, "changes": None}
     for method in ("POST", "DELETE"):
         r = p.ask(method, p.at("acme-lab"), json={})
         assert (r.status_code, r.json()["error"]) == (409, "off")

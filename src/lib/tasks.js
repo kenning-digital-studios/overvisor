@@ -106,11 +106,15 @@ const set = (state, e) => ({ ...state, byUpid: { ...state.byUpid, [e.upid]: e } 
 /** A job's status as a tray phase: interrupted (the API restarted mid-job) counts as failed; stopped (by a person) is neither good nor bad. */
 export const jobPhase = (status) => (status === 'running' || status === 'pending' ? 'running' : status === 'ok' ? 'ok' : status === 'warnings' || status === 'stopped' ? status : 'failed')
 
+/** The step of a job that waits until its person signs in to Proxmox. @param {any} job */
+const waitsAt = (job) => (job.status === 'running' ? job.chains?.flatMap((c) => c.steps ?? []).find((s) => s.status === 'waiting') : undefined)
+
 /** @param {State} state @param {any} job @param {boolean} mine */
 function setJob(state, job, mine) {
   if (!job?.id) return state
   const old = state.jobs?.[job.id]
-  const e = { ...job, phase: jobPhase(job.status), mine: mine || !!old?.mine }
+  // the API's `mine`: this person's own job, wherever it was started
+  const e = { ...job, phase: jobPhase(job.status), mine: mine || !!old?.mine, ...(waitsAt(job) ? { waits: true, own: job.mine === true } : {}) }
   if (old && JSON.stringify(old) === JSON.stringify(e)) return state
   return { ...state, jobs: { ...(state.jobs ?? {}), [job.id]: e } }
 }
@@ -351,10 +355,10 @@ export function jobProgress(j) {
   const cur = chains.find((c) => c.status === 'running')
   const step = cur?.steps.find((s) => s.status === 'running')
   const total = chains.reduce((n, c) => n + c.steps.length, 0)
-  const finished = chains.reduce((n, c) => n + c.steps.filter((s) => !['pending', 'running'].includes(s.status)).length, 0)
+  const finished = chains.reduce((n, c) => n + c.steps.filter((s) => !['pending', 'running', 'waiting'].includes(s.status)).length, 0)
   return {
     pct: total ? Math.round((finished / total) * 100) : 0,
-    line: chains.length > 1 ? `${done} of ${chains.length} VMs done${cur && step ? ` · ${j.kind === 'import' ? 'importing' : step.label.toLowerCase()} ${cur.name}` : ''}` : (step ? `${step.label}…` : null),
+    line: chains.length > 1 ? `${done} of ${chains.length} VMs done${cur && step ? ` · ${j.kind === 'import' ? 'importing' : step.label.toLowerCase()} ${cur.name}` : ''}` : (step ? `${step.label}…` : waitsAt(j)?.detail ?? null),
   }
 }
 
@@ -394,7 +398,7 @@ export function progressOf(e) {
 export const RESULT_TEXT = { running: 'Running', ok: 'OK', warnings: 'Finished with warnings', failed: 'Failed', stopped: 'Stopped' }
 
 /** The chip's words: "Waiting for HA" while following. */
-export const chipText = (e) => (e.phase === 'running' && e.follow ? 'Waiting for HA' : RESULT_TEXT[e.phase])
+export const chipText = (e) => (e.waits ? 'Waiting' : e.phase === 'running' && e.follow ? 'Waiting for HA' : RESULT_TEXT[e.phase])
 
 /** The VMID a task is about, when its id is one. */
 export const vmidOf = (e) => (e.id && /^\d+$/.test(e.id) ? Number(e.id) : null)

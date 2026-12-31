@@ -952,7 +952,7 @@ class Moves:
         chain = Chain(vmid=s["vmid"], name=s["name"], node=node, status="running", steps=[
             Step("check", "Check both clusters", status="ok", started=now, ended=now), Step("move", f"Move to {dst.name}", status="running", upid=upid, node=upid.split(":")[1], started=now),
             Step("confirm", "Look what is where")])
-        job = self.jobs.new(kind="move-cluster", title=f"Move {s['name']} to {dst.name}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, chains=[chain], source={
+        job = self.jobs.new(kind="move-cluster", title=f"Move {s['name']} to {dst.name}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, groups=who.groups, chains=[chain], source={
             "vmid": s["vmid"], "node": node, "name": s["name"], "online": p.data["online"], "after": body.after, "outcome": None,
             "target": {"cluster": dst.cluster, "name": dst.name, "node": dst.node, "vmid": dst.vmid},
             "interrupted": f"The API restarted while the VM was being moved, and the task may have gone on. See the tasks of {node}, then look at both: {src}, {dst}"})

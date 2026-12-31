@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A job's VMs and their steps (clone → configure → resize → HA → start), each with its status; used by the progress
 // page (full) and the task tray (compact).
-import { CircleCheck, CircleDashed, CircleX, Loader2, MinusCircle, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleDashed, CirclePause, CircleX, Loader2, MinusCircle, TriangleAlert } from 'lucide-react'
 import { Link } from '../../lib/router'
 import { focusRing, muted } from '../ui'
 
 const ICON = {
   pending: { icon: CircleDashed, cls: 'text-slate-400 dark:text-slate-500', text: 'Waiting' },
+  waiting: { icon: CirclePause, cls: 'text-slate-600 dark:text-slate-300', text: 'Waiting' },
   running: { icon: Loader2, cls: 'animate-spin text-cobalt motion-reduce:animate-none dark:text-cobalt-pale', text: 'Running' },
   ok: { icon: CircleCheck, cls: 'text-emerald-700 dark:text-emerald-400', text: 'Done' },
   warnings: { icon: TriangleAlert, cls: 'text-amber-700 dark:text-amber-300', text: 'Done with warnings' },
@@ -46,15 +47,16 @@ export function JobSteps({ job, onLog }) {
   const made = (c) => ct && ['ok', 'warnings'].includes(c.steps.find((s) => s.key === 'create')?.status)
   const move = job.kind === 'move-cluster'  // the VM is on another cluster then: MoveOutcome has the links
   const done = job.status !== 'running'
+  const look = (c) => (c.status === 'running' && c.steps.some((s) => s.status === 'waiting') ? 'waiting' : c.status)
   return (
     <ol className="space-y-3" data-testid="job-chains">
       {(job.chains ?? []).map((c) => (
         <li key={`${c.vmid}-${c.name}`} className="rounded-lg p-4 ring-1 ring-slate-200 dark:ring-white/10" data-testid="job-chain" data-status={c.status} data-vmid={c.vmid}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StepIcon status={c.status} className="h-5 w-5" />
+            <StepIcon status={look(c)} className="h-5 w-5" />
             <span className="font-semibold">{c.name}</span>
             <span className={`text-sm ${muted}`}>{ct ? 'CT' : 'VM'} <span className="font-mono">{c.vmid}</span> on <span className="font-mono">{c.node}</span></span>
-            <span className="text-sm" data-testid="chain-status">{stepLook(c.status).text}</span>
+            <span className="text-sm" data-testid="chain-status">{stepLook(look(c)).text}</span>
             {done && !move && (['ok', 'warnings'].includes(c.status) || made(c)) && (
               <Link to={`/guests/${c.vmid}`} className={`ml-auto text-sm font-medium text-cobalt underline underline-offset-2 dark:text-cobalt-pale ${focusRing}`} data-testid="job-vm-link">Open {c.name}</Link>
             )}

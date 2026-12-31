@@ -5,8 +5,10 @@
 import { CloudDownload, Info, Search, Trash2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ops } from '../data'
+import { currentCluster } from '../lib/cluster'
 import { formatBytes } from '../lib/format'
 import { BATCH_MAX, canImport, hostOf, kindLabel, kindOf, rowName } from '../lib/imports'
+import { signinFirst } from '../lib/pveSignin'
 import { useLocation } from '../lib/router'
 import { useMe } from '../lib/session'
 import { trackTask } from '../lib/taskStore'
@@ -288,11 +290,13 @@ function UploadDialog({ node, storage, kind, onClose }) {
     e.preventDefault()
     if (!ok) return
     setError(null)
-    abort.current = new AbortController()
+    const { signal } = abort.current = new AbortController()
     setProgress(0)
     try {
+      await signinFirst(currentCluster())
+      if (signal.aborted) return
       const r = await ops.upload(node, storage, { file, content: kind, filename, ...(checksum ? { checksum, checksum_algorithm: algorithm } : {}) },
-        { onProgress: (sent, total) => setProgress(total ? sent / total : 0), signal: abort.current.signal })
+        { onProgress: (sent, total) => setProgress(total ? sent / total : 0), signal })
       trackTask(r, { label: `Upload ${filename}`, target: `${storage} on ${node}`, by: me?.user ?? null })
       toast({ tone: 'info', title: `Uploaded ${filename}`, body: 'Proxmox is moving it into place: follow it in Tasks.' })
       onClose()

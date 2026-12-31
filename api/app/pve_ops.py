@@ -21,6 +21,8 @@
 - The secret is read from the token file before every request, so a remint by scripts/Set-OvervisorOpsToken.ps1
   is picked up without a restart. If Proxmox answers 401 (authentication failed, so nothing was done), the file is
   read once more and the request is sent again only if the secret in it changed.
+- On a cluster with `person_signin` a person's audit record goes out with that person's own ticket (app/personpve.py) and never with the token, whatever
+  Proxmox answers. The token is left for what TOKEN_MAY lists: a few reads, and what Overvisor itself takes back. `_auth` is the one place that decides.
 """
 
 from __future__ import annotations
@@ -31,8 +33,9 @@ import re
 import ssl
 import time
 from dataclasses import dataclass
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any, AsyncIterator, Callable
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, unquote_plus, urlsplit
 
 import httpx
 import websockets
@@ -43,6 +46,7 @@ from .config import ConfigError, read_token
 from .inputs import text_problem
 from .lxcpolicy import check_call
 from .pve import SAFE_PARAM, SAFE_PATH, TASK_PATH, PveHttpError, PveUnauthorized, PveUnreachable, current_stats
+from .redact import is_sensitive
 
 log = logging.getLogger("overvisor.pve")
 METHODS = ("GET", "POST", "PUT", "DELETE")
@@ -74,6 +78,21 @@ VOLUME_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z
                          r"|import%2F(?:[A-Za-z0-9._-]|%2B|%3D){1,250}\.(?:ova|qcow2|raw|vmdk))\Z")
 
 
+# What the ops token may still do on a cluster where each person signs in to Proxmox. Without a record: reads that need it. With one of Overvisor itself:
+# the way back of a firewall change that cut a node off, and the release of SDN's lock.
+TOKEN_READS = (MIGRATE_CHECK_PATH, REACH_PATH, BACKUP_CONTENT_PATH)
+TOKEN_MAY = (
+    (frozenset({"POST", "PUT", "DELETE"}), re.compile(r"^/cluster/firewall/(?:options|(?:rules|groups|aliases|ipset)(?:/[^/]+){0,2})\Z")),
+    (frozenset({"DELETE"}), re.compile(r"^/cluster/sdn/lock\Z")),
+)
+
+
+def token_may(record: AuditRecord | None, method: str, path: str) -> bool:
+    if record is None:
+        return method == "GET" and any(p.fullmatch(path) for p in TOKEN_READS)
+    return record.itself and any(method in methods and p.fullmatch(path) for methods, p in TOKEN_MAY)
+
+
 # Proxmox's proxy passed the request on and got no answer from the node. Not 595: it could not connect, so nothing was passed on
 PROXY_LOST = frozenset({502, 503, 504, 596, 597, 598, 599})
 
@@ -102,6 +121,15 @@ class PveWriteRefused(PveHttpError):
         super().__init__(status)
         self.message = message
         self.errors = errors or {}
+
+
+class PersonRefused(PveUnauthorized):
+    """A person's own change that their account in Proxmox does not make. Nothing was done, and the token is not tried instead.
+    401: there is no good sign-in (answered as 409 `pve_signin`). 403: Proxmox does not allow it. detail: for the person."""
+
+    def __init__(self, status: int, detail: str):
+        super().__init__(status)
+        self.detail = detail
 
 
 PLACE = re.compile(r" at /usr/(?:share|lib)/[\w./+-]+ line \d+\.*")
@@ -163,6 +191,7 @@ class PveOpsClient:
         self._tls = tls
         self.__secret = token_secret
         self._file_warned = False
+        self.signins: Any = None  # app/personpve.py's SignIns, on a cluster where each person signs in to Proxmox (app/main.py)
         self.move_targets: frozenset[str] = frozenset()  # the addresses of the other clusters in clusters.json (app/moves.py): no other is ever named to a node
         self._http = httpx.AsyncClient(
             verify=tls,
@@ -171,6 +200,7 @@ class PveOpsClient:
             trust_env=False,
             headers={"Accept": "application/json", "User-Agent": "overvisor-api"},
         )
+        self._http.cookies.jar = CookieJar(DefaultCookiePolicy(allowed_domains=[]))  # keeps none: one person's cookie never goes out with another's call
 
     def __repr__(self) -> str:
         return f"PveOpsClient(endpoints={self.endpoints!r})"
@@ -180,6 +210,17 @@ class PveOpsClient:
 
     def __auth(self) -> dict[str, str]:
         return {"Authorization": f"PVEAPIToken={self.token_id}={self.__secret}"}
+
+    async def _auth(self, record: AuditRecord | None, method: str, path: str) -> tuple[dict[str, str], Any]:
+        """(the headers that say who asks, the person's ticket if it is one). Raises PersonRefused when the person has none."""
+        if self.signins is None:
+            return self.__auth(), None
+        if record is None or record.itself:
+            if not token_may(record, method, path):
+                raise RuntimeError("the ops token may not do this on a cluster where each person signs in")
+            return self.__auth(), None
+        t = await self.signins.of(record)
+        return {"Cookie": f"PVEAuthCookie={quote(t.value, safe='')}", **({"CSRFPreventionToken": t.csrf} if method != "GET" else {})}, t
 
     def _reload_secret(self) -> bool:
         """Read the token file again; True when it holds a different secret than the one in use. A missing or
@@ -200,14 +241,16 @@ class PveOpsClient:
         log.warning("ops token file changed: using the new token from now on")
         return True
 
-    async def _send_authed(self, method: str, path: str, form: dict[str, str], only: str | None = None) -> Any:
+    async def _send_authed(self, method: str, path: str, form: dict[str, str], only: str | None = None, record: AuditRecord | None = None) -> Any:
         self._reload_secret()
         try:
-            return await self._send(method, path, form, only)
+            return await self._send(method, path, form, only, record=record)
+        except PersonRefused:
+            raise
         except PveUnauthorized as e:
             # 401: Proxmox did not accept the token, so it did nothing. Safe to send once more, with a new secret only.
             if e.status == 401 and self._reload_secret():
-                return await self._send(method, path, form, only)
+                return await self._send(method, path, form, only, record=record)
             raise
 
     async def migrate_precondition(self, node: str, vmid: int, target: str | None, kind: str = "qemu") -> Any:
@@ -284,7 +327,7 @@ class PveOpsClient:
             raise ValueError("unsafe path")
         form = form_of(params)
         check_call(method, path, form)  # LXC-01, rule 4: the calls about containers are a fixed list
-        return await self._send_authed(method, path, form, only)
+        return await self._send_authed(method, path, form, only, record)
 
     async def remote_migrate(self, record: AuditRecord, node: str, vmid: int, to: MoveTo, target_vmid: int, *, storages: dict[str, str], bridges: dict[str, str],
                              online: bool, delete: bool, only: str | None = None) -> Any:
@@ -304,23 +347,26 @@ class PveOpsClient:
                 raise PveWriteUncertain("Proxmox's proxy lost the VM's node: the move may have begun", e.status) from None
             errors = {k: "not accepted" if k == "target-endpoint" else v.replace(secret, "…") for k, v in e.errors.items()}
             raise PveWriteRefused(e.status, e.message.replace(secret, "…"), errors) from None
+        except PersonRefused as e:
+            raise PersonRefused(e.status, e.detail.replace(secret, "…")) from None
 
     async def _send(self, method: str, path: str, form: dict[str, str], only: str | None = None,
-                    upload: tuple[str, int, AsyncIterator[bytes]] | None = None, prefer: str | None = None) -> Any:
+                    upload: tuple[str, int, AsyncIterator[bytes]] | None = None, prefer: str | None = None, record: AuditRecord | None = None) -> Any:
         stats = current_stats.get()
         for endpoint in self._order(only, prefer):
+            auth, ticket = await self._auth(record, method, path)
             url = f"{endpoint}/api2/json{path}"
             started = time.perf_counter()
             try:
                 if upload is not None:
                     ctype, length, body = upload
                     resp = await self._http.request(method, url, content=body, headers={
-                        **self.__auth(), "Content-Type": ctype, "Content-Length": str(length)},
+                        **auth, "Content-Type": ctype, "Content-Length": str(length)},
                         timeout=httpx.Timeout(connect=3.0, read=600.0, write=120.0, pool=3.0))
                 elif method in ("POST", "PUT"):
-                    resp = await self._http.request(method, url, data=form, headers=self.__auth())
+                    resp = await self._http.request(method, url, data=form, headers=auth)
                 else:
-                    resp = await self._http.request(method, url, params=form, headers=self.__auth())
+                    resp = await self._http.request(method, url, params=form, headers=auth)
             except (httpx.ConnectError, httpx.ConnectTimeout) as e:
                 # Not connected: nothing was sent. Safe to try the next endpoint.
                 self._bad_until[endpoint] = self._clock() + self.penalty_seconds
@@ -340,6 +386,9 @@ class PveOpsClient:
                 body = resp.json()
             except ValueError:
                 body = None
+            if ticket is not None and resp.status_code in (401, 403):
+                log.warning("Proxmox %s answered %s to a change with a person's own account", endpoint, resp.status_code)
+                raise self._refused(ticket, resp.status_code, body.get("message") if isinstance(body, dict) else None, resp.reason_phrase, form)
             if resp.status_code in (401, 403):
                 log.warning("Proxmox %s answered %s to a write: the ops token is wrong, revoked or lacks a privilege",
                             endpoint, resp.status_code)
@@ -348,12 +397,26 @@ class PveOpsClient:
                 # LXC-01, rule 10: this text becomes the audit line's error, the activity page's detail and a job step's detail.
                 # log_line before _clip: _clip takes out the line breaks and colour codes that show it where a word begins.
                 from .lxcview import log_line  # not at the top: lxcview imports hardware, which imports this module
-                msg = _clip(log_line(body.get("message") if isinstance(body, dict) else "")) or _clip(log_line(resp.reason_phrase))
+
+                def said(v: Any) -> Any:  # before _clip, which could leave the half of a secret
+                    return ticket.unsaid(v) if ticket is not None and isinstance(v, str) else v
+                msg = _clip(log_line(said(body.get("message")) if isinstance(body, dict) else "")) or _clip(log_line(said(resp.reason_phrase)))
                 errs = body.get("errors") if isinstance(body, dict) else None
-                errors = {_clip(k, 40): _clip(log_line(v), 200) for k, v in errs.items()} if isinstance(errs, dict) else {}
+                errors = {_clip(said(k), 40): _clip(log_line(said(v)), 200) for k, v in errs.items()} if isinstance(errs, dict) else {}
                 raise PveWriteRefused(resp.status_code, msg or f"Proxmox answered {resp.status_code}", errors)
             return body.get("data") if isinstance(body, dict) else None
         raise PveUnreachable("no Proxmox endpoint could be connected for the write")
+
+    def _refused(self, ticket: Any, status: int, message: Any, reason: str, form: dict[str, str]) -> PersonRefused:
+        """401: the ticket is over, and goes. 403: Proxmox's own words, without a value that nobody may read."""
+        if status == 401:
+            return self.signins.ended(ticket)
+        from .lxcview import log_line  # as in `_send`
+        text = message if isinstance(message, str) and message.strip() else reason
+        secrets = [v for k, v in form.items() if is_sensitive(k)] + re.findall(r"apitoken=[^,]*=([^,=]+)", form.get("target-endpoint", ""))
+        if any(v and v in t for v in secrets for t in (text, unquote(text), unquote_plus(text))):
+            text = ""
+        return PersonRefused(403, f"Your Proxmox account may not do this: {_clip(log_line(ticket.unsaid(text))) or 'it gave no reason'}")
 
     # ---- OPS-01: upload and console ----
 
@@ -400,13 +463,13 @@ class PveOpsClient:
         self._reload_secret()
         try:
             return await self._send("POST", path, {}, upload=(f"multipart/form-data; boundary={boundary}", total, body()),
-                                    prefer=prefer)
+                                    prefer=prefer, record=record)
         except ValueError:
             raise UploadIncomplete("the upload was cut off") from None
 
     async def console(self, record: AuditRecord, node: str, vmid: int, port: int, vncticket: str,
                       endpoint: str, kind: str = "qemu") -> "ConsoleSocket":
-        """Open the websocket to `…/{qemu|lxc}/{vmid}/vncwebsocket` on the node's own endpoint with the ops token. The
+        """Open the websocket to `…/{qemu|lxc}/{vmid}/vncwebsocket` on the node's own endpoint, as whoever asked for its port. The
         vncticket comes from this API's own vncproxy call and goes only into this URL, never to the browser."""
         self._check_record(record)
         path = f"/nodes/{node}/{kind}/{vmid}/vncwebsocket"
@@ -415,13 +478,16 @@ class PveOpsClient:
         if endpoint not in self.endpoints:
             raise ValueError("not a configured endpoint")
         self._reload_secret()
+        auth, ticket = await self._auth(record, "GET", path)
         url = "wss" + endpoint[len("https"):] + f"/api2/json{path}?port={port}&vncticket={quote(vncticket, safe='')}"
         try:
-            conn = await ws_connect(url, ssl=self._tls, additional_headers=self.__auth(), subprotocols=["binary"],
+            conn = await ws_connect(url, ssl=self._tls, additional_headers=auth, subprotocols=["binary"],
                                     open_timeout=10, max_size=2**24, compression=None, user_agent_header="overvisor-api",
                                     proxy=None)
         except websockets.exceptions.InvalidStatus as e:
             status = e.response.status_code
+            if ticket is not None and status in (401, 403):
+                raise self._refused(ticket, status, None, e.response.reason_phrase, {}) from None
             if status in (401, 403):
                 raise PveUnauthorized(status) from None
             raise PveWriteRefused(status, f"Proxmox refused the console websocket ({status})") from None

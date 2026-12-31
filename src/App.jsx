@@ -3,6 +3,7 @@ import { Suspense, lazy } from 'react'
 import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom'
 import { CLUSTER_ID_RE, setCurrentCluster } from './lib/cluster'
 import ClusterScope, { GlobalScope, LegacyRedirect, useInstead } from './components/cluster/ClusterScope'
+import { SigninQuestion } from './components/PveSignin'
 import { Loading } from './components/ui'
 import Guests from './pages/Guests'
 import Job from './pages/Job'
@@ -28,17 +29,18 @@ const Network = lazy(() => import('./pages/Network'))  // FW-01
 const Home = lazy(() => import('./pages/Home'))
 const Clusters = lazy(() => import('./pages/Clusters'))
 const ClusterView = lazy(() => import('./pages/ClusterView'))
+const SignedIn = lazy(() => import('./pages/SignedIn'))
 const OLD = ['guests', 'storage', 'backups', 'nodes', 'ha', 'activity', 'new', 'deploy', 'jobs', 'console']
 const later = (el) => <Suspense fallback={<Loading />}>{el}</Suspense>
 
-/** The console window of one cluster's VM (no layout around it). */
-function ConsoleScope() {
+/** A window of its own of one cluster (no layout around it): a VM's console, or the end of a sign-in to Proxmox. */
+function WindowScope({ page: Page }) {
   const { cid } = useParams()
   const instead = useInstead(cid)
   if (!CLUSTER_ID_RE.test(cid ?? '')) return <NotFound />
   setCurrentCluster(instead ? null : cid)
   if (instead) return <main className="p-4">{instead}</main>
-  return later(<ConsolePage key={cid} />)
+  return <>{later(<Page key={cid} cid={cid} />)}<SigninQuestion /></>
 }
 
 export default function App() {
@@ -46,7 +48,8 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {/* CLU-01: one cluster's pages live under /c/<cid>/; the old URLs go to the default cluster's. */}
-        <Route path="c/:cid/console/:node/:vmid" element={<ConsoleScope />} />
+        <Route path="c/:cid/console/:node/:vmid" element={<WindowScope page={ConsolePage} />} />
+        <Route path="c/:cid/signed-in" element={<WindowScope page={SignedIn} />} />
         <Route path="c/:cid" element={<ClusterScope />}>
           <Route index element={later(<ClusterView />)} />
           <Route path="guests" element={<Guests />} />

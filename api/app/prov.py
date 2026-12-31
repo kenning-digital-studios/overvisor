@@ -47,9 +47,10 @@ from pydantic import Field, field_validator, model_validator
 
 from .auth import Identity
 from .jobs import Chain, JobRunner, Step, StepFailed, phase_of
+from .lxcpolicy import guest_uid
 from .pveha import places_container
 from .pve import UPID_RE, PveHttpError, PveUnauthorized, PveUnreachable
-from .pve_ops import PveWriteRefused, PveWriteUncertain
+from .pve_ops import PersonRefused, PveWriteRefused, PveWriteUncertain
 from .redact import redact
 from . import hardware
 from .hardware import (BRIDGE_RE, ISO_VOLID_RE, EfiDisk, NetValue, NewDisk, TpmState, build_net,  # VM-01: one implementation
@@ -456,6 +457,23 @@ def build_tags(tags: list[str] | None, template_tag: str | None) -> list[str]:
 
 def split_tags(s: Any) -> list[str]:
     return [t for t in re.split(r"[;, ]+", str(s or "")) if t]
+
+
+SIGN_IN_WITHIN = 3600.0  # seconds that a step waits for the sign-in of the job's person to Proxmox
+NOT_THE_ONE = "is not the one this job {} any more"
+
+
+def identity(kind: str, cfg: Any) -> Any:
+    """What tells a guest from another one that got its number. A VM: the ids that Proxmox makes anew for each VM. A container has only the
+    `uid` in `meta`, from Proxmox VE 9.3 on; before that the digest of its configuration, which any change of it changes too. None: nobody can say."""
+    if not isinstance(cfg, dict):
+        return None
+    if kind == "lxc":
+        return guest_uid(cfg) or cfg.get("digest") or None
+    uuid = re.search(r"(?:^|,)uuid=([^,]+)", str(cfg.get("smbios1") or ""))
+    genid = cfg.get("vmgenid")
+    found = (None if str(genid) == "0" else genid, uuid and uuid[1])  # 0: switched off
+    return found if any(found) else None
 
 
 RETAG_HINT = ("It is a template now, still tagged template-build: on its page, the Template banner's "
@@ -1053,7 +1071,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                 return status, {**ans, **out, "template_build": plan["template_build"]}
             chain = Chain(vmid=vmid, name=body.name, node=node, steps=[
                 Step("create", f"Create VM {vmid}"), Step("template", "Convert to template")])
-            job = runner.new(kind="create-template", title=f"Create template {body.name}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid,
+            job = runner.new(kind="create-template", title=f"Create template {body.name}", user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, groups=who.groups,
                              chains=[chain])
 
             async def work(j):
@@ -1062,6 +1080,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                 try:
                     await step_call(j, c, c.steps[0], "POST", f"/nodes/{node}/qemu", params, "/api/v1/vms")
                     done(c.steps[0])
+                    await keep_now(c, node, vmid)
                     await step_call(j, c, c.steps[1], "POST", f"/nodes/{node}/qemu/{vmid}/template", {}, "/api/v1/vms")
                     done(c.steps[1])
                     c.status = "warnings" if any(x.status == "warnings" for x in c.steps) else "ok"
@@ -1096,8 +1115,9 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                 return status, ans
             chain = Chain(vmid=id_, name=str(cfg.get("name") or f"VM {id_}"), node=node, steps=[
                 Step("template", "Convert to template"), Step("tags", "Tag template-build → template")])
+            keep(chain, node, id_, "qemu", cfg, "started with")
             job = runner.new(kind="convert-template", title=f"Template build {chain.name}: convert, then retag", user=who.user, shown=who.shown,
-                             role_from=who.role_from, oid=who.oid, chains=[chain])
+                             role_from=who.role_from, oid=who.oid, groups=who.groups, chains=[chain])
             upid = ans["upid"]
             ctx.upid_users[upid] = who.shown
 
@@ -1122,6 +1142,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                     h.invalidate_guest(id_)
                     tg.status, tg.started = "running", ctx.wall()
                     runner.save()
+                    await signed_in(j, c, tg)
                     try:
                         now = await h.config(node, id_)
                     except (PveHttpError, PveUnreachable, PveUnauthorized):
@@ -1140,7 +1161,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                     c.status = "warnings" if any(x.status == "warnings" for x in c.steps) else "ok"
                 except StepFailed:
                     c.status = "failed"
-                    if tg.status == "failed":
+                    if tg.status == "failed" and NOT_THE_ONE.format("started with") not in (tg.detail or ""):
                         # Re-review RR3: it is a template now, still tagged template-build: say how to retry.
                         tg.detail = f"{(tg.detail or 'The tag was not changed').rstrip('.')}. {RETAG_HINT}"
                     skip_rest(c, "Not run: the template task failed, so the VM keeps its tag template-build")
@@ -1500,7 +1521,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
                                     steps=[Step(k, labels[k] if not (k == "start" and body.ha) else "Start (through HA)") for k in keys]))
             tname = plan["template"]["name"]
             job = runner.new(kind="deploy", title=f"Deploy {body.count} from {tname}" if body.count > 1 else f"Deploy {plan['vms'][0]['name']} from {tname}",
-                             user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, chains=chains, source=plan["template"])
+                             user=who.user, shown=who.shown, role_from=who.role_from, oid=who.oid, groups=who.groups, chains=chains, source=plan["template"])
             rec.base["target"] = {**rec.base["target"], "job": job.id}
             runner.start(job, lambda j: run_deploy(j, node, id_, body, plan))
             return 202, {"job": job.id, "node": plan["vms"][0]["node"], "vms": [{k: v[k] for k in ("vmid", "name", "node")} for v in plan["vms"]],
@@ -1511,7 +1532,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
 
     def skip_rest(chain: Chain, why: str | None = None) -> None:
         for st in chain.steps:
-            if st.status == "pending":
+            if st.status in ("pending", "waiting"):
                 st.status = "skipped"
                 st.detail = why or "Not run: an earlier step failed"
 
@@ -1521,14 +1542,67 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         node = path.split("/")[2] if path.startswith("/nodes/") else chain.node
         return await step_run(job, chain, step, method, node, params, route, lambda rec: ctx.ops.call(rec, method, path, params), wait=wait)
 
+    def keep(chain: Chain, node: str, vmid: int, kind: str, cfg: Any, how: str = "made") -> None:
+        """Remembers the guest that the next steps change, from its configuration as it is now: while a step waits, its number can go to another one."""
+        chain.guest = (node, vmid, kind, identity(kind, cfg), how)
+
+    async def config_now(node: str, vmid: int, kind: str) -> Any:
+        try:
+            return await ctx.client.get(f"/nodes/{node}/{kind}/{vmid}/config")  # not from the cache
+        except (PveHttpError, PveUnreachable, PveUnauthorized):
+            return None
+
+    async def keep_now(chain: Chain, node: str, vmid: int, how: str = "made") -> None:
+        if ctx.signins is not None:  # else no step waits
+            keep(chain, node, vmid, "qemu", await config_now(node, vmid, "qemu"), how)
+
+    async def still_the_one(chain: Chain, step: Step) -> None:
+        """After a wait. No guest yet: Proxmox itself refuses a number that is taken."""
+        if chain.guest is None:
+            return
+        node, vmid, kind, was, how = chain.guest
+        if was is None or identity(kind, await config_now(node, vmid, kind)) != was:
+            fail(step, f"{'Container' if kind == 'lxc' else 'VM'} {vmid} {NOT_THE_ONE.format(how)}: nothing was changed")
+            raise StepFailed()
+
+    async def signed_in(job, chain: Chain, step: Step) -> None:
+        """Where changes are made with each person's own account: the step waits here until the job's person has a good sign-in to Proxmox."""
+        if ctx.signins is None:
+            return
+        waited = 0.0
+        while True:
+            try:
+                await ctx.signins.usable(job.oid, ctx.cluster_id, frozenset(job.groups))
+                break
+            except PersonRefused as e:
+                if e.status != 401:
+                    fail(step, e.detail)
+                    raise StepFailed() from None
+            if step.status != "waiting":
+                step.status, step.started, step.detail = "waiting", step.started or ctx.wall(), f"Waits until {job.shown or job.user} signs in to Proxmox"
+                runner.save()
+            if waited >= SIGN_IN_WITHIN:
+                fail(step, f"{job.shown or job.user} did not sign in to Proxmox within an hour, so this step was not sent")
+                raise StepFailed()
+            await runner.sleep(runner.poll_seconds)
+            waited += runner.poll_seconds
+            if step.status != "waiting":  # a person stopped it
+                raise StepFailed()
+        if step.status == "waiting":
+            step.status, step.detail = "running", None
+            runner.save()
+            await still_the_one(chain, step)
+
     async def step_run(job, chain: Chain, step: Step, method: str, node: str, params: dict, route: str, send, *, wait: bool = True) -> Any:
         """The same for a step with checks of its own (LXC-01): `send` makes them and the call, inside the audit record."""
         if step.status == "pending":
             step.status, step.started = "running", ctx.wall()
             runner.save()
+        await signed_in(job, chain, step)
         try:
             rec = ctx.auditor.begin(user=job.user, oid=job.oid, role_from=job.role_from, route=f"{route}#{step.key}", method=method,
-                                    target={"node": node, "vmid": chain.vmid, "job": job.id}, params=params)
+                                    target={"node": node, "vmid": chain.vmid, "job": job.id}, params=params, pve_user=ctx.pve_user(job.oid))
+            rec.groups = frozenset(job.groups)
         except AuditError:
             fail(step, "The audit log could not be written, so nothing was sent to Proxmox")
             raise StepFailed() from None
@@ -1545,6 +1619,12 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         except PveWriteUncertain:
             rec.finish(504, error="sent, no answer")
             fail(step, "Sent, but Proxmox did not answer: not sent again. Check the task list")
+            raise StepFailed() from None
+        except PersonRefused as e:
+            rec.finish(409 if e.status == 401 else 403, error=e.detail)
+            if e.status == 401:  # it ended in the meantime, so nothing was done: wait, and ask again with a line of its own
+                return await step_run(job, chain, step, method, node, params, route, send, wait=wait)
+            fail(step, e.detail)
             raise StepFailed() from None
         except PveUnauthorized as e:
             rec.finish(502, error=f"Proxmox {e.status}: token refused")
@@ -1583,7 +1663,10 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
 
     async def run_deploy(job, tnode: str, tvmid: int, body: DeployBody, plan: dict) -> None:
         failed = False
+        await keep_now(job.chains[0], tnode, tvmid, "started with")  # the template, until there is a VM of the job's own
+        template = job.chains[0].guest
         for chain, vm in zip(job.chains, plan["vms"]):
+            chain.guest = template
             if failed:
                 chain.status = "skipped"
                 skip_rest(chain, "Not run: an earlier VM failed")
@@ -1605,6 +1688,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         clone = steps["clone"]
         clone.status, clone.started = "running", ctx.wall()
         runner.save()
+        await signed_in(job, chain, clone)  # before the checks: they are old after an hour
         try:
             res = await h.fresh_resources()
             if vm["name"].lower() in names_in_use(res):
@@ -1625,10 +1709,13 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
             st = steps[c["step"]]
             params = dict(c["params"])
             if c["path"].startswith("/cluster/ha/rules/"):
+                await signed_in(job, chain, st)
                 params = await rule_params(body.ha.rule, chain.vmid, st)
             await step_call(job, chain, st, c["method"], c["path"], params, "/api/v1/templates/{node}/{vmid}/deploy")
             if i + 1 == len(calls) or calls[i + 1]["step"] != c["step"]:
                 done(st)
+            if c["step"] == "clone":
+                await keep_now(chain, vm["node"], chain.vmid)
         if body.ha and body.start_after:
             await ha_start(chain, steps["start"])
 
@@ -1702,27 +1789,37 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
 
     pc.shared = SimpleNamespace(
         plan_gate=plan_gate, cluster_view=cluster_view, storages_with=storages_with, is_shared=is_shared, known_node=known_node, free_vmid=free_vmid,
-        names_in_use=names_in_use, check_pool=check_pool, fill_bridges=fill_bridges, to_choose=to_choose, step_run=step_run, fail=fail, done=done,
+        names_in_use=names_in_use, check_pool=check_pool, fill_bridges=fill_bridges, to_choose=to_choose, step_run=step_run, fail=fail, done=done, keep=keep,
         skip_rest=skip_rest, ha_start=ha_start, online=lambda nodes: [n for n in nodes if n["online"]])
 
     # ---- jobs ----
 
+    def job_shown(j, request: Request) -> dict:
+        """mine: a step of it that waits for a sign-in to Proxmox waits for whoever asks."""
+        return {**j.public(), **({"mine": j.oid == h.identity(request).oid} if ctx.signins is not None else {})}
+
+    async def tend() -> None:
+        for oid in {j.oid for j in runner.jobs.values() if j.status == "running"}:
+            await ctx.signins.keep(oid, ctx.cluster_id)
+    if ctx.signins is not None:
+        runner.tend = tend
+
     @app.get("/api/v1/jobs")
-    async def jobs_list(since: int | None = None):
+    async def jobs_list(request: Request, since: int | None = None):
         now = ctx.wall()
         since = int(now - 3600) if since is None else since
         if not now - 7 * 86400 <= since <= now + 60:
             raise WriteRefused(400, "bad_request", "since must be within the last 7 days (epoch seconds)")
-        return {"data": [j.public() for j in runner.recent(since)], "fetched_at": now, "stale": False}
+        return {"data": [job_shown(j, request) for j in runner.recent(since)], "fetched_at": now, "stale": False}
 
     @app.get("/api/v1/jobs/{job_id}")
-    async def job_get(job_id: str):
+    async def job_get(request: Request, job_id: str):
         if not JOB_ID_RE.fullmatch(job_id):
             raise WriteRefused(400, "bad_request", "not a job id")
         j = runner.get(job_id)
         if j is None:
             raise WriteRefused(404, "not_found", "No such job")
-        return {"data": j.public(), "fetched_at": ctx.wall(), "stale": False}
+        return {"data": job_shown(j, request), "fetched_at": ctx.wall(), "stale": False}
 
     # ---- saved SSH keys (per user, on the state volume) ----
 
@@ -1735,7 +1832,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
             raise WriteRefused(500, "state_failed", str(e)) from None
 
     @app.post("/api/v1/me/sshkeys")
-    async def keys_add(request: Request, body: SshKeyBody, who: Identity = Depends(h.write_gate)):
+    async def keys_add(request: Request, body: SshKeyBody, who: Identity = Depends(h.own_gate)):
         async def run(rec):
             try:
                 entry = store.add_key(who.stored_as, body.label, body.sshkey)
@@ -1748,7 +1845,7 @@ def register(app: FastAPI, ctx: WriteContext, h: WriteHelpers) -> ProvContext:
         return await h.audited(request, who, {"user": who.user}, {"label": body.label, "sha256": fingerprint(b64)}, run)
 
     @app.delete("/api/v1/me/sshkeys/{key_id}")
-    async def keys_delete(request: Request, key_id: str, who: Identity = Depends(h.write_gate)):
+    async def keys_delete(request: Request, key_id: str, who: Identity = Depends(h.own_gate)):
         if not KEY_ID_RE.fullmatch(key_id):
             raise WriteRefused(400, "bad_request", "not a key id")
 

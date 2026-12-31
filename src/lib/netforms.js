@@ -210,6 +210,7 @@ export const WORDS = {
   // of any route that writes
   writes_not_configured: 'Changes not set up', audit_failed: 'No audit log', pve_refused: 'Proxmox refused it', pve_error: 'Error from Proxmox', pve_unauthorized: 'Token refused', cluster_unreachable: 'No node answers', cluster_misconfigured: 'Cluster not set up',
   not_found: 'Not there', forbidden: 'Not allowed', csrf: 'Request not accepted', bad_request: 'Request not accepted', rate_limited: 'Too many requests', unauthenticated: 'Signed out', identity_not_checked: 'Sign-in not checked',
+  pve_signin: 'Sign-in to Proxmox needed', pve_forbidden: 'Your Proxmox account may not',
 }
 export const wordOf = (code) => (Object.hasOwn(WORDS, code) ? WORDS[code] : null)
 /** The first reason in short, for the line at a button: the rows themselves may be out of sight. @param {Reason[]} rows @param {string} [label] the word of their chip */

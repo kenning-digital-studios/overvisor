@@ -10,6 +10,23 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.31-4`: changes under your own name
+
+**A cluster without `person_signin`: nothing to do, nothing changes.** No setting, token, Proxmox privilege or nginx change for anybody.
+
+**A cluster that already has `person_signin`** now makes every change with the person's own Proxmox account. Before: Overvisor's own account.
+
+- **Everybody signs in to Proxmox before their first change.** A bar on the cluster's pages says so.
+- **Before you upgrade,** check that each person who makes changes there gets **Full** on the **Proxmox account** card. What their Proxmox group lacks, Proxmox
+  now refuses. Run the permission loop of [INSTALL.md](INSTALL.md) "In Proxmox" again.
+- A running job may wait for a sign-in. It fails after 1 hour without one.
+- The first person who signs in as a Proxmox account keeps it ([SECURITY.md](SECURITY.md)). This is the one new state file.
+- **Do not take privileges away from `overvisor-ops@pve`.** A stolen write token can still do all it could. Cutting it down is a later version.
+- After the upgrade, do the check in [INSTALL.md](INSTALL.md) "Check the changes".
+
+**Going back** to `2026.12.31-3`: `scripts/deploy.sh --rollback`. Changes are made with Overvisor's own account again, at once. No key has to come out of
+`clusters.json`. This works only while `overvisor-ops@pve` still has its privileges.
+
 ## `2026.12.31-3`: sign in to Proxmox as yourself
 
 Nothing to do. No setting, token, Proxmox privilege or container has to change.

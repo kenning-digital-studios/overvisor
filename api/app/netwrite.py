@@ -43,7 +43,7 @@ from .inputs import text_problem
 from .netguard import row
 from .netreads import FIREWALL, Reader, Seen, body_of
 from .pve import PveError, PveUnauthorized, PveUnreachable
-from .pve_ops import PveWriteRefused, PveWriteUncertain
+from .pve_ops import PersonRefused, PveWriteRefused, PveWriteUncertain
 from .redact import CUT, redact_text
 from .writes import WriteRefused
 
@@ -342,6 +342,8 @@ def register(app: FastAPI, k: Kit) -> None:
     async def send(call: Callable[[], Awaitable[Any]]) -> Any:
         try:
             return await call()
+        except PersonRefused:
+            raise
         except PveUnauthorized as e:
             if e.status != 403:
                 raise
@@ -471,7 +473,7 @@ def register(app: FastAPI, k: Kit) -> None:
 
     @app.post("/api/v1/network/watch/end")
     @told
-    async def end_watch(request: Request, who: Identity = Depends(h.write_gate)):
+    async def end_watch(request: Request, who: Identity = Depends(h.own_gate)):
         """Sends nothing to Proxmox: only Overvisor's own waiting ends. It needs the switch of what is waited for."""
         if not (k.watch.r and k.watch.r.get("kind") == "sdn" and k.sdn_on):
             switched_on()

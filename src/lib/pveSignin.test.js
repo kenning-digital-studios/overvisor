@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// @vitest-environment jsdom
+// The sign-in in a small window: what opens it, what ends it, and the one place that knows the refusal of a change (src/data/ops.js).
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const api = vi.hoisted(() => ({ answer: null, begin: null, begun: [] }))
+vi.mock('../data', () => ({
+  getPveSignin: async () => api.answer,
+  opsFor: (cid) => ({ pveSignIn: async (back) => { api.begun.push([cid, back]); return api.begin() } }),
+}))
+const { createOpsClient } = await import('../data/ops')
+const { createFirewallWriter, createNetworkWriter, createSdnWriter } = await import('../data/pve')
+const { ASK_MS, MOST_MS, _resetSignin, clusterAsked, dismiss, signIn, signinFirst, useSigninState } = await import('./pveSignin')
+const { renderHook, act } = await import('@testing-library/react')
+
+const EXAMPLE = JSON.parse(readFileSync('api/tests/personpve.changes.example.json', 'utf8'))
+const NO = EXAMPLE.refused_no_signin
+const given = (name) => ({ data: { ...EXAMPLE[name].data, ...(EXAMPLE[name].data.signed_in ? { until: Date.now() / 1000 + 3600 } : {}) }, at: Date.now() / 1000, got: Date.now() })
+const answers = ({ status, body }) => async () => new Response(JSON.stringify(body), { status })
+const go = 'https://login.example/authorize?state=x'
+const fakeWindow = () => ({ closed: false, opener: window, close() { this.closed = true }, location: { replace: vi.fn() } })
+let hook
+const state = () => hook.result.current
+const pass = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  _resetSignin()
+  Object.assign(api, { answer: given('not_signed_in'), begin: () => ({ go }), begun: [] })
+  hook = renderHook(() => useSigninState())
+})
+afterEach(() => { hook.unmount(); vi.useRealTimers(); vi.restoreAllMocks() })
+
+describe('a refused change', () => {
+  const opts = (r) => ({ cluster: 'acme-lab', fetch: answers(r) })
+  class Xhr { upload = {}; open() {} setRequestHeader() {} send() { this.status = NO.status; this.responseText = JSON.stringify(NO.body); this.onload() } }
+  it.each([
+    ['a write', () => createOpsClient(opts(NO)).power('node1', 210, { action: 'start' })],
+    ['a container\'s', () => createOpsClient(opts(NO)).ct.setOptions('node1', 210, {})],
+    ['a console', () => createOpsClient(opts(NO)).consoleTicket('node1', 210)],
+    ['an upload', () => createOpsClient({ cluster: 'acme-lab', xhr: Xhr }).upload('node1', 'local', { file: new Blob(['x']), content: 'iso', filename: 'a.iso' })],
+    ['the firewall', () => createFirewallWriter(opts(NO)).change('node1', 210, 'options', {}, {})],
+    ['a network', () => createNetworkWriter(opts(NO)).apply('node1', {})],
+    ['SDN', () => createSdnWriter(opts(NO)).apply({})],
+  ])('%s asks for the sign-in, and still fails where it was made', async (_name, send) => {
+    let error
+    await act(async () => { error = await send().catch((e) => e) })
+    expect(error).toMatchObject({ status: 409, code: 'pve_signin', message: NO.body.detail })
+    expect(state().asked).toMatchObject({ cid: 'acme-lab' })
+  })
+  it('a refusal by Proxmox, or another conflict, asks nothing', async () => {
+    const e = await createOpsClient(opts(EXAMPLE.refused_by_proxmox)).power('node1', 210, { action: 'start' }).catch((x) => x)
+    expect(e.message).toBe(EXAMPLE.refused_by_proxmox.body.detail)
+    await createOpsClient(opts({ status: 409, body: { error: 'conflict', detail: 'x' } })).power('node1', 210, { action: 'start' }).catch(() => {})
+    expect(state().asked).toBeNull()
+  })
+  it('is about the cluster that the sentence names, when this person sees it', () => {
+    const of = (name) => clusterAsked({ cid: 'acme-lab', body: { detail: `Sign in to Proxmox on ${name} first` } }, [{ id: 'acme-lab', name: 'Acme' }, { id: 'lab2', name: 'Second lab' }])
+    expect([of('lab2'), of('Second lab'), of('Acme'), of('elsewhere')]).toEqual(['lab2', 'lab2', 'acme-lab', 'acme-lab'])
+    expect(clusterAsked({ cid: 'acme-lab', body: null }, [])).toBe('acme-lab')
+  })
+})
+
+describe('before an upload', () => {
+  const ask = async () => {
+    let said
+    await act(async () => { said = await signinFirst('acme-lab').then(() => 'send', (e) => e) })
+    return said
+  }
+  it('asks the state, and the question comes instead of the upload', async () => {
+    expect(await ask()).toMatchObject({ status: 409, code: 'pve_signin' })
+    expect(state().asked).toMatchObject({ cid: 'acme-lab' })
+  })
+  it('signed in, or not known: it is sent', async () => {
+    api.answer = given('signed_in')
+    expect(await ask()).toBe('send')
+    api.answer = null // an API from before
+    expect(await ask()).toBe('send')
+    expect(state().asked).toBeNull()
+  })
+  it('a cluster without the setting is not asked again', async () => {
+    api.answer = { data: { mode: 'off' }, at: 1, got: Date.now() }
+    await ask()
+    api.answer = given('not_signed_in') // would be seen if it were read
+    await ask()
+    expect(state().asked).toBeNull()
+    expect(state().answers['acme-lab'].data.mode).toBe('off')
+  })
+})
+
+describe('the small window', () => {
+  const start = async () => { const w = fakeWindow(); vi.spyOn(window, 'open').mockReturnValue(w); await act(() => signIn('acme-lab')); return w }
+  it('opens in the click itself, without a way back to this page, and goes to the provider', async () => {
+    const w = fakeWindow()
+    const open = vi.spyOn(window, 'open').mockReturnValue(w)
+    let done
+    act(() => { done = signIn('acme-lab') })
+    expect(open).toHaveBeenCalledTimes(1) // before anything was awaited
+    await act(() => done)
+    expect(w.opener).toBeNull()
+    expect(w.location.replace).toHaveBeenCalledWith(go)
+    expect(api.begun).toEqual([['acme-lab', '/c/acme-lab/signed-in']])
+    expect(state().flow).toMatchObject({ cid: 'acme-lab', phase: 'open' })
+  })
+  it('blocked: says so and begins nothing', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    await act(() => signIn('acme-lab'))
+    expect(state().flow.phase).toBe('blocked')
+    expect(api.begun).toEqual([])
+  })
+  it.each(['http://login.example/', 'javascript:alert(1)', 'https://a:b@login.example/', undefined])('never goes to %s', async (bad) => {
+    api.begin = () => ({ go: bad })
+    const w = await start()
+    expect(w.location.replace).not.toHaveBeenCalled()
+    expect(w.closed).toBe(true)
+    expect(state().flow.phase).toBe('failed')
+  })
+  it('signed in: the question goes, the window is closed, nothing is asked any more', async () => {
+    await createOpsClient({ cluster: 'acme-lab', fetch: answers(NO) }).power('node1', 210, { action: 'start' }).catch(() => {})
+    await pass(0)
+    expect(state().asked).not.toBeNull()
+    const w = await start()
+    api.answer = given('signed_in')
+    await pass(ASK_MS)
+    expect(state()).toMatchObject({ asked: null, flow: null, changed: 1 })
+    expect(w.closed).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('back from the provider: never closed from here, whatever is open in it by now', async () => {
+    const w = await start()
+    w.location.origin = window.location.origin
+    await pass(ASK_MS)
+    const b = await start() // a second press leaves it, too
+    b.location.origin = window.location.origin
+    api.answer = given('signed_in')
+    await pass(ASK_MS)
+    expect(state().flow).toBeNull()
+    expect([w.closed, b.closed]).toEqual([false, false])
+  })
+  it('closed without a sign-in: says so, and a sign-in that still ends is found', async () => {
+    const w = await start()
+    w.closed = true
+    await pass(ASK_MS)
+    expect(state().flow.phase).toBe('ended')
+    api.answer = given('signed_in')
+    await pass(ASK_MS)
+    expect(state().flow).toBeNull()
+  })
+  it('stops asking when the sign-in cannot end any more', async () => {
+    await start()
+    await pass(MOST_MS + 2 * ASK_MS)
+    expect(state().flow.phase).toBe('ended')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('a second press opens another window in place of the first', async () => {
+    const a = await start()
+    const b = await start()
+    expect([a.closed, b.closed]).toEqual([true, false])
+  })
+  it('Cancel closes only the question', async () => {
+    await createOpsClient({ cluster: 'acme-lab', fetch: answers(NO) }).power('node1', 210, { action: 'start' }).catch(() => {})
+    await start()
+    act(() => dismiss())
+    expect(state()).toMatchObject({ asked: null, flow: { phase: 'open' } })
+  })
+})

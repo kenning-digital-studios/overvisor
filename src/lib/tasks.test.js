@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ACT-01: the task tray's state machine, the typed confirmation and the write gate.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { confirmMatches } from './confirm'
 import { roleLabel, writeGate } from './session'
-import { EMPTY, ended, phaseOf, progressOf, reduce, runningCount, runningSince, titleOf, toPoll, visible, whoOf } from './tasks'
+import { EMPTY, chipText, ended, jobProgress, phaseOf, progressOf, reduce, runningCount, runningSince, titleOf, toPoll, visible, whoOf } from './tasks'
 
 const T0 = 1_791_188_200
 const upid = (node, type, id, user = 'overvisor-ops@pve!console', start = T0) =>
@@ -134,5 +135,23 @@ describe('runningSince (LXC-01): the task that holds a container, in a sentence'
     expect(runningSince({ type: 'vzdump', starttime: at }, at + 60)).toBe('Backup has been running since 08:00')
     expect(runningSince({ type: 'vzdelsnapshot', starttime: at }, at + 60)).toBe('Delete snapshot has been running since 08:00')
     expect(runningSince({ type: 'vzdump', starttime: at }, at + 86400)).toBe('Backup has been running since 2026-10-05 08:00 UTC')
+  })
+})
+
+// A job that waits until its person signs in to Proxmox, from the API's own example answer.
+describe('a waiting job', () => {
+  const { job_waiting: { data: job } } = JSON.parse(readFileSync(new URL('../../api/tests/personpve.changes.example.json', import.meta.url), 'utf8'))
+  const seen = (j) => Object.values(reduce(EMPTY, { type: 'job', job: j }).jobs)[0]
+  it('is still running, says that it waits and for whom, and whose it is', () => {
+    const e = seen(job)
+    expect(e).toMatchObject({ phase: 'running', waits: true, own: true, mine: false })
+    expect(chipText(e)).toBe('Waiting')
+    expect(jobProgress(e)).toEqual({ pct: 33, line: 'Waits until admin@acme.example signs in to Proxmox' })
+    expect(seen({ ...job, mine: false }).own).toBe(false)
+  })
+  it('that goes on waits no longer', () => {
+    const on = structuredClone(job)
+    on.chains[0].steps[1].status = 'running'
+    expect(seen(on).waits).toBeUndefined()
   })
 })
