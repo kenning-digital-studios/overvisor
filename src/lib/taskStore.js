@@ -179,8 +179,9 @@ export function trackJob(id, what) {
 export async function followJob(id) {
   const job = await opsFor(currentCluster()).getJob(id)
   dispatch({ type: 'job', job })
+  const known = jobOf(state, id)
   ensureRunning()
-  return job
+  return known
 }
 
 /** Make a job step's task known to the tray, so its log can be opened (TaskLogDialog reads it from the tray). */

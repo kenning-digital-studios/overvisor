@@ -56,3 +56,15 @@ test('201 problems: 200 rows, and the number of all', async ({ page }) => {
   await open(page, Array.from({ length: 200 }, (_, i) => row('acme-lab', `Alert ${i}`, '/c/acme-lab')), { more: 1 })
   await expect(page.getByTestId('attention-checked')).toContainText('200 of 201 listed')
 })
+
+test('the link of a job that failed hours ago opens it, and it stays', async ({ page }) => {
+  const id = '0123456789abcdef', created = Math.floor(Date.now() / 1000) - 5 * 3600
+  const step = { key: 'import', label: 'Import as VM 100', status: 'failed', upid: null, node: 'node1', detail: 'no space left', started: created, ended: created + 30 }
+  await page.route(`**/api/v1/clusters/acme-lab/jobs/${id}`, (r) => r.fulfill({ json: { data: { id, kind: 'import', title: 'Import 2 VMs from esx-lab', user: 'admin@acme.example', node: 'node1',
+    created, ended: created + 30, status: 'failed', chains: [{ vmid: 100, name: 'shop1', node: 'node1', status: 'failed', steps: [step] }], source: {} }, fetched_at: created, stale: false } }))
+  await open(page, [{ ...row('acme-lab', 'Failed: Import 2 VMs from esx-lab', `/c/acme-lab/jobs/${id}`), kind: 'job', level: 'watch' }])
+  await page.getByRole('link', { name: /Failed: Import 2 VMs/ }).click()
+  await expect(page.getByText('Import as VM 100')).toBeVisible()
+  await page.waitForTimeout(12_000) // the store has dropped it by then: it keeps the jobs of the last hour
+  await expect(page.getByText('Import as VM 100')).toBeVisible()
+})

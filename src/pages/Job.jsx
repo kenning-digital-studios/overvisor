@@ -17,12 +17,13 @@ import { formatTimestamp } from '../lib/time'
 export default function Job() {
   const { id } = useParams()
   const state = useTaskState()
-  const job = jobOf(state, id)
+  const [read, setRead] = useState(null) // the store keeps only the last hour's: an older one stays here as it was read
+  const job = jobOf(state, id) ?? (read?.id === id ? read : null)
   const [error, setError] = useState(null)
   const [log, setLog] = useState(null)
   useEffect(() => {
     if (!IS_LIVE || !/^[0-9a-f]{16}$/.test(id ?? '')) return
-    followJob(id).catch(setError)
+    followJob(id).then(setRead, setError)
   }, [id])
   if (!IS_LIVE) return <p className={muted}>Prototype data: there are no jobs.</p>
   if (!/^[0-9a-f]{16}$/.test(id ?? '')) return <PageError error={new Error('Not a job id')} />

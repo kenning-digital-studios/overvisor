@@ -10,6 +10,10 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.31-2`: the page of an older job
+
+Nothing to do. The page of a job that ended more than an hour ago stayed at "Loading…"; it now shows the job.
+
 ## `2026.12.31-1`: Needs attention
 
 Nothing to do. No setting, Proxmox privilege, token or container changes, and `scripts/deploy.sh --rollback` works as before.
