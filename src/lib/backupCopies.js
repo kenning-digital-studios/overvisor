@@ -3,7 +3,7 @@
 // BKP-03: what the Backups page says about GET /cluster/backup-copies: where each guest's backups are, whether every copy
 // is current, and whether the backup server's jobs ran. Pure. The rule of lib/backups.js holds here too: what could not be
 // read, or is not understood, is "unknown" and never good news.
-import { isContainerBackup, onlyDisabled, problemRank, runOf } from './backups'
+import { freshness, isContainerBackup, onlyDisabled, problemRank, runOf } from './backups'
 import { formatTimestamp } from './time'
 
 /**
@@ -492,15 +492,21 @@ export function ranker(d, c) {
 }
 const FINE = 6
 
+/** What a link to the page can ask for (?show=), as the list of what needs attention counts it: a filter that can be taken off again. */
+export const SHOW = {
+  late: { label: 'Late or never backed up', none: 'No guest is late or without a backup.', is: (g, known) => ['late', 'never'].includes(freshness(g, known)) },
+  unverified: { label: 'Failed verification', none: 'No newest backup failed its verification.', is: (g, known) => known && g.last?.verified === 'failed' },
+}
+
 /**
  * The guests table's rows: problems first, the oldest backup first among equals, then by name.
- * @param {ClusterBackups} d @param {BackupCopies|null|undefined} c @param {{ problems?: boolean, q?: string }} [filter]
+ * @param {ClusterBackups} d @param {BackupCopies|null|undefined} c @param {{ problems?: boolean, q?: string, show?: string|null }} [filter] `show`: a key of SHOW
  */
-export function guestRows(d, c, { problems = false, q = '' } = {}) {
+export function guestRows(d, c, { problems = false, q = '', show = null } = {}) {
   const rank = ranker(d, c)
   const want = q.trim().toLowerCase()
   return d.guests.map((g) => ({ g, r: rank(g) }))
-    .filter(({ g, r }) => (!problems || r < FINE) && (!want || String(g.name ?? '').toLowerCase().includes(want) || String(g.vmid).includes(want)))
+    .filter(({ g, r }) => (!problems || r < FINE) && (!show || SHOW[show].is(g, d.known)) && (!want || String(g.name ?? '').toLowerCase().includes(want) || String(g.vmid).includes(want)))
     .sort((a, b) => a.r - b.r || (a.r < FINE ? (a.g.last?.ctime ?? 0) - (b.g.last?.ctime ?? 0) : 0)
       || String(a.g.name ?? '').localeCompare(String(b.g.name ?? '')) || a.g.vmid - b.g.vmid)
     .map(({ g }) => g)

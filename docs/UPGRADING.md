@@ -10,6 +10,19 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.31-1`: Needs attention
+
+Nothing to do. No setting, Proxmox privilege, token or container changes, and `scripts/deploy.sh --rollback` works as before.
+
+- The **Clusters** page has a table **Needs attention** above the cards: what is wrong in the clusters you see, with **Act** before **Watch**. A row opens the page where
+  it can be fixed. It lists clusters that cannot be used or have no quorum, offline nodes, HA errors, alerts, N+1 not met, full storage (from 80 %), late, missing
+  and unverified backups, nodes that wait for a restart or for updates or run an older Proxmox VE, old package lists, and Overvisor's own jobs that failed in the last 24 hours. The order of
+  the cards follows the list.
+- Under the table the page says what was not checked. The green **Nothing needs attention** is shown only when every source that is set up was read, and never to a person who does not see every
+  cluster.
+- While somebody looks at the list, the API reads the backups and updates of the clusters in the background, at most every 5 minutes for a cluster
+  ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md) "Needs attention").
+
 ## `2026.12.30-4`: small fixes to the import of VMs
 
 - Nothing to do.

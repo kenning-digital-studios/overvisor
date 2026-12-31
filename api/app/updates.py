@@ -142,7 +142,7 @@ def register(app: FastAPI, o) -> None:
         return row, [r1, r2, r3]
 
     @app.get("/api/v1/nodes/updates")
-    async def node_updates():
+    async def node_updates():  # also for app/attention.py, below
         status, (ha_rows, ha_read) = await asyncio.gather(o.cached("status", 5, lambda: client.get("/cluster/status")), ha())
         try:
             members = {r["name"]: r.get("online") in (1, "1") for r in _rows(status.value) if r.get("type") == "node" and isinstance(r.get("name"), str)}
@@ -155,3 +155,4 @@ def register(app: FastAPI, o) -> None:
         reads = [r for r in (status, ha_read, *(r for _, rs in got for r in rs)) if r is not None]
         return {"data": {"nodes": nodes, "mixed": len({n["pve"] for n in nodes if n["pve"]}) > 1},
                 "fetched_at": min(r.fetched_at for r in reads), "stale": any(r.stale for r in reads)}
+    o.extra["node_updates"] = node_updates

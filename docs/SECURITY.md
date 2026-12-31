@@ -107,6 +107,23 @@ signed-in person can give themselves more: the groups are managed at the provide
 
 With Entra, a person who is in too many groups for the token has no role at all, see [DEPLOY.md](DEPLOY.md) §1.
 
+## Needs attention: who sees what
+
+The list on the Clusters page gathers what the pages of each cluster show. It needs a sign-in, and viewers and admins of a cluster see the same rows.
+
+- **A cluster on which you have no role is not in it** and is not mentioned: no row, no "checked" line, no part of a number. Your answer does not ask it and
+  does not wait for it. The API decides this, not the page.
+- **No cluster waits for another.** The backups and updates are read in the background, each cluster on its own, and only when somebody with a role there looks. A cluster
+  you do not see does not make yours later.
+- **Alerts that match no guest and no node** are only for people who see every cluster, as everywhere else. The others are told that these are left out,
+  and never get the green mark. An alert that comes from a host of your cluster but names a node or a guest that is not in it is shown to them without its text and those names, here, on the
+  cards, on the cluster's page and in `GET /api/v1/alerts`.
+- **The limits of "Roles per cluster" hold here too:** alerts are sorted by the names of guests and nodes, and what two clusters share (a storage, a namespace of a
+  backup server) can show in the rows of both. The row of a move to a cluster you do not see does not name it; the job that the row opens does.
+- **Not read is not fine.** A part that could not be read is shown as unknown with the reason, one that was last read too long ago as old. The green mark needs
+  every part to be read or not set up (no Alertmanager address, no ops token for backups). Read the line under the table: what is not set up is not checked.
+- **Texts from Proxmox, Alertmanager and guests are untrusted.** They are shown as text only.
+
 ## What the API refuses
 
 Whatever the person's rights, there is no route for:

@@ -325,6 +325,22 @@ parameter only, and only in the form of a Proxmox schedule (`SCHEDULE_RE` in `ap
 
 `not-backed-up` leaves out guests on which the token has no VM.Audit; the read token's PVEAuditor on `/` has it for all.
 
+## Needs attention on the Clusters page (read only)
+
+No new role, privilege, ACL or token, no new Proxmox call, and no write. `GET /api/v1/attention` puts together what other pages already read:
+
+| What the list shows | Where it comes from | Token |
+|---|---|---|
+| a cluster that cannot be used or has no quorum, offline nodes, HA errors, full storage | the summary of the clusters that the Clusters page already reads | read |
+| alerts, N+1 not met | Alertmanager, no Proxmox call | |
+| late, missing and unverified backups | the reads of the Backups page ("BKP-01" above) | read; **ops** for the backup listing ("UI-02b") |
+| restarts and updates that wait, old package lists | the reads of "The updates of the nodes" above | read |
+| failed and interrupted jobs | Overvisor's own job list, no Proxmox call | |
+
+What is new is when two of them run: the backup and update reads are also made in the background, only for a cluster that somebody with a role there asks the list
+about, at most every 5 minutes for a cluster, each cluster on its own and once for all viewers. Without an ops token the list says that the backups are not
+checked (`off`).
+
 ## FW-01: the firewall
 
 No new role, privilege or ACL. Everything is read with the **read** token. What is changed, with the **ops** token, is in the three sections below: a guest's firewall, the

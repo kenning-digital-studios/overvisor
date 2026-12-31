@@ -189,7 +189,7 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         # UI-02: the guest agent's IP addresses
         "/api/v1/vms/{node}/{vmid}/ips", "/api/v1/ips",
         # CLU-01: the registry with a live summary (root), the cluster view and its charts (per cluster)
-        "/api/v1/clusters", "/api/v1/cluster/overview",
+        "/api/v1/clusters", "/api/v1/cluster/overview", "/api/v1/attention",
         # BKP-01, BKP-02: the Backups page
         "/api/v1/cluster/backups", "/api/v1/cluster/backup-copies", "/api/v1/site", "/api/v1/cluster/rrd",
         # OIDC-01: ends our session and the provider's

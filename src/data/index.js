@@ -85,6 +85,10 @@ export const getClusters = () => (import.meta.env?.VITE_ADAPTER === 'pve'
   ? import('./pve').then((m) => m.getClusters())
   : import.meta.env?.VITE_ADAPTER === 'pdm' ? Promise.resolve({ data: [], default: null, attention: [], order: [] })
     : import('./fixtures').then((m) => m.fixtureClusters()))
+/** What needs attention on every cluster ({data: {items, checked}, fetched_at, stale}). */
+export const getAttention = () => (import.meta.env?.VITE_ADAPTER === 'pve'
+  ? import('./pve').then((m) => m.getAttention())
+  : Promise.reject(new Error('Prototype data: nothing is checked')))
 /** The cluster view's data (aggregates, nodes, balance, backups, alerts) of the cluster being looked at. */
 export const getClusterOverview = () => reader().then((r) => r.getClusterOverview())
 /** BKP-01: every guest's last backup, the backup jobs, and the backups of deleted guests. */

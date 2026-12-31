@@ -15,6 +15,8 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
 
 - Clusters, nodes, guests and storage at a glance: load, health, backups, alerts, and whether the cluster survives the
   loss of a node.
+- One list of what needs attention in all your clusters, the urgent first: offline nodes, HA errors, alerts, full storage, late backups, waiting updates and
+  failed jobs. A click leads to the place where it is fixed, and what could not be read is named, never shown as fine.
 - Virtual machines: start, stop, snapshot, back up, restore, migrate, edit the hardware, open the console.
 - Move a virtual machine to another cluster, live or stopped, with the checks before anything is copied. Off until the target cluster has a token for it.
 - Containers (LXC): create, edit, start, stop, snapshot, back up, restore, clone, move and delete them, and open their console. Unprivileged

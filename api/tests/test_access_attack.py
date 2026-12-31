@@ -80,7 +80,7 @@ def third() -> Side:
             {"type": "qemu", "vmid": 200, "name": "safe1", "node": "vault-a", "status": "running"}],
         "/nodes/vault-a/qemu/200/config": {"name": "safe1", "digest": "b" * 40, "description": "strongroom"}, "/nodes/vault-a/qemu/200/status/current": {"status": "running"},
         "/nodes/vault-a/qemu/200/snapshot": [{"name": "current"}], "/storage": [{"storage": "strongroom", "type": "nfs", "content": "images"}],
-        "/cluster/ha/resources": [], "/cluster/ha/rules": [], "/cluster/ha/status/current": [], "/cluster/ha/status/manager_status": {"manager_status": {}},
+        "/cluster/ha/resources": [], "/cluster/ha/rules": [], "/cluster/ha/status/current": [{"type": "quorum", "id": "quorum", "status": "OK", "quorate": 1}], "/cluster/ha/status/manager_status": {"manager_status": {}},
         "/nodes/vault-a/status": node_status(), "/cluster/nextid": "300", "/access/permissions": movelab.all_rights,
     }
     return s

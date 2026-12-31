@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import httpx
 import pytest
 
-from app.alerts import check_alerts_url, match, parse
+from app.alerts import AlertsUnavailable, check_alerts_url, match, parse
 from tests.conftest import SITE_FILE, WRITE_HEADERS
 from tests.pvemock import RESOURCES, SYN
 
@@ -171,10 +171,12 @@ def test_parse_keeps_active_unsilenced_only():
     body = [am({"alertname": "A", "alertgroup": "g", "severity": "warning"}),
             am({"alertname": "B", "alertgroup": "g", "severity": "warning"}, state="suppressed", silenced=["s1"]),
             am({"alertname": "C", "alertgroup": "g", "severity": "warning"}, inhibited=["i1"]),
-            am({"alertname": "D", "alertgroup": "g", "severity": "warning"}, state="unprocessed"),
-            "junk", {"labels": "junk"}]
+            am({"alertname": "D", "alertgroup": "g", "severity": "warning"}, state="unprocessed")]
     assert [a["name"] for a in parse(body)] == ["A"]
-    assert parse({"status": "success"}) == [] and parse(None) == []
+    for junk in ([*body, "junk"], [*body, {"labels": "junk"}], {"status": "success"}, None):  # not "no alert": what it says is not known
+        with pytest.raises(AlertsUnavailable, match="not understood"):
+            parse(junk)
+    assert parse([]) == []
 
 
 def test_match_by_instance_only():

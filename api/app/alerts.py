@@ -20,6 +20,7 @@ cluster-level alert listed in the header.
 
 Not configured (empty URL): `configured: false` and an empty list. Alertmanager unreachable: an empty list with `error`, so a
 monitoring outage never breaks a page. Results are cached for 15 s.
+The guests and nodes could not be read: `unmatched: true`, because then no alert has a target, and those that need one are left out.
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ TTL = 15
 KEEP_LABELS = ("alertname", "alertgroup", "severity", "instance", "job", "unit", "fix_version", "tier",
                # N1-01: the per-guest ClusterNPlusOneNotMet (alertgroup "rightsize")
                "failed_node", "guest", "vmid", "reason", "class", "site")
+NAMING = ("failed_node", "guest", "vmid")  # labels that name a node or a guest, whatever host the alert comes from
+NOT_UNDERSTOOD = "Alertmanager's answer is not understood"
 IGNORED = frozenset({"Watchdog"})
 SEVERITY_ORDER = {"critical": 0, "page": 0, "error": 1, "warning": 2, "warn": 2, "info": 3, "none": 4}
 
@@ -69,11 +72,15 @@ def is_vuln(labels: dict) -> bool:
 
 def parse(body: Any) -> list[dict]:
     """The firing alerts in Alertmanager's answer, in one shape:
-    {name, severity, state, since, summary, description, size_gib, vuln, labels}."""
+    {name, severity, state, since, summary, description, size_gib, vuln, labels}. An answer of another form is an error, not "no alerts"."""
     alerts = []
-    for a in body if isinstance(body, list) else []:
+    if not isinstance(body, list):
+        raise AlertsUnavailable(NOT_UNDERSTOOD)
+    for a in body:
         st = a.get("status") if isinstance(a, dict) else None
-        if not isinstance(st, dict) or st.get("state") != "active" or st.get("silencedBy") or st.get("inhibitedBy"):
+        if not isinstance(st, dict) or not isinstance(st.get("state"), str):
+            raise AlertsUnavailable(NOT_UNDERSTOOD)
+        if st["state"] != "active" or st.get("silencedBy") or st.get("inhibitedBy"):
             continue
         labels = a.get("labels") if isinstance(a.get("labels"), dict) else {}
         if labels.get("alertname") in IGNORED:
@@ -104,11 +111,14 @@ def host_of(v: str | None) -> str | None:
 
 
 def match(alerts: list[dict], resources: list[dict]) -> list[dict]:
+    """Gives each alert its `target`, and `elsewhere: true` to one whose NAMING labels name a node or a guest that is not in `resources`."""
     guests_by_name: dict[str, dict] = {}
+    guests: set[tuple[str, str]] = set()
     nodes: dict[str, str] = {}
     for r in resources:
         if r.get("type") in ("qemu", "lxc") and isinstance(r.get("vmid"), int) and isinstance(r.get("name"), str):
             guests_by_name.setdefault(r["name"].lower(), r)
+            guests.add((str(r["vmid"]), r["name"]))
         elif r.get("type") == "node" and isinstance(r.get("node"), str):
             nodes[r["node"].lower()] = r["node"]
     for a in alerts:
@@ -120,14 +130,21 @@ def match(alerts: list[dict], resources: list[dict]) -> list[dict]:
         elif h and h in nodes:
             target = {"kind": "node", "node": nodes[h]}
         a["target"] = target
+        node, guest, vmid = (a["labels"].get(x) for x in NAMING)
+        if (node and node.lower() not in nodes) or ((guest or vmid) and not any(vmid in (None, "", v) and guest in (None, "", n) for v, n in guests)):
+            a["elsewhere"] = True
     alerts.sort(key=lambda a: (a["vuln"], SEVERITY_ORDER.get(a["severity"], 5), a["name"], a["labels"].get("unit") or "",
                                str(a.get("since"))))
     return alerts
 
 
 def for_person(answer: dict, sees_all: bool) -> dict:
-    """An alert that matches no guest and no node can be about any cluster: only who sees all of them gets it."""
-    return answer if sees_all else {**answer, "data": [a for a in answer["data"] if a.get("target")], "hidden": True}
+    """An alert that matches no guest and no node can be about any cluster: only who sees all of them gets it. One that comes from a host here
+    but names a node or a guest that is not here is given to the others without its texts and those names."""
+    def cut(a: dict) -> dict:
+        return a if not a.get("elsewhere") else {**a, "summary": None, "description": None, "size_gib": None,
+                                                 "labels": {k: v for k, v in a["labels"].items() if k not in (*NAMING, "reason")}}
+    return answer if sees_all else {**answer, "data": [cut(a) for a in answer["data"] if a.get("target")], "hidden": True}
 
 
 def register(app: FastAPI, o) -> None:
@@ -164,7 +181,8 @@ def register(app: FastAPI, o) -> None:
 
     @app.get("/api/v1/alerts")
     async def alerts(request: Request):
-        return for_person(await current(), o.ctx.roles.sees_all(o.kit.identity(request)))
+        out = for_person(await current(), o.ctx.roles.sees_all(o.kit.identity(request)))
+        return {**out, "data": [{k: v for k, v in a.items() if k != "elsewhere"} for a in out["data"]]}  # that mark is for the API itself
 
     async def _alerts():
         if not url:
@@ -176,6 +194,6 @@ def register(app: FastAPI, o) -> None:
         try:
             res = (await o.cached("resources", 5, lambda: o.client.get("/cluster/resources"))).value or []
         except PveError:
-            res = []  # alerts without targets beat no alerts
-        data = match([dict(a, labels=dict(a["labels"])) for a in r.value], res)
-        return {"data": data, "configured": True, "fetched_at": r.fetched_at, "stale": r.stale}
+            res = None  # alerts without targets beat no alerts
+        data = match([dict(a, labels=dict(a["labels"])) for a in r.value], res or [])
+        return {"data": data, "configured": True, "fetched_at": r.fetched_at, "stale": r.stale, **({"unmatched": True} if res is None else {})}

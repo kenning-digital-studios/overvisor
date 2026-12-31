@@ -12,6 +12,7 @@ Routes (per cluster, so `/api/v1/clusters/{cid}/…`; the un-prefixed ones are t
 Root:
 
     GET /api/v1/clusters                         the registry plus a live summary per cluster
+    GET /api/v1/attention                        app/attention.py, registered here
 
 Nothing here writes. A part that cannot be read (CRS figure, a node's rrd, a backup storage) is left out with a note;
 it never fails the whole view.
@@ -427,6 +428,9 @@ def n1_alerts(alerts: list[dict] | None, cluster_vmids: set[int]) -> dict:
             lines.append({**base, "kind": "check_failed", "node": None, "vmid": None, "link": None,
                           "text": "The failover check is broken or stale" + (f": {a['summary']}" if a.get("summary") else "")})
             continue
+        if a.get("elsewhere") and not lab.get("failed_node") and not lab.get("guest"):  # `for_person` took the names out
+            lines.append({**base, "kind": "older", "node": None, "vmid": None, "link": None, "text": "N+1 is not met"})
+            continue
         if not lab.get("failed_node") or not lab.get("guest"):
             lines.append({**base, "kind": "older", "node": None, "vmid": None, "link": None,
                           "text": f"{N1_ALERT} (a rule without per-guest labels)"
@@ -644,11 +648,21 @@ def register(app: FastAPI, k: Kit):
         return BackupRead(rows, read_any, None, errors, min(times, default=None))
 
     async def build() -> dict:
-        resources = await cached("view:resources", 5, lambda: k.client.get("/cluster/resources")) or []
-        status, _ = await soft("view:status", 5, lambda: k.client.get("/cluster/status"), [])
-        ha_status, _ = await soft("view:ha_status", 5, lambda: k.client.get("/cluster/ha/status/current"), [])
+        reads: list[Result] = []  # what the state of the cluster is judged from: the view is as old as the oldest of them
+
+        async def main_read(key: str, ttl: float, path: str) -> tuple[Any, str | None]:
+            try:
+                r = await k.cache.get(key, ttl, lambda: k.client.get(path))
+            except PveError as e:
+                return [], type(e).__name__
+            reads.append(r)
+            return r.value, None
+        reads.append(await k.cache.get("view:resources", 5, lambda: k.client.get("/cluster/resources")))
+        resources = reads[0].value or []
+        status, no_status = await main_read("view:status", 5, "/cluster/status")
+        ha_status, no_ha = await main_read("view:ha_status", 5, "/cluster/ha/status/current")
         ha_rules, _ = await soft("view:ha_rules", 5, lambda: k.client.get("/cluster/ha/rules"), [])
-        storage_cfg, _ = await soft("view:storage_cfg", 15, lambda: k.client.get("/storage"), [])
+        storage_cfg, no_storage = await main_read("view:storage_cfg", 15, "/storage")
         out = summarize(resources, status or [], ha_status or [])
         online = [r["node"] for r in resources if r.get("type") == "node" and r.get("status") == "online"
                   and NODE_RE.fullmatch(str(r.get("node", "")))]
@@ -704,6 +718,9 @@ def register(app: FastAPI, k: Kit):
         limited = al if al["data"] is None else for_person(al, False)
         out.update({"alerts": alerts_part(al), "n1_alerts": n1_alerts(al["data"], vmids),
                     "limited": {"alerts": {**alerts_part(limited), "hidden": True}, "n1_alerts": n1_alerts(limited["data"], vmids)}})
+        # What needs attention there, for everybody: /attention cuts a person's part out of it (`chosen` drops it from the other answers).
+        out["attention"] = att.facts(k.entry.id, k.entry.name, out, resources, status, ha_status, storage_cfg, {"status": no_status, "ha_status": no_ha, "storage": no_storage}, al, now)
+        out["read"] = {"at": min(r.fetched_at for r in reads), "stale": any(r.stale for r in reads)}  # `chosen` drops it too
         out["writes"] = k.writes
         if not k.writes:
             out["writes_reason"] = k.writes_reason if (k.writes_reason or "").startswith("Read-only") else \
@@ -721,21 +738,21 @@ def register(app: FastAPI, k: Kit):
                 return backup_freshness([], [], k.wall(), False, f"The backups could not be read ({type(e).__name__})"), False
             return r.value.fresh, r.stale
         r, (fresh, stale) = await asyncio.gather(k.cache.get("view:overview", TTL_VIEW, build), judged())
-        return Result({**chosen(r.value, sees_all), "backups": backup_tile(fresh)}, r.fetched_at, r.stale or stale, r.hit)
+        return Result({**chosen(r.value, sees_all), "backups": backup_tile(fresh)}, r.value["read"]["at"], r.stale or stale or r.value["read"]["stale"], r.hit)
 
     async def summary() -> dict:
         """For /api/v1/clusters: the overview without backups (cheaper; cached on its own). For a person: `chosen`."""
         r = await k.cache.get("view:summary", TTL_VIEW, build)
-        return card_summary(r.value, r.stale, r.fetched_at)
+        return card_summary(r.value, r.stale)
 
     def last_summary() -> dict | None:
         """The last summary built, however old, without asking Proxmox (re-review R5: a slow cluster's card)."""
         e = k.cache.peek("view:summary")
-        return None if e is None else card_summary(e.value, True, e.fetched_at)
+        return None if e is None else card_summary(e.value, True)
 
-    def card_summary(v: dict, stale: bool, fetched_at: float) -> dict:
+    def card_summary(v: dict, stale: bool) -> dict:
         b = v["balance"]
-        return {"reachable": True, "stale": stale, "fetched_at": fetched_at, "pve_name": v["name"],
+        return {"reachable": True, "stale": stale or v["read"]["stale"], "fetched_at": v["read"]["at"], "pve_name": v["name"],
                 "pve_cluster_id": v["pve_cluster_id"], "quorate": v["quorate"], "nodes": v["nodes"], "cpu": v["cpu"],
                 "memory": v["memory"], "guests": {k2: v["guests"][k2] for k2 in ("running", "stopped", "templates", "total", "ha")} |
                 {"ha_errors": len(v["guests"]["ha_errors"])},
@@ -743,7 +760,7 @@ def register(app: FastAPI, k: Kit):
                 "limited": {"alerts": v["limited"]["alerts"].get("count"), "n1_alerts": v["limited"]["n1_alerts"]}, "alerts": v["alerts"].get("count"), "alerts_error": v["alerts"].get("error"),
                 "alerts_configured": v["alerts"].get("configured"),
                 "balance": {k2: b[k2] for k2 in ("state", "colour", "detail")},
-                "n1_alerts": v["n1_alerts"],
+                "n1_alerts": v["n1_alerts"], "attention": v["attention"],
                 "versions": v["versions"]["distinct"], "writes": v["writes"], "writes_reason": v.get("writes_reason")}
 
     @app.get("/api/v1/cluster/overview")
@@ -804,11 +821,11 @@ def register(app: FastAPI, k: Kit):
         crs = crs_of(opts, manager)
         history.add(t, bst.imbalance_pct([], manager), bst.round_flags(crs=crs, manager=manager))
 
-    from . import backupview  # it uses backup_freshness from here
+    from . import attention as att, backupview  # they use what is here
     backups_page = backupview.register(app, k, soft=soft, backups=backups, one=one)
 
     return Handle(summary=summary, kit=k, last_summary=last_summary, overview=overview_result, sample=sample,
-                  history=history)
+                  history=history, backups=backups_page)
 
 
 @dataclass
@@ -819,6 +836,7 @@ class Handle:
     overview: Callable | None = None  # (sees_all) -> the overview Result (cached as GET /cluster/overview)
     sample: Callable | None = None  # N1-01 §D: one imbalance sample (the sampler loop)
     history: Any = None  # N1-01 §D: balancestate.History
+    backups: Callable | None = None  # () -> the Backups page's Result of a backupview.Page
 
 
 def alerts_part(al: dict) -> dict:
@@ -832,7 +850,7 @@ def alerts_part(al: dict) -> dict:
 
 def chosen(value: dict, sees_all: bool) -> dict:
     """A view or a summary for one person: without the alerts that can be about a cluster that this person does not see."""
-    rest = {key: v for key, v in value.items() if key != "limited"}
+    rest = {key: v for key, v in value.items() if key not in ("limited", "attention", "read")}
     return rest if sees_all else {**rest, **value["limited"]}
 
 
@@ -868,10 +886,10 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles,
             t = rt.summarizing = spawn(watch(rt))
         return t
 
-    @app.get("/api/v1/clusters")
-    async def clusters(request: Request):
+    def listing(person) -> tuple[dict, Callable]:
+        """The clusters that this person sees, and what gives (its row, its whole summary or None) for one of them. The rows of one listing share
+        OTHERS_WAIT, which begins now."""
         deadline = asyncio.get_running_loop().time() + OTHERS_WAIT
-        person = request.state.person
         seen, sees_all = roles.seen(person), roles.sees_all(person)
         first = next(iter(seen), None)
 
@@ -884,15 +902,16 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles,
             access = runtimes[cid].entry.access
             return {"role": "admin" if seen[cid].is_admin else "viewer", **({"access": access and access.written} if person.is_global_admin else {})}
 
-        async def one(cid, rt):
+        async def one(cid) -> tuple[dict, dict | None]:
+            rt = runtimes[cid]
             row = {**rt.entry.public(), **about_role(cid), "default": cid == first, "state": rt.state, "reachable": False,
                    "writes": rt.ops is not None}
             if rt.state == "misconfigured":
                 row["error"] = rt.problem
-                return row
+                return row, None
             if rt.state == "duplicate":
                 row["error"] = f"same Proxmox cluster as {named([rt.duplicate_of])}"
-                return row
+                return row, None
             if identity is not None:
                 # Re-review R3, verification V1: say whether this entry's duplicate check has run, and whether it is
                 # refused meanwhile (duplicate_check_blocks); start the checks it needs (single-flight, at most every
@@ -903,7 +922,7 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles,
             handle = rt.app.state.view
             if clock() < getattr(rt, "down_until", 0.0):
                 row["error"] = "unreachable"  # tried within the last UNREACHABLE_HOLD seconds (review L2)
-                return row
+                return row, None
             task = summary_task(rt)
             if cid != default_id and not task.done():
                 # Re-review R5: at most OTHERS_WAIT in all for the other clusters; a slow one is answered from its
@@ -915,7 +934,7 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles,
                 except (PveError, asyncio.TimeoutError, OSError) as e:
                     unreachable = isinstance(e, (PveUnreachable, asyncio.TimeoutError, OSError))
                     row["error"] = "unreachable" if unreachable else type(e).__name__
-                    return row
+                    return row, None
             else:
                 summary = handle.last_summary()
                 row["slow"] = True
@@ -923,7 +942,7 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles,
                     row["reachable"] = None
                     row["error"] = "slow"
                     row["pending"] = True
-                    return row
+                    return row, None
                 summary = {**summary, "stale": True}
             row["reachable"] = True
             row["summary"] = chosen(summary, sees_all)
@@ -947,6 +966,14 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles,
                 for k in ("duplicate_check_detail", "duplicate_check_blocks"):
                     row.pop(k, None)
                 row.update(identity.status(cid, named))
-            return row
-        rows = list(await asyncio.gather(*(one(cid, rt) for cid, rt in runtimes.items() if cid in seen)))
-        return {"data": rows, "default": first, "attention": [r["id"] for r in sorted(rows, key=attention)], "order": list(seen), "fetched_at": wall(), "stale": False}
+            return row, summary if "summary" in row else None
+        return seen, one
+
+    @app.get("/api/v1/clusters")
+    async def clusters(request: Request):
+        seen, one = listing(request.state.person)
+        rows = [row for row, _ in await asyncio.gather(*(one(cid) for cid in runtimes if cid in seen))]
+        return {"data": rows, "default": next(iter(seen), None), "attention": [r["id"] for r in sorted(rows, key=attention)], "order": list(seen), "fetched_at": wall(), "stale": False}
+
+    from . import attention as att  # it uses what is here
+    att.register_root(app, runtimes, listing=listing, order=attention, roles=roles, clock=clock, wall=wall, spawn=spawn)

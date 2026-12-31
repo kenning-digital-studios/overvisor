@@ -710,7 +710,7 @@ def register(app, k, *, soft, backups, one):
                         key=lambda r: r["vmid"])
         jobs, jobs_err = await soft("view:backup_jobs", TTL_VIEW, lambda: k.client.get("/cluster/backup"))
         missing, cover_err = await soft("view:not_backed_up", TTL_VIEW, lambda: k.client.get("/cluster/backup-info/not-backed-up"))
-        jobs = None if jobs_err else [j for j in jobs or [] if isinstance(j, dict) and isinstance(j.get("id"), str)]
+        jobs = None if jobs_err or jobs is None else [j for j in jobs if isinstance(j, dict) and isinstance(j.get("id"), str)]
         uncovered = None if cover_err else {x["vmid"] for x in missing or [] if isinstance(x, dict) and isinstance(x.get("vmid"), int)}
         lasts: dict[str, dict] = {}
         going: dict[str, tuple[int, dict | None]] = {}

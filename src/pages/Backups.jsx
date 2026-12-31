@@ -3,21 +3,21 @@
 // backup jobs (view only), the backup servers, and the backups kept of deleted guests with their copies (BKP-08), whose
 // Restore is the page's only action. From GET /cluster/backups and GET /cluster/backup-copies; the page works without the
 // second. What could not be read is said to be unknown; it never looks like good news.
-import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, RotateCcw, Search, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, RotateCcw, Search, X, XCircle } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { GatedButton, useWriteGate } from '../components/Gated'
 import { RestoreDialog } from '../components/VmOps'
 import { PageError, btnNeutral, card, ease, focusRing, hairline, input, muted } from '../components/ui'
 import { IS_LIVE, getBackupCopies, getClusterBackups } from '../data'
 import {
-  allCopiesRead, allDeletedRead, checkedCopies, copiesByGuest, copyChips, copyCounts, copyState, deletedRows, errorText, gcOf, guestRows, hasCopies, labelOf, lastChips, lastIsElsewhere, lastIsIn, lastRuns, nextSyncOf, noBackupServer, noticeErrors, placeLabel, runChip,
+  SHOW, allCopiesRead, allDeletedRead, checkedCopies, copiesByGuest, copyChips, copyCounts, copyState, deletedRows, errorText, gcOf, guestRows, hasCopies, labelOf, lastChips, lastIsElsewhere, lastIsIn, lastRuns, nextSyncOf, noBackupServer, noticeErrors, placeLabel, runChip,
   shortJobLabel, syncName, syncsOfStore, unknowns, verifiedCount,
 } from '../lib/backupCopies'
 import { freshness, inFuture, jobLabel, notCovered, onlyDisabled, restorable, runOf, selectionText, summarize } from '../lib/backups'
 import { keptBack } from '../lib/clusters'
 import { currentCluster } from '../lib/cluster'
 import { formatBytes, formatDuration } from '../lib/format'
-import { Link, useOutletContext } from '../lib/router'
+import { Link, useOutletContext, useSearchParams } from '../lib/router'
 import { formatDate, formatShort, formatTimestamp } from '../lib/time'
 import { usePolling } from '../lib/usePolling'
 
@@ -262,7 +262,9 @@ function lateWhy(g, jobs, hours) {
 function Guests({ d, c, at, jobs, loading, old }) {
   const [problems, setProblems] = useState(false)
   const [q, setQ] = useState('')
-  const rows = useMemo(() => guestRows(d, c, { problems, q }), [d, c, problems, q])
+  const [params, setParams] = useSearchParams()
+  const show = Object.hasOwn(SHOW, params.get('show') ?? '') ? params.get('show') : null
+  const rows = useMemo(() => guestRows(d, c, { problems, q, show }), [d, c, problems, q, show])
   const paused = useMemo(() => onlyDisabled(d), [d])
   const copiesOf = useMemo(() => copiesByGuest(c, d), [c, d])
   const unknown = unknowns(d, c, { loading, old })
@@ -280,6 +282,11 @@ function Guests({ d, c, at, jobs, loading, old }) {
           </span>
           Problems only
         </button>
+        {show && (
+          <button type="button" className={btnNeutral} aria-label={`${SHOW[show].label}, remove this filter`} data-testid="guests-show" onClick={() => setParams((p) => { p.delete('show'); return p }, { replace: true })}>
+            {SHOW[show].label}<X aria-hidden="true" className="h-4 w-4" />
+          </button>
+        )}
         <span role="status" className={`text-sm ${muted}`} data-testid="guests-count"><span className={mono}>{rows.length}</span> of <span className={mono}>{d.guests.length}</span> shown</span>
       </div>
       <Table label="Guests" testid="backups-guests" groups heads={['Guest', 'Last backup', 'Age', 'Copies', 'Restore points', 'Jobs']}>
@@ -302,7 +309,7 @@ function Guests({ d, c, at, jobs, loading, old }) {
             </tbody>
           )
         })}
-        {rows.length === 0 && <tbody><tr><td colSpan={6} className={`px-3 py-6 text-center ${muted}`} data-testid="guests-none">{!d.guests.length ? 'This cluster has no guests.' : q.trim() ? 'No guest matches the filter.' : unknown.length ? `No known problem. Unknown: ${unknown.join('; ')}.` : 'No guest has a problem.'}</td></tr></tbody>}
+        {rows.length === 0 && <tbody><tr><td colSpan={6} className={`px-3 py-6 text-center ${muted}`} data-testid="guests-none">{!d.guests.length ? 'This cluster has no guests.' : q.trim() ? 'No guest matches the filter.' : unknown.length ? `No known problem. Unknown: ${unknown.join('; ')}.` : show ? SHOW[show].none : 'No guest has a problem.'}</td></tr></tbody>}
       </Table>
     </Section>
   )

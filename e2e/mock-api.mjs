@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { createOps01 } from './mock-ops01.mjs'
 import { createProv, synthConfig } from './mock-prov.mjs'
 import { createAccess } from './mock-access.mjs'
+import { createAtt01 } from './mock-att01.mjs'
 import { createClu01 } from './mock-clu01.mjs'
 import { createBal01 } from './mock-bal01.mjs'
 import { createFw02 } from './mock-fw02.mjs'
@@ -677,10 +678,15 @@ function api(req, res, url, body) {
   if (net?.drop) return cut()
   if (net) return send(net.status, net.body)
   if (url.pathname === '/api/v1/site') return send(200, SITE)
+  if (url.pathname === '/api/v1/attention') {
+    const a = att01.handle(S)
+    return a.wait ? setTimeout(() => send(a.status, a.body), a.wait) : send(a.status, a.body)
+  }
   // CLU-01: /api/v1/clusters, lab2 and edge answer here; acme-lab's routes (prefixed or the old aliases) below.
   const fw = req.method === 'GET' ? firewallRoute(S, url) ?? networkRoute(S, url) ?? sdnRoute(S, url) : null
   if (fw) return send(fw.status, fw.body)
   const c = clu01.handle(S, req.method, url.pathname, url.searchParams)
+  if (c.status && url.pathname === '/api/v1/clusters') c.body = att01.cards(S, c.body)
   if (c.status) return send(c.status, /\/cluster\/overview$|^\/api\/v1\/clusters$/.test(url.pathname) ? bal01.overview(S, c.body) : c.body)
   const path = c.rest
   // BAL-01: balancing settings (acme-lab)
@@ -710,6 +716,7 @@ function api(req, res, url, body) {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff' }
 
 const clu01 = createClu01({ root, fetchedAt })
+const att01 = createAtt01({ fetchedAt, registry: clu01.registry })
 const access01 = createAccess({ ME })
 const lxc01 = createLxc01({ root, fetchedAt })
 const bal01 = createBal01({ fetchedAt, ME, STATES: JSON.parse(readFileSync(join(root, 'fixtures/clu-01-synthetic/balance-states-acme-lab.json'), 'utf8')) })
@@ -755,6 +762,7 @@ const server = createServer((req, res) => {
     S.clusters = ['one', 'two', 'three'].includes(url.searchParams.get('set')) ? url.searchParams.get('set') : 'two'
     return json({ clusters: S.clusters })
   }
+  if (url.pathname === '/__mock/attention') return json(att01.hook(sessionOf(req), url.searchParams)) // what needs attention: see mock-att01.mjs
   if (url.pathname === '/__mock/access') return json(access01.hook(sessionOf(req), url.searchParams)) // roles per cluster: ?roles=acme-lab:admin,lab2:viewer[&global=1]
   if (url.pathname === '/__mock/one-node') return json({ node: (sessionOf(req).oneNode = 'node1') }) // PWR-01: the session's cluster is node1 alone
   if (url.pathname === '/__mock/apt') return json(ops01.aptCase(sessionOf(req), url.searchParams)) // UI-05: ?case=broken|bounds|types

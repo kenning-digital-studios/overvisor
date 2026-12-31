@@ -1,0 +1,39 @@
+{
+  "about": "Cases that api/app/attention.py and the page answer alike: storageState (src/lib/health.js), behind and the age of the package lists (src/lib/updates.js).",
+  "storage": [
+    {"used": 0, "total": 1000, "state": "normal"},
+    {"used": 799, "total": 1000, "state": "normal"},
+    {"used": 800, "total": 1000, "state": "watch"},
+    {"used": 899, "total": 1000, "state": "watch"},
+    {"used": 900, "total": 1000, "state": "act"},
+    {"used": 1000, "total": 1000, "state": "act"},
+    {"used": 8796093022207, "total": 10995116277760, "state": "normal"},
+    {"used": 8796093022208, "total": 10995116277760, "state": "watch"},
+    {"used": 9895604649983, "total": 10995116277760, "state": "watch"},
+    {"used": 9895604649984, "total": 10995116277760, "state": "act"},
+    {"used": 10, "total": 0, "state": "unknown"},
+    {"used": 10, "total": null, "state": "unknown"},
+    {"used": null, "total": 1000, "state": "unknown"}
+  ],
+  "behind": [
+    {"versions": [], "behind": []},
+    {"versions": ["9.3.1"], "behind": []},
+    {"versions": ["9.3.1", "9.3.1", "9.3.1"], "behind": []},
+    {"versions": ["9.3.1", null, "9.3.1"], "behind": []},
+    {"versions": ["9.3.1", "9.2.4", "9.3.1"], "behind": ["9.2.4"]},
+    {"versions": ["9.9.1", "9.10.1"], "behind": ["9.9.1"]},
+    {"versions": ["9.3", "9.3.1"], "behind": ["9.3"]},
+    {"versions": ["9.1.2", "9.3.1", "9.2.4"], "behind": ["9.1.2", "9.2.4"]},
+    {"versions": ["9.3.1", "9.3.1~rc1"], "behind": ["9.3.1", "9.3.1~rc1"]}
+  ],
+  "lists": [
+    {"now": 1791188200, "at": 1791188200, "ok": true, "state": "fresh"},
+    {"now": 1791188200, "at": 1791015400, "ok": true, "state": "fresh"},
+    {"now": 1791188200, "at": 1791015399, "ok": true, "state": "old"},
+    {"now": 1791188200, "at": 1791188100, "ok": false, "state": "failed"},
+    {"now": 1791188200, "at": 1791188500, "ok": true, "state": "fresh"},
+    {"now": 1791188200, "at": 1791188501, "ok": true, "state": "unknown"},
+    {"now": 1791188200, "at": 1791188100, "ok": null, "state": "unknown"},
+    {"now": 1791188200, "at": null, "ok": null, "state": "unknown"}
+  ]
+}

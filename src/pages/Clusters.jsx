@@ -1,19 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // CLU-01 §2: the Clusters page (home with more than one cluster): one card per cluster, the one needing attention
 // most first (unreachable, misconfigured or duplicate, then no quorum, firing alerts and HA errors, then Proxmox's
-// balance state: Uneven, Unknown, Rebalancing, Balanced; api/app/clusterview.py attention). A cluster that cannot be shown says why; it never hides the others.
+// balance state: Uneven, Unknown, Rebalancing, Balanced; api/app/clusterview.py attention). Above them the list of what
+// needs attention, which then also orders and counts the cards. A cluster that cannot be shown says why; it never hides the others.
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronRight, Lock, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import GradeChip from '../components/cluster/Grade'
 import { N1Alerts } from '../components/cluster/N1Alerts'
+import Attention, { LevelChip } from '../components/cluster/Attention'
 import AccessTable from '../components/cluster/AccessTable'
 import RoleTag from '../components/cluster/RoleTag'
 import { StatusDot } from '../components/cluster/ClusterSwitcher'
 import { Loading, PageError, btnNeutral, card, ease, focusRing, muted } from '../components/ui'
-import { byAttention, clusterHealth, clusterProblem, refreshClusters, roleOn, useClusters } from '../lib/clusters'
+import { CLUSTERS_REFRESH_MS, byAttention, clusterHealth, clusterProblem, opens, refreshClusters, roleOn, useClusters } from '../lib/clusters'
+import { IS_LIVE, getAttention } from '../data'
+import { attentionList } from '../lib/attention'
 import { formatBytes, formatPct, isMetric } from '../lib/format'
 import { formatTimestamp } from '../lib/time'
 import { alertFigure } from '../lib/session'
+import { usePolling } from '../lib/usePolling'
+
+// The last list, for coming back to this page: shown at once with its own time, then read again. After a minute it is no longer taken for fine.
+let kept = /** @type {{ body: any, at: number }|null} */ (null)
+const KEPT_FINE_MS = 60_000
+const keptBody = () => kept && (Date.now() - kept.at > KEPT_FINE_MS ? { ...kept.body, stale: true } : kept.body)
 
 const frac = (u, t) => (t ? u / t : null)
 
@@ -27,12 +38,12 @@ function Figure({ label, value, sub, testid, subWraps = false }) {
   )
 }
 
-function ClusterCard({ c }) {
+/** `levels`: how many rows of the list above are this cluster's; without a list there is no number. */
+function ClusterCard({ c, levels }) {
   const s = c.summary
   const health = clusterHealth(c)
   const problem = clusterProblem(c)
-  // re-review R3 / verification V1: no link while the API refuses it for a pending duplicate check
-  const open = c.state === 'ok' && c.reachable && !(c.duplicate_check === 'pending' && c.duplicate_check_blocks !== false)
+  const open = opens(c)
   const body = (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -41,7 +52,9 @@ function ClusterCard({ c }) {
         <span className={`text-sm ${muted}`}>{c.site}</span>
         {c.default && <span className={`rounded-full px-1.5 text-[11px] font-medium ring-1 ring-inset ring-slate-300 dark:ring-white/15 ${muted}`}>default</span>}
         <RoleTag role={roleOn(c)} testid="card-role" />
-        <span className="ml-auto flex items-center gap-2">
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {levels?.act > 0 && <span data-testid="card-act"><LevelChip level="act" n={levels.act} /></span>}
+          {levels?.watch > 0 && <span data-testid="card-watch"><LevelChip level="watch" n={levels.watch} /></span>}
           {s?.balance && <GradeChip balance={s.balance} testid="card-grade" />}
           {open && <ChevronRight aria-hidden="true" className={`h-4 w-4 ${muted}`} />}
         </span>
@@ -87,12 +100,35 @@ function ClusterCard({ c }) {
   )
 }
 
+/** The rows in their order, but in the one on screen while the pointer or the focus is on the cards: none moves away under it. */
+function useSteadyOrder(rows) {
+  const ref = useRef(/** @type {HTMLUListElement|null} */ (null))
+  const shown = useRef(/** @type {string[]} */ ([]))
+  const [, look] = useState(0)
+  const el = ref.current
+  const at = (c) => { const i = shown.current.indexOf(c.id); return i < 0 ? Infinity : i }
+  const steady = el && (el.matches(':hover') || el.contains(document.activeElement)) ? [...rows].sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b))) : rows
+  useEffect(() => { shown.current = steady.map((c) => c.id) })
+  const release = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) look((n) => n + 1) }
+  return { steady, props: { ref, onPointerLeave: () => look((n) => n + 1), onBlur: release } }
+}
+
 export default function Clusters() {
   const { data, error } = useClusters()
+  const [again, setAgain] = useState(0)
+  const q = usePolling(getAttention, [], IS_LIVE ? CLUSTERS_REFRESH_MS : null, again)
+  useEffect(() => { if (q.data) kept = { body: q.data, at: Date.now() } }, [q.data])
+  const list = useMemo(() => {
+    const body = q.data ?? keptBody()
+    return body && data ? attentionList(body, data) : null
+  }, [q.data, data])
+  const dropped = list?.dropped === true
+  useEffect(() => { if (dropped) refreshClusters() }, [dropped]) // once: the next time only after a list that fits
+  const rows = list?.clusters ?? byAttention(data)
+  const { steady, props } = useSteadyOrder(rows)
   if (error && !data) return <PageError error={error} />
   if (!data) return <Loading />
-  const rows = byAttention(data)
-  const problems = rows.filter((r) => clusterHealth(r) !== 'ok').length
+  const problems = rows.filter((r) => (list ? list.rows.some((x) => x.cluster === r.id) : clusterHealth(r) !== 'ok')).length
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -100,12 +136,13 @@ export default function Clusters() {
         <p className={`text-sm ${muted}`} data-testid="clusters-sub">
           {rows.length} cluster{rows.length === 1 ? '' : 's'}{problems ? `, ${problems} need${problems === 1 ? 's' : ''} attention` : ''} · most attention needed first
         </p>
-        <button type="button" className={`ml-auto ${btnNeutral}`} onClick={() => refreshClusters()} data-testid="clusters-refresh">
+        <button type="button" className={`ml-auto ${btnNeutral}`} onClick={() => { refreshClusters(); setAgain((n) => n + 1) }} data-testid="clusters-refresh">
           <RefreshCw aria-hidden="true" className="h-4 w-4" />Refresh
         </button>
       </div>
-      <ul className="grid gap-4 lg:grid-cols-2" data-testid="cluster-cards">
-        {rows.map((c) => <ClusterCard key={c.id} c={c} />)}
+      <Attention list={list} loading={q.loading} error={q.lastError} />
+      <ul className="grid gap-4 lg:grid-cols-2" data-testid="cluster-cards" {...props}>
+        {steady.map((c) => <ClusterCard key={c.id} c={c} levels={list?.levels.get(c.id)} />)}
       </ul>
       <AccessTable rows={data.data} />
     </div>

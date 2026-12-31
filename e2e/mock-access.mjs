@@ -13,7 +13,7 @@ const ORDER = ['acme-lab', 'lab2', 'edge']
 export function createAccess({ ME }) {
   const mine = (S) => ORDER.filter((c) => S.access[c])
   const of = (url) => /^\/api\/v1\/clusters\/([^/]+)/.exec(url.pathname)?.[1] ?? null
-  const listed = (url) => url.pathname === '/api/v1/clusters' || url.pathname === '/api/v1/site'
+  const listed = (url) => ['/api/v1/clusters', '/api/v1/site', '/api/v1/attention'].includes(url.pathname)
 
   /** The refusal, or null; then the session has the role of the cluster asked. */
   function before(S, req, url) {

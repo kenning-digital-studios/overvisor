@@ -1,0 +1,347 @@
+{
+ "data": {
+  "items": [
+   {
+    "cluster": "lab3",
+    "kind": "unreachable",
+    "level": "act",
+    "text": "Unreachable: no endpoint answered",
+    "where": {
+     "type": "cluster",
+     "name": "lab3",
+     "vmid": null,
+     "count": 1
+    },
+    "since": null,
+    "to": null
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "no_quorum",
+    "level": "act",
+    "text": "No quorum",
+    "where": {
+     "type": "cluster",
+     "name": "acme-lab",
+     "vmid": null,
+     "count": 1
+    },
+    "since": null,
+    "to": "/c/acme-lab"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "node_offline",
+    "level": "act",
+    "text": "Offline",
+    "where": {
+     "type": "node",
+     "name": "node5",
+     "vmid": null,
+     "count": 1
+    },
+    "since": null,
+    "to": "/c/acme-lab/nodes/node5"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "ha_error",
+    "level": "act",
+    "text": "HA state: error",
+    "where": {
+     "type": "guest",
+     "name": "jobs1",
+     "vmid": 242,
+     "count": 1
+    },
+    "since": null,
+    "to": "/c/acme-lab/guests/242"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "alert",
+    "level": "act",
+    "text": "HostDown (2 alerts): the host does not answer",
+    "where": {
+     "type": "guest",
+     "name": "shop1, web1",
+     "vmid": null,
+     "count": 2
+    },
+    "since": 1791182800,
+    "to": "/c/acme-lab"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "storage_full",
+    "level": "act",
+    "text": "91.3% full",
+    "where": {
+     "type": "storage",
+     "name": "local-zfs on node1",
+     "vmid": null,
+     "count": 1
+    },
+    "since": null,
+    "to": "/c/acme-lab/storage?name=local-zfs&node=node1"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "alert",
+    "level": "watch",
+    "text": "DiskSlow: reads take longer than usual",
+    "where": {
+     "type": "node",
+     "name": "node2",
+     "vmid": null,
+     "count": 1
+    },
+    "since": 1791187600,
+    "to": "/c/acme-lab/nodes/node2"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "n1",
+    "level": "watch",
+    "text": "If node2 fails: shop1 (tier 1, 72 GiB) has nowhere to restart (no room)",
+    "where": {
+     "type": "cluster",
+     "name": "acme-lab",
+     "vmid": null,
+     "count": 1
+    },
+    "since": 1791181000,
+    "to": "/c/acme-lab"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "storage_full",
+    "level": "watch",
+    "text": "84.0% full",
+    "where": {
+     "type": "storage",
+     "name": "ceph-vm",
+     "vmid": null,
+     "count": 1
+    },
+    "since": null,
+    "to": "/c/acme-lab/storage?name=ceph-vm"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "backup",
+    "level": "watch",
+    "text": "3 guests have no current backup, 1 of them none at all",
+    "where": {
+     "type": "guest",
+     "name": "jobs1, shop1, web1",
+     "vmid": null,
+     "count": 3
+    },
+    "since": null,
+    "to": "/c/acme-lab/backups?show=late"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "backup",
+    "level": "watch",
+    "text": "The verification of the newest backup failed",
+    "where": {
+     "type": "guest",
+     "name": "shop1",
+     "vmid": 205,
+     "count": 1
+    },
+    "since": 1791098200,
+    "to": "/c/acme-lab/backups?show=unverified"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "reboot",
+    "level": "watch",
+    "text": "An installed kernel is newer than the running one",
+    "where": {
+     "type": "node",
+     "name": "node1, node2",
+     "vmid": null,
+     "count": 2
+    },
+    "since": null,
+    "to": "/c/acme-lab/nodes?view=updates"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "updates",
+    "level": "watch",
+    "text": "Packages wait on node1, node2; Older Proxmox VE than on other nodes, or not comparable: node2",
+    "where": {
+     "type": "node",
+     "name": "node1, node2",
+     "vmid": null,
+     "count": 2
+    },
+    "since": null,
+    "to": "/c/acme-lab/nodes?view=updates"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "lists_old",
+    "level": "watch",
+    "text": "Package lists older than 48 h on node3",
+    "where": {
+     "type": "node",
+     "name": "node3",
+     "vmid": null,
+     "count": 1
+    },
+    "since": 1790988200,
+    "to": "/c/acme-lab/nodes?view=updates"
+   },
+   {
+    "cluster": "acme-lab",
+    "kind": "job",
+    "level": "watch",
+    "text": "Failed: Deploy 3 from debian-13-cloud",
+    "where": {
+     "type": "node",
+     "name": "node4",
+     "vmid": null,
+     "count": 1
+    },
+    "since": 1791184600,
+    "to": "/c/acme-lab/jobs/0123456789abcdef"
+   }
+  ],
+  "more": 0,
+  "checked": [
+   {
+    "cluster": "lab3",
+    "source": "cluster",
+    "state": "unknown",
+    "at": null,
+    "why": "Unreachable: no endpoint answered"
+   },
+   {
+    "cluster": "lab3",
+    "source": "alerts",
+    "state": "unknown",
+    "at": null,
+    "why": "Unreachable: no endpoint answered"
+   },
+   {
+    "cluster": "lab3",
+    "source": "storage",
+    "state": "unknown",
+    "at": null,
+    "why": "Unreachable: no endpoint answered"
+   },
+   {
+    "cluster": "lab3",
+    "source": "backups",
+    "state": "unknown",
+    "at": null,
+    "why": "Unreachable: no endpoint answered"
+   },
+   {
+    "cluster": "lab3",
+    "source": "updates",
+    "state": "unknown",
+    "at": null,
+    "why": "Unreachable: no endpoint answered"
+   },
+   {
+    "cluster": "lab3",
+    "source": "jobs",
+    "state": "ok",
+    "at": 1791188200,
+    "why": null
+   },
+   {
+    "cluster": "acme-lab",
+    "source": "cluster",
+    "state": "ok",
+    "at": 1791188188,
+    "why": null
+   },
+   {
+    "cluster": "acme-lab",
+    "source": "alerts",
+    "state": "ok",
+    "at": 1791188188,
+    "why": null
+   },
+   {
+    "cluster": "acme-lab",
+    "source": "storage",
+    "state": "unknown",
+    "at": 1791188188,
+    "why": "Could not be read: local-zfs on node5"
+   },
+   {
+    "cluster": "acme-lab",
+    "source": "backups",
+    "state": "ok",
+    "at": 1791188060,
+    "why": null
+   },
+   {
+    "cluster": "acme-lab",
+    "source": "updates",
+    "state": "unknown",
+    "at": 1791188060,
+    "why": "node5 is offline"
+   },
+   {
+    "cluster": "acme-lab",
+    "source": "jobs",
+    "state": "ok",
+    "at": 1791188200,
+    "why": null
+   },
+   {
+    "cluster": "lab2",
+    "source": "cluster",
+    "state": "old",
+    "at": 1791188145,
+    "why": "Slow to answer: this is its last answer"
+   },
+   {
+    "cluster": "lab2",
+    "source": "alerts",
+    "state": "off",
+    "at": null,
+    "why": "No Alertmanager address is set"
+   },
+   {
+    "cluster": "lab2",
+    "source": "storage",
+    "state": "old",
+    "at": 1791188145,
+    "why": "Slow to answer: this is its last answer"
+   },
+   {
+    "cluster": "lab2",
+    "source": "backups",
+    "state": "off",
+    "at": null,
+    "why": "No write token is set, and Proxmox lists backups only to that one"
+   },
+   {
+    "cluster": "lab2",
+    "source": "updates",
+    "state": "unknown",
+    "at": null,
+    "why": "Not read yet"
+   },
+   {
+    "cluster": "lab2",
+    "source": "jobs",
+    "state": "ok",
+    "at": 1791188200,
+    "why": null
+   }
+  ]
+ },
+ "fetched_at": 1791188200,
+ "stale": true
+}

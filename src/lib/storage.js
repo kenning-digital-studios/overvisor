@@ -102,9 +102,12 @@ export function sortRows(rows, key, dir = 'asc') {
     .map((x) => x.r)
 }
 
-export function filterRows(rows, { q = '', type = '', scope = '' } = {}) {
+/** `name` and `node` are exact; `q` is found in any of the texts. */
+export function filterRows(rows, { q = '', type = '', scope = '', name = '', node = '' } = {}) {
   const needle = q.trim().toLowerCase()
   return rows.filter((r) => {
+    if (name && r.name !== name) return false
+    if (node && !r.nodes.includes(node)) return false
     if (type && r.type !== type) return false
     if (scope && r.scope !== scope) return false
     if (!needle) return true

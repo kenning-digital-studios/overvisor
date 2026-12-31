@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, Columns3, Eye, GripVertical, RotateCcw, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, Columns3, Eye, GripVertical, RotateCcw, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext, useSearchParams } from '../lib/router'
 import Tooltip from '../components/Tooltip'
@@ -213,6 +213,9 @@ export default function Storage() {
   const q = params.get('q') ?? ''
   const type = params.get('type') ?? ''
   const scope = params.get('scope') ?? ''
+  const name = params.get('name') ?? ''
+  const node = params.get('node') ?? ''
+  const only = [name || 'Storage', node && `on ${node}`].filter(Boolean).join(' ')
   const sort = DEF[params.get('sort')] ? params.get('sort') : 'name'
   const dir = params.get('dir') === 'desc' ? 'desc' : 'asc'
   const update = (patch) => {
@@ -222,7 +225,7 @@ export default function Storage() {
   }
 
   const all = rows.data ?? []
-  const shown = useMemo(() => sortRows(filterRows(all, { q, type, scope }), sort, dir), [all, q, type, scope, sort, dir])
+  const shown = useMemo(() => sortRows(filterRows(all, { q, type, scope, name, node }), sort, dir), [all, q, type, scope, name, node, sort, dir])
   const types = useMemo(() => [...new Set(all.map((r) => r.type))].sort(), [all])
 
   if (fleet.error || rows.error) return <PageError error={fleet.error || rows.error} />
@@ -266,6 +269,11 @@ export default function Storage() {
           <option value="shared">Shared only</option>
           <option value="local">Local only</option>
         </select>
+        {(name || node) && (
+          <button type="button" className={`max-w-full ${btnNeutral}`} aria-label={`${only}, remove this filter`} data-testid="storage-only" onClick={() => update({ name: '', node: '' })}>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{only}</span><X aria-hidden="true" className="h-4 w-4 shrink-0" />
+          </button>
+        )}
         <span className={`text-sm ${muted}`} role="status" aria-live="polite">Showing {shown.length} of {all.length}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <ColumnsMenu state={cols} onChange={setCols} />

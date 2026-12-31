@@ -118,12 +118,15 @@ class JobRunner:
         self.sleep = sleep
         self.jobs: dict[str, Job] = {}
         self._running: set[asyncio.Task] = set()
+        self.noticed: dict[str, float] = {}  # the jobs found interrupted at this start -> when; in memory only
         for d in store.load_jobs():
             j = job_from_dict(d)
             if j is None:
+                store.not_understood(store.jobs_file)
                 continue
             if j.status == "running":
                 j.status = "interrupted"
+                self.noticed[j.id] = wall()
                 for c in j.chains:
                     for s in c.steps:
                         if s.status in ("running", "pending"):

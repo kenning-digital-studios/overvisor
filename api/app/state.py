@@ -44,6 +44,7 @@ class StateStore:
         self.wall = wall
         # CLU-01: each cluster keeps its own jobs file (the default cluster keeps jobs.json); SSH keys are per person.
         self.jobs_file = jobs_file
+        self.unread: dict[str, float] = {}  # files that could not be read, and when: what was in them is not known
 
     # ---- files ----
 
@@ -73,6 +74,7 @@ class StateStore:
             return default
         except (OSError, ValueError) as e:
             log.warning("state file %s unreadable (%s); starting empty", name, type(e).__name__)
+            self.unread[name] = self.wall()
             return default
 
     # ---- the change of a firewall that is being checked (FW-01 phase 4, app/fwwatch.py) ----
@@ -178,8 +180,16 @@ class StateStore:
     # ---- jobs ----
 
     def load_jobs(self) -> list[dict]:
+        """The entries that have the form of a job. Anything else in the file is noted in `unread`."""
         rows = self._read(self.jobs_file, [])
-        return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)] if isinstance(rows, list) else []
+        good = [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)] if isinstance(rows, list) else []
+        if not isinstance(rows, list) or len(good) < len(rows):
+            self.not_understood(self.jobs_file)
+        return good
+
+    def not_understood(self, name: str) -> None:
+        log.warning("state file %s: it, or an entry in it, is not understood and left out", name)
+        self.unread[name] = self.wall()
 
     def save_jobs(self, jobs: list[dict]) -> None:
         self._write(self.jobs_file, jobs[-MAX_JOBS:])

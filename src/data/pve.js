@@ -440,19 +440,27 @@ export async function getSite(opts = {}) {
   }
 }
 
-/** CLU-01: GET /api/v1/clusters, the registry with a live summary per cluster. */
-export async function getClusters(opts = {}) {
+/** GET one of the routes that belong to no cluster. @param {string} url @param {(body: any) => boolean} understood @param {{ fetch?: typeof fetch }} opts */
+async function getRoot(url, understood, opts) {
   const doFetch = opts.fetch ?? globalThis.fetch
+  const path = url.slice(url.lastIndexOf('/'))
   let res
   try {
-    res = await doFetch('/api/v1/clusters', { method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'manual', headers: { Accept: 'application/json' } })
+    res = await doFetch(url, { method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'manual', headers: { Accept: 'application/json' } })
   } catch {
-    throw new ApiError('network', { path: '/clusters' })
+    throw new ApiError('network', { path })
   }
-  if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) throw new ApiError('signed_out', { status: res.status, path: '/clusters' })
+  if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) throw new ApiError('signed_out', { status: res.status, path })
   let body = null
   try { body = await res.json() } catch { /* below */ }
-  if (!res.ok) throw new ApiError(kindOf(res.status, body), { status: res.status, path: '/clusters' })
-  if (!body || !Array.isArray(body.data)) throw new ApiError('invalid', { status: res.status, path: '/clusters' })
+  if (!res.ok) throw new ApiError(kindOf(res.status, body), { status: res.status, path })
+  if (!body || !understood(body)) throw new ApiError('invalid', { status: res.status, path })
   return body
 }
+
+/** CLU-01: GET /api/v1/clusters, the registry with a live summary per cluster. */
+export const getClusters = (opts = {}) => getRoot('/api/v1/clusters', (b) => Array.isArray(b.data), opts)
+
+/** What needs attention on every cluster this person sees, and what was checked. */
+export const getAttention = (opts = {}) => getRoot('/api/v1/attention',
+  (b) => Array.isArray(b.data?.items) && Array.isArray(b.data?.checked) && b.data.items.every((i) => typeof i?.cluster === 'string' && typeof i.text === 'string'), opts)

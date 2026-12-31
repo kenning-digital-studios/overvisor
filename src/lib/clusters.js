@@ -118,6 +118,9 @@ export function clusterProblem(c) {
   return null
 }
 
+/** Can this cluster's pages be opened? Not while the API refuses it for a pending duplicate check. */
+export const opens = (c) => c.state === 'ok' && !!c.reachable && !(c.duplicate_check === 'pending' && c.duplicate_check_blocks !== false)
+
 /** The rows in the order the Clusters page shows them: most attention needed first. */
 export function byAttention(body) {
   const rows = body?.data ?? []

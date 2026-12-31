@@ -200,7 +200,7 @@ class ClusterRoute(BaseRoute):
         m = CLUSTER_PATH_RE.fullmatch(path)
         if m:
             return Match.FULL, {"overvisor.cluster": m[1], "overvisor.rest": m[2] or "", "overvisor.alias": False}
-        if path.startswith("/api/v1/") and path not in ("/api/v1/clusters", "/api/v1/site"):
+        if path.startswith("/api/v1/") and path not in ("/api/v1/clusters", "/api/v1/attention", "/api/v1/site"):
             return Match.FULL, {"overvisor.cluster": self.default, "overvisor.rest": path[len("/api/v1"):],
                                 "overvisor.alias": True}
         return Match.NONE, {}
