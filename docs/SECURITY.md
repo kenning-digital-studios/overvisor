@@ -79,6 +79,45 @@ it ends our own session only. A link on any other site can sign a person out, he
 
 **Group names** are weaker than Entra's ids: whoever may create or rename groups at the provider can make an admin group.
 
+## A person's own sign-in to Proxmox
+
+Only on a cluster with `person_signin` ([INSTALL.md](INSTALL.md)). **In this version it only reads the person's rights. Every change is still made with
+Overvisor's own token**, and Proxmox's task log names that token.
+
+| What | Where | How long |
+|---|---|---|
+| the person's Proxmox ticket and its CSRF token | the API's memory only: never in the browser, a file, a log, the audit log or an error | until `person_signin_hours` after the sign-in (8, at most 12) |
+| a sign-in under way | the same | 5 minutes, used once |
+| the realm's client secret | `/etc/pve/domains.cfg` on every node, readable for root and the web service (`www-data`) | until you replace it |
+| the user in Proxmox | `user.cfg`, made at the first sign-in | until you delete it |
+
+**What ends it:** signing out of Overvisor, **Sign out of Proxmox**, losing the role on the cluster, other groups in the ID token, Proxmox refusing the
+ticket, the hours above, a change of the cluster's settings and a restart of the API. After one hour it is renewed when it is used, and only then.
+Forgetting a ticket does not cancel it in Proxmox: a ticket is good for 2 hours from when it was made.
+
+- **The API keeps a ticket only for the person who signed in**: the user in Proxmox's answer must be that person's sign-in name. It never uses another
+  person's ticket, and never a token in its place.
+- **A stolen ticket** can do in Proxmox all that the person can, from anywhere that reaches port 8006, and it can get itself a new ticket again and again,
+  without the provider. A renewed ticket does not end the old one. So after a theft: **disable the user in Proxmox**
+  (`pveum user modify '<sign-in name>@<realm>' --enable 0`), which stops every ticket of that user at once, **wait 2 hours**, and only then enable it
+  (`--enable 1`). Enabled earlier, every ticket younger than 2 hours works again.
+- **Removing somebody at the provider** stops new sign-ins, not a ticket that exists. Disable the user in Proxmox too. A change of groups reaches Proxmox at
+  the next sign-in.
+- **Whoever controls the API container** can also use the tickets it holds, besides its tokens.
+- **The redirect address is Overvisor's only.** The nodes' addresses are not registered, so nobody signs in to Proxmox's own page with this application.
+  Whoever may change the application at the provider can change that.
+- **One account, one person at a time.** While somebody holds a ticket for a user in Proxmox, a sign-in of another person (another id at the provider) with
+  the same user name is refused. That catches only the time in which both are signed in, so the provider must give each name to one person only ([INSTALL.md](INSTALL.md)).
+- **A single guest where the person has `NoAccess` is not seen**: Proxmox leaves it out of its answer about rights, so "Guests" can say "Full" although that
+  guest is closed to them. The same holds for a single node, storage, bridge or device. Proxmox itself still refuses.
+- **`/me` tells every signed-in person that some cluster has this setting** (it names the API's sign-out address), also a person without a role on that
+  cluster; it does not say which one or how many.
+- **The callback's address holds `code` and `state`.** The API logs neither, and the access log of the console's nginx has that line without them. The host's nginx
+  (or another reverse proxy) and oauth2-proxy still log both, and the console's nginx does in its error log when the API does not answer. The API takes a
+  state only once, within 5 minutes.
+- **Proxmox's own logs** name the person for a sign-in; the address is Overvisor's, not theirs.
+- **`root@pam` is the way in when the provider is down** and is outside all of this. Protect it with a second factor.
+
 ## Roles per cluster
 
 By default the two global groups decide for every cluster. A cluster with `access` in `clusters.json` ([CONFIG.md](CONFIG.md)) is seen and changed only by the

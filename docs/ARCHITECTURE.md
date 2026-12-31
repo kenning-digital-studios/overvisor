@@ -55,6 +55,13 @@ which hands it to its own cluster ([SECURITY.md](SECURITY.md)). Without a write 
 
 A backup server has a token of its own, which can only look: `overvisor@pbs!console`. The API has no way to write to a backup server.
 
+## A person's own sign-in to Proxmox
+
+Optional, per cluster (`person_signin`, the name of an OpenID realm in Proxmox). The API asks one node for the provider's address, the browser goes there
+with an application that is Proxmox's own, and returns to `/api/v1/pve-signin/callback`. The API ends the sign-in on the same node and keeps the ticket
+in its memory, for that person and cluster. In this version the ticket only reads that person's rights; every change still uses the write token. The
+browser never gets the ticket. [SECURITY.md](SECURITY.md) has how long it lives.
+
 ## Copies of the backups
 
 Proxmox VE knows that a guest was backed up, but not whether that backup was copied elsewhere. Proxmox Backup Server knows. With

@@ -612,6 +612,149 @@ the next time it writes the file: `pveum role add OvervisorCleanup && pveum role
 
 Delete the application at the sign-in provider. Keep or delete `/etc/overvisor` and `/var/lib/overvisor`; the audit log is there.
 
+## Each person's own sign-in to Proxmox (optional)
+
+On a cluster that has this, a person also signs in to **Proxmox** as themselves, through your sign-in provider, from the cluster page. The card
+**Proxmox account** shows their rights there. **In this version that only reads: changes are still made with Overvisor's own account.** Nothing else
+changes, and it can be undone. It is made for Proxmox VE 9.3 and was tried with Entra ID; another provider has not been tried.
+
+**Before you start**
+
+- The cluster is in `clusters.json`. A cluster that is set up in `.env` has to move there first (`docs/DEPLOY.md` §18).
+- Changes are on ("Turning on changes" above): the person's group gets the roles that `overvisor-ops@pve` has.
+- **Every node** reaches the provider on 443 (Entra: `login.microsoftonline.com` and `graph.microsoft.com`). Proxmox itself talks to it.
+- A person's Proxmox name will be `<sign-in name>@<realm>`, for example `admin@acme.example@entra`: the provider's `preferred_username`, then the realm.
+  Proxmox allows 64 characters for all of it, and no space, colon or slash.
+- You have tested `root@pam` ("The way in when the provider is down" below).
+
+The examples use the console `overvisor.acme.example`, the realm `entra` and `<...>` for your own values.
+
+### 1. An application for Proxmox at the provider (Person)
+
+Make **a new one**, not Overvisor's: its secret is stored on every node.
+
+Its **only** redirect address is `https://<console>/api/v1/pve-signin/callback`. **Do not add the nodes' own addresses** (`https://<node>:8006`).
+Without them nobody can use this application on Proxmox's own page, so nobody gets past Overvisor's checks that way.
+
+**Entra ID, in the admin center:**
+
+1. **App registrations** → **New registration**: name `Proxmox`, single tenant, redirect URI of type **Web** with the address above.
+2. **Token configuration** → add a groups claim → **Security groups** → for the *ID* token, **Group ID**.
+3. **Enterprise applications** → `Proxmox` → **Properties** → **Assignment required: Yes**. Then **Users and groups**: assign your admin group.
+   Without Entra ID P1 or P2 assign the people one by one; they must still be members of the group.
+4. **Certificates & secrets** → new client secret. Store its **Value** in your password manager for point 2 of "In Proxmox", and put the expiry date in a calendar.
+5. Consent, once, by an administrator: **App registrations** → `Proxmox` → **API permissions** → add the *delegated* Microsoft Graph permissions
+   `openid`, `email` and `profile` → **Grant admin consent**. Or open
+   `https://login.microsoftonline.com/<tenant id>/adminconsent?client_id=<client id>` and accept. That page then returns to the console, which may show an
+   error there; the consent is given. Entra assigns the administrator who consents this way to the application.
+
+**Or with Microsoft Graph PowerShell** (PowerShell 7, instead of points 1 to 5). The secret goes to the clipboard, not to the screen (on Linux this needs `xclip`):
+
+```powershell
+Install-Module Microsoft.Graph.Applications, Microsoft.Graph.Identity.SignIns -Scope CurrentUser
+Connect-MgGraph -TenantId '<tenant id>' -Scopes 'Application.ReadWrite.All','AppRoleAssignment.ReadWrite.All','DelegatedPermissionGrant.ReadWrite.All'
+$app = New-MgApplication -DisplayName 'Proxmox' -SignInAudience AzureADMyOrg -GroupMembershipClaims SecurityGroup `
+  -Web @{ RedirectUris = @('https://overvisor.acme.example/api/v1/pve-signin/callback') }
+$sp = New-MgServicePrincipal -AppId $app.AppId -AppRoleAssignmentRequired -Tags 'WindowsAzureActiveDirectoryIntegratedApp'
+$graph = Get-MgServicePrincipal -Filter "displayName eq 'Microsoft Graph'"
+New-MgOauth2PermissionGrant -ClientId $sp.Id -ConsentType AllPrincipals -ResourceId $graph.Id -Scope 'openid email profile'
+New-MgServicePrincipalAppRoleAssignedTo -ServicePrincipalId $sp.Id -ResourceId $sp.Id -PrincipalId '<object id of the admin group>' -AppRoleId ([guid]::Empty)
+(Add-MgApplicationPassword -ApplicationId $app.Id -PasswordCredential @{ DisplayName = 'proxmox'; EndDateTime = (Get-Date).AddMonths(12) }).SecretText | Set-Clipboard
+"client id: $($app.AppId)"
+```
+
+**Another OpenID Connect provider:** a new confidential client with that one redirect address, which only the people who may change things can use. Its ID
+token needs `preferred_username`, equal to the one in Overvisor's own sign-in, and `groups` with names of letters, digits, `.`, `_` and `-`
+(no slash). **The user name must be unique, never given to another person, and not changeable by the person**: it alone decides which Proxmox account somebody gets.
+OpenID Connect does not promise that. If your provider does not either, do not use this. It must be **the same provider** that signs people in to Overvisor: the API refuses a sign-in page on another origin. A provider that sends
+no `preferred_username` (Google) cannot be used.
+
+### 2. In Proxmox (Ask first: adds a realm, a group and permissions)
+
+As root on one node of the cluster; all of it counts for the whole cluster.
+
+1. Create the realm, **without** the secret. Entra's issuer is `https://login.microsoftonline.com/<tenant id>/v2.0`.
+
+   ```bash
+   pveum realm add entra --type openid --issuer-url 'https://login.microsoftonline.com/<tenant id>/v2.0' --client-id '<client id>' \
+     --username-claim preferred_username --scopes 'email profile' --groups-claim groups \
+     --autocreate 1 --groups-overwrite 1 --groups-autocreate 0
+   ```
+
+   `--username-claim` cannot be changed later: delete the realm and add it again. `--groups-overwrite 1` replaces a user's groups in Proxmox at every sign-in.
+2. Add the secret in the web interface: **Datacenter** → **Permissions** → **Realms** → `entra` → **Edit** → **Client Key** → paste → **OK**.
+   `pveum` takes it only as `--client-key <secret>` on the command line, where other users of the node see it in the process list and the shell may keep
+   it. So do not use that. Proxmox keeps it in `/etc/pve/domains.cfg`, which root and the web service on every node can read.
+3. Add the group and give it what the write identity has. The name is **the group's id at the provider, a dash, the realm**
+   (Entra: the Object ID; another provider: the name in `groups`):
+
+   ```bash
+   G='<group id>-entra'
+   pveum group add "$G" --comment 'Overvisor admins, from the sign-in'
+   pveum acl list --output-format json | perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) {
+       print "$_->{path} $_->{roleid} $_->{propagate}\n" if $_->{type} eq "user" && $_->{ugid} eq "overvisor-ops\@pve" }' |
+     while read -r path role propagate; do
+       echo "$path $role propagate=$propagate"
+       pveum acl modify "$path" --roles "$role" --groups "$G" --propagate "$propagate" </dev/null
+     done
+   ```
+
+   It prints each line it gives. Nothing printed means that there is no write identity on this cluster. Run the loop again whenever a run of
+   `overvisor-token.sh ops` changed its permissions (a new storage, for example). The loop only adds: take away by hand what the write identity no longer has.
+
+**Check:** `pvesh get /access/domains/entra` shows the settings above, and `pveum acl list` shows the group beside `overvisor-ops@pve`, on the same paths.
+
+### 3. In Overvisor (agent can do this)
+
+Add to that cluster's entry in `/etc/overvisor/clusters.json`:
+
+```json
+"person_signin": "entra",
+"person_signin_hours": 8
+```
+
+`person_signin` is the realm's name. `person_signin_hours` (1 to 12, 8 without it) is how long after the sign-in Overvisor keeps it at most. Then:
+
+```bash
+cd /opt/overvisor && docker compose up -d --force-recreate overvisor-api
+```
+
+**Check (Person):**
+
+1. Open the cluster's page, **Proxmox account** → **Sign in to Proxmox**. You come back to the page: "Signed in as … until …", and a table of areas with
+   **Full** rights. **Partly** or **None**: the group lacks a permission, or you are not in it; what is missing is listed under it.
+2. `pveum user list` on the node shows you as `<sign-in name>@entra`.
+3. Open `https://<node>:8006`, choose the realm `entra` and sign in: the provider must **refuse** the redirect address. If it lets you in, remove the
+   node's address from the application.
+
+A failed sign-in says only "authentication failure", also for a disabled user. Look at: the secret and its expiry date, the client id, the assignment and
+consent at the provider, whether the user is enabled in Proxmox, and whether every node reaches the provider.
+
+### The way in when the provider is down (Person)
+
+`root@pam` stays, on Proxmox's own page; Overvisor never uses it. Overvisor itself signs in through the provider, so this is your way in then. Test it
+**before** you rely on anything else, and again from time to time: open `https://<node>:8006` in a private window and sign in as `root` with the realm
+**Linux PAM standard authentication**, the password and the second factor. Keep both somewhere that does not need the same provider to open.
+
+### Undo
+
+1. Take `person_signin` and `person_signin_hours` out of `clusters.json` and run the `docker compose` line above. The card is gone, and the
+   sign-ins that the API held are forgotten.
+2. As root on one node, the permissions first, then the users of the realm, the group and the realm:
+
+   ```bash
+   G='<group id>-entra'
+   pveum acl list --output-format json | G="$G" perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) {
+       print "$_->{path} $_->{roleid}\n" if $_->{type} eq "group" && $_->{ugid} eq $ENV{G} }' |
+     while read -r path role; do pveum acl delete "$path" --roles "$role" --groups "$G" </dev/null; done
+   pveum user list        # for each user that ends in @entra:
+   pveum user delete '<sign-in name>@entra'
+   pveum group delete "$G"
+   pveum realm delete entra
+   ```
+
+3. Delete the `Proxmox` application at the provider.
+
 ## Is it safe to run a step again?
 
 | Step | Again |

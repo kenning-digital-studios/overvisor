@@ -30,7 +30,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.datastructures import Headers
 from starlette.routing import BaseRoute, Match
 
-from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, imports, ips, moves, netview, netwatch, netreads, netwrite, ops01, prov, sdnview, sdnwatch, sdnwrite, writes
+from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, imports, ips, moves, netview, netwatch, netreads, netwrite, ops01, personpve, prov, sdnview, sdnwatch, sdnwrite, writes
 from .audit import Auditor, legacy_cluster
 from .state import StateStore, entry_fingerprint, read_cluster_ids, write_cluster_ids
 from .clusters import ClusterEntry, Roles, checked_access, from_settings, load_registry
@@ -200,7 +200,7 @@ class ClusterRoute(BaseRoute):
         m = CLUSTER_PATH_RE.fullmatch(path)
         if m:
             return Match.FULL, {"overvisor.cluster": m[1], "overvisor.rest": m[2] or "", "overvisor.alias": False}
-        if path.startswith("/api/v1/") and path not in ("/api/v1/clusters", "/api/v1/attention", "/api/v1/site"):
+        if path.startswith("/api/v1/") and path not in ("/api/v1/clusters", "/api/v1/attention", "/api/v1/site", personpve.CALLBACK):
             return Match.FULL, {"overvisor.cluster": self.default, "overvisor.rest": path[len("/api/v1"):],
                                 "overvisor.alias": True}
         return Match.NONE, {}
@@ -234,7 +234,7 @@ class ClusterRoute(BaseRoute):
         if who is None and (scope["type"] == "http" or self.roles.limited):
             rt = None
         if rt is None and person is not None and scope["overvisor.alias"] and rest == "/me" and scope.get("method") == "GET" and not self.roles.seen(person):
-            await JSONResponse(writes.me_answer(person, [], False, self.roles.why_none(person)))(scope, receive, send)  # no role anywhere: the one place that says why
+            await JSONResponse(writes.me_answer(person, [], False, self.roles.why_none(person), self.roles.person_signin))(scope, receive, send)  # no role anywhere: the one place that says why
             return
 
         def named(cids):
@@ -364,6 +364,7 @@ def create_app(
     legacy_id = legacy_cluster(settings.state_dir, default_id, {c.id for c in clusters})  # review L4: old lines stay with their cluster
     backup_servers = backupcopies.open_readers(settings, clock, wall)  # BKP-02: shared by all clusters
     runtimes: dict[str, ClusterRuntime] = {}
+    signins = personpve.SignIns(settings, roles, verifier.issuer, wall, clock)  # each person's own tickets of Proxmox
     peers = moves.Peers()  # each cluster's app sees the others through it, for moving a VM there
     for i, entry in enumerate(clusters):
         cs = entry.settings(settings)
@@ -386,7 +387,7 @@ def create_app(
             except ConfigError as e:
                 o, reason = None, str(e)
         auditor = root_auditor.for_cluster(entry.id, legacy_id)  # every audit line carries its cluster
-        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers, peers, roles)
+        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers, peers, roles, signins)
         runtimes[entry.id] = ClusterRuntime(entry, app_c, c, o)
     logging.getLogger("overvisor.clusters").info("clusters (%s): %s", source, ", ".join(f"{k}={r.state}" for k, r in runtimes.items()))
     default_rt = runtimes[default_id]
@@ -624,6 +625,7 @@ def create_app(
     app.state.identify = identify
     app.state.identity = identity
     app.state.background = background
+    app.state.signins = signins
     app.state.note_identity = note_identity
 
     # ---- who may call, and the access log ----
@@ -667,6 +669,7 @@ def create_app(
                     else:
                         # The roles come with the cluster: ClusterRoute sets state.identity. Here only: is there any cluster for this person?
                         request.state.person = person
+                        signins.look(person)  # before the roles: a role that is gone takes the ticket with it
                         if not roles.seen(person) and not ME_PATH_RE.fullmatch(path) and path != SIGN_OUT:
                             auth_note = "no role"
                             response = JSONResponse({"error": "forbidden", "detail": "Needs overvisor-users"},
@@ -712,6 +715,7 @@ def create_app(
         """OIDC-01: ends our session and the provider's. oauth2-proxy could do it (`/oauth2/sign_out?rd=…{id_token}`), but only
         by allowing the provider's whole host in links that anybody can write; here the address is the provider's own
         (review, finding 2). oauth2-proxy keeps the session in its cookies only, so deleting them ends it."""
+        signins.forget(request.state.person, route=SIGN_OUT, method="GET")
         end = request.state.person.sign_out
         if not end:
             return RedirectResponse("/oauth2/sign_out", status_code=302)
@@ -726,6 +730,7 @@ def create_app(
         """GEN-01: the deployment's policy the browser needs (site.json): display name, time zone, tags, …"""
         return {**settings.site.public(settings.version, settings.ref), "default_cluster": next(iter(roles.seen(request.state.person)), None)}
 
+    personpve.register_root(app, signins)
     # CLU-01: the registry and a live summary of every cluster (app/clusterview.py).
     clusterview.register_root(app, runtimes, default_id, roles=roles, wall=wall, note_identity=note_identity, clock=clock,
                               identity=identity, spawn=spawn)
@@ -736,7 +741,7 @@ def create_app(
 
 def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops: PveOpsClient | None,
                  ops_reason: str | None, verifier: Verifier, auditor: Auditor, clock, wall, is_default: bool,
-                 backup_servers: list, peers: moves.Peers, roles: Roles) -> FastAPI:
+                 backup_servers: list, peers: moves.Peers, roles: Roles, signins: personpve.SignIns) -> FastAPI:
     """Every pre-CLU-01 route for one cluster, unchanged, on its own app (mounted by ClusterRoute). No middleware:
     the root app's gate (peer, body size, ID token, role) has already run for every request that reaches it."""
     cache = Cache(stale_seconds=settings.stale_seconds, clock=clock, wall=wall)
@@ -1168,6 +1173,8 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     app.state.balsettings = balsettings.register(app, balsettings.Kit(
         cid=entry.id, client=client, helpers=helpers, settings=settings,
         clock=clock, cache=cache))
+    signins.add(entry, auditor)
+    personpve.register(app, signins, entry, settings.origin, wall)
     app.state.cache = cache
     app.state.client = client
     app.state.ops = ops

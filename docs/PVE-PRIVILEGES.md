@@ -54,6 +54,13 @@ storage.
 A role on a path grants all of its privileges there, so the token's effective list shows, for example, VM.Allocate on
 `/storage/local`. Proxmox only checks the path each route names, so those extra pairs do nothing.
 
+## A person's own sign-in
+
+Optional ([INSTALL.md](INSTALL.md) "Each person's own sign-in to Proxmox"). **Overvisor's tokens need no new privilege**: the API begins and ends the
+sign-in without a token, and reads the person's rights (`GET /access/permissions`) and renews with the person's own ticket. The people get theirs through a
+group `<group id>-<realm>`, with the same roles on the same paths as `overvisor-ops@pve`, and nothing more. In this version changes are still made with the
+write token.
+
 ## ACT-01 routes
 
 | Overvisor route | Proxmox call | Privilege (apidoc) | Path |

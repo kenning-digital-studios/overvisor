@@ -28,6 +28,7 @@ OpenID Connect provider (Google, Authentik, Keycloak, Pocket ID …). Nobody nee
   a problem, and import it as a new VM; from an ESXi host also several in one job.
 - One page for backups: guests that are late, never backed up or in no backup job, the jobs and their last runs, and the
   backups kept of deleted guests.
+- Optional: each person also signs in to Proxmox as themselves and sees their rights there. Changes are still made with Overvisor's own account.
 - One page for the Proxmox firewall: which rules really filter, why the others do not, and what still reaches each node. Change the firewall of a
   guest or of the cluster (rules, security groups, aliases, IP sets), with a guard against locking yourself out.
 - The network of every node: each interface, what it carries (management, corosync, storage, guests), and changes that are staged in

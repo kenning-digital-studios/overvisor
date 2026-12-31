@@ -302,6 +302,18 @@ describe('/api/ in the app container (LIVE-01, ACT-01)', () => {
   })
 })
 
+describe('the callback of a person\'s own sign-in to Proxmox', () => {
+  it('the app\'s log has its line without the query, which holds the code and the state', () => {
+    expect(container).toMatch(/map \$uri \$overvisor_request \{\s*default \$request;\s*\/api\/v1\/pve-signin\/callback "\$request_method \$uri \$server_protocol";\s*\}/)
+    const format = container.match(/^log_format overvisor '(.*)';$/m)[1]
+    expect(format).toContain('"$overvisor_request" $status')
+    expect(format).not.toMatch(/\$(request|request_uri|args|query_string|arg_\w+)\b/)
+    // one log for the whole server: no location has its own, and none turns it off
+    expect(container.match(/^\s*access_log .*/gm)).toEqual(['    access_log /dev/stdout overvisor;'])
+    expect(container.indexOf('access_log ')).toBeLessThan(container.indexOf('location '))
+  })
+})
+
 describe('OIDC-01, second review: signing out', () => {
   const blockOf = (f, start) => f.slice(f.indexOf(start), f.indexOf('\n    }\n', f.indexOf(start)))
   it('the API down: the app sends people to oauth2-proxy\'s own sign-out, with a relative address, on that path only', () => {

@@ -376,10 +376,10 @@ class WriteHelpers:
     ctx: WriteContext  # OPS-01 reads the settings, clients, cache, auditor and clocks through this
 
 
-def me_answer(who: Person, roles: list[str], writes: bool, no_role: str) -> dict:
+def me_answer(who: Person, roles: list[str], writes: bool, no_role: str, own_sign_out: bool = False) -> dict:
     return {"user": who.user, "name": who.name or who.user, "roles": roles, "writes": writes,
             **({"email_claim": who.email_claim} if who.email_claim else {"groups_claim": who.groups_claim}),
-            **({"sign_out": "/api/v1/sign-out"} if who.sign_out else {}), **({"no_role": no_role} if no_role else {})}
+            **({"sign_out": "/api/v1/sign-out"} if who.sign_out or own_sign_out else {}), **({"no_role": no_role} if no_role else {})}
 
 
 def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
@@ -544,7 +544,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
     @app.get("/api/v1/me")
     async def me(request: Request):
         who = identity(request)
-        out = me_answer(who, list(who.roles), ctx.ops is not None, who.no_role)
+        out = me_answer(who, list(who.roles), ctx.ops is not None, who.no_role, ctx.roles is not None and ctx.roles.person_signin)
         if ctx.ops is None:
             out["writes_reason"] = writes_reason()
         return out

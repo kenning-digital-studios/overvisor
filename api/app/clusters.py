@@ -24,6 +24,8 @@
   cluster) or `"console_guest": "outside"` (on none of them). With it, running guests whose addresses cannot be read can be changed.
 - `access` is optional: `{"view": ["<group>", ...], "admin": ["<group>", ...]}`, who may see and who may change this cluster. Without it the two global groups
   decide. The global admin group is admin on every cluster (`Roles` below; "Roles per cluster" in api/README.md).
+- `person_signin` is optional: the name of an OpenID realm of this Proxmox cluster, through which each person signs in with their own account (app/personpve.py). The realm must
+  use the provider that Overvisor uses. `person_signin_hours` (1 to 12, default 8): how long such a sign-in lasts. Changes are still made with the ops token.
 - Unknown keys are refused (a typo must not silently drop a setting). Any error stops the process at start, like
   every other setting (app/config.py), and never prints a token.
 
@@ -53,10 +55,12 @@ from .fwguard import OUTSIDE, Network, network
 CLUSTER_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}\Z")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,62}\Z")
 SITE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ,._()/-]{0,62}\Z")
+REALM_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{1,31}\Z")  # pve-realm
 PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,250}\Z")
 DEFAULT_FILE = "/etc/overvisor/clusters.json"
 KEYS = {"id", "name", "site", "endpoints", "ca", "read_token_id", "read_token_file", "ops_token_id", "ops_token_file",
-        "alerts_url", "firewall_guard", "node_config", "sdn_config", "incoming_token_id", "incoming_token_file", "access"}
+        "alerts_url", "firewall_guard", "node_config", "sdn_config", "incoming_token_id", "incoming_token_file", "access",
+        "person_signin", "person_signin_hours"}
 REQUIRED = {"id", "endpoints", "ca", "read_token_id", "read_token_file"}
 
 
@@ -86,6 +90,8 @@ class ClusterEntry:
     incoming_token_id: str | None = None  # the token that a move of a VM into this cluster is made with; None: no VM can be moved here
     incoming_token_file: str | None = None
     access: Access | None = None  # None: the global groups decide
+    person_signin: str | None = None  # the realm of each person's own sign-in; None: there is none
+    person_signin_hours: int = 8
 
     @property
     def has_ops(self) -> bool:
@@ -172,6 +178,7 @@ class Roles:
 
     def __init__(self, entries: Iterable[ClusterEntry]):
         self.entries = {e.id: e for e in entries}
+        self.person_signin = any(e.person_signin for e in self.entries.values())  # then "Sign out" must come by the API, which forgets the tickets
         self.limited = any(e.access is not None for e in self.entries.values())  # False: every answer is as it was before there was `access`
 
     def on(self, person: Person, cid: str) -> Identity | None:
@@ -291,12 +298,19 @@ def parse_registry(raw: str) -> list[ClusterEntry]:
                 raise ConfigError(f"clusters.json: {cid}: {key} must be true or false")
             if e.get(key) and oid is None:
                 raise ConfigError(f"clusters.json: {cid}: {key} needs an ops token (ops_token_id and ops_token_file)")
+        realm, hours = e.get("person_signin"), e.get("person_signin_hours", 8)
+        if "person_signin" in e and (not isinstance(realm, str) or not REALM_RE.fullmatch(realm) or realm in ("pam", "pve")):
+            raise ConfigError(f"clusters.json: {cid}: person_signin must be the name of an OpenID realm in Proxmox, like entra")
+        if type(hours) is not int or not 1 <= hours <= 12:
+            raise ConfigError(f"clusters.json: {cid}: person_signin_hours must be a whole number from 1 to 12")
+        if "person_signin_hours" in e and realm is None:
+            raise ConfigError(f"clusters.json: {cid}: person_signin_hours needs person_signin")
         out.append(ClusterEntry(id=cid, name=name, site=site, endpoints=endpoints, ca=_path(e, "ca", cid),
                                 read_token_id=rid, read_token_file=_path(e, "read_token_file", cid),
                                 ops_token_id=oid, ops_token_file=ofile, alerts_url=alerts_url,
                                 firewall_guard=_firewall_guard(e["firewall_guard"], cid) if "firewall_guard" in e else None,
                                 node_config=e.get("node_config", False), sdn_config=e.get("sdn_config", False),
-                                incoming_token_id=iid, incoming_token_file=ifile,
+                                incoming_token_id=iid, incoming_token_file=ifile, person_signin=realm, person_signin_hours=hours,
                                 access=_access(e["access"], cid) if "access" in e else None))
     # Two clusters sharing an endpoint would send one cluster's token to the other's nodes: refuse.
     owner: dict[str, str] = {}

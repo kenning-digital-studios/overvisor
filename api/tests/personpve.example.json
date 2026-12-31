@@ -1,0 +1,325 @@
+{
+ "off": {
+  "data": {
+   "mode": "off",
+   "realm": null,
+   "signed_in": false,
+   "as": null,
+   "since": null,
+   "until": null,
+   "problem": null,
+   "rights": null
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "not_signed_in": {
+  "data": {
+   "mode": "on",
+   "realm": "entra",
+   "signed_in": false,
+   "as": null,
+   "since": null,
+   "until": null,
+   "problem": null,
+   "rights": null
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "signed_in_all": {
+  "data": {
+   "mode": "on",
+   "realm": "entra",
+   "signed_in": true,
+   "as": "admin@acme.example@entra",
+   "since": 1798660800,
+   "until": 1798689600,
+   "problem": null,
+   "rights": [
+    {
+     "area": "Guests",
+     "path": "/vms",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Storage",
+     "path": "/storage",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "ISO images and templates",
+     "path": "/storage",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Networks of guests",
+     "path": "/sdn/zones/localnetwork",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Mapped devices",
+     "path": "/mapping",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Nodes",
+     "path": "/nodes",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Network of the nodes",
+     "path": "/nodes",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "SDN",
+     "path": "/sdn",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Cluster",
+     "path": "/",
+     "state": "all",
+     "missing": []
+    }
+   ]
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "signed_in_some": {
+  "data": {
+   "mode": "on",
+   "realm": "entra",
+   "signed_in": true,
+   "as": "admin@acme.example@entra",
+   "since": 1798660800,
+   "until": 1798689600,
+   "problem": null,
+   "rights": [
+    {
+     "area": "Guests",
+     "path": "/vms",
+     "state": "some",
+     "missing": [
+      "VM.Allocate",
+      "VM.Clone",
+      "VM.Migrate"
+     ]
+    },
+    {
+     "area": "Storage",
+     "path": "/storage/local",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Storage",
+     "path": "/storage/tank-vm",
+     "state": "some",
+     "missing": [
+      "Datastore.AllocateTemplate"
+     ]
+    },
+    {
+     "area": "ISO images and templates",
+     "path": "/storage",
+     "state": "none",
+     "missing": [
+      "Datastore.Allocate"
+     ]
+    },
+    {
+     "area": "Networks of guests",
+     "path": "/sdn/zones/localnetwork",
+     "state": "all",
+     "missing": []
+    },
+    {
+     "area": "Mapped devices",
+     "path": "/mapping",
+     "state": "none",
+     "missing": [
+      "Mapping.Use"
+     ]
+    },
+    {
+     "area": "Nodes",
+     "path": "/nodes",
+     "state": "some",
+     "missing": [
+      "Sys.PowerMgmt",
+      "Sys.AccessNetwork"
+     ]
+    },
+    {
+     "area": "Network of the nodes",
+     "path": "/nodes",
+     "state": "none",
+     "missing": [
+      "Sys.Modify"
+     ]
+    },
+    {
+     "area": "SDN",
+     "path": "/sdn",
+     "state": "none",
+     "missing": [
+      "SDN.Allocate"
+     ]
+    },
+    {
+     "area": "Cluster",
+     "path": "/",
+     "state": "none",
+     "missing": [
+      "Sys.Audit",
+      "Sys.Console",
+      "Sys.Modify"
+     ]
+    }
+   ]
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "signed_in_none": {
+  "data": {
+   "mode": "on",
+   "realm": "entra",
+   "signed_in": true,
+   "as": "admin@acme.example@entra",
+   "since": 1798660800,
+   "until": 1798689600,
+   "problem": null,
+   "rights": [
+    {
+     "area": "Guests",
+     "path": "/vms",
+     "state": "none",
+     "missing": [
+      "VM.Audit",
+      "VM.PowerMgmt",
+      "VM.Snapshot",
+      "VM.Snapshot.Rollback",
+      "VM.Backup",
+      "VM.Migrate",
+      "and 11 more"
+     ]
+    },
+    {
+     "area": "Storage",
+     "path": "/storage",
+     "state": "none",
+     "missing": [
+      "Datastore.Audit",
+      "Datastore.AllocateSpace",
+      "Datastore.AllocateTemplate"
+     ]
+    },
+    {
+     "area": "ISO images and templates",
+     "path": "/storage",
+     "state": "none",
+     "missing": [
+      "Datastore.Allocate"
+     ]
+    },
+    {
+     "area": "Networks of guests",
+     "path": "/sdn/zones/localnetwork",
+     "state": "none",
+     "missing": [
+      "SDN.Use"
+     ]
+    },
+    {
+     "area": "Mapped devices",
+     "path": "/mapping",
+     "state": "none",
+     "missing": [
+      "Mapping.Use"
+     ]
+    },
+    {
+     "area": "Nodes",
+     "path": "/nodes",
+     "state": "none",
+     "missing": [
+      "Sys.Audit",
+      "Sys.PowerMgmt",
+      "Sys.AccessNetwork"
+     ]
+    },
+    {
+     "area": "Network of the nodes",
+     "path": "/nodes",
+     "state": "none",
+     "missing": [
+      "Sys.Modify"
+     ]
+    },
+    {
+     "area": "SDN",
+     "path": "/sdn",
+     "state": "none",
+     "missing": [
+      "SDN.Allocate"
+     ]
+    },
+    {
+     "area": "Cluster",
+     "path": "/",
+     "state": "none",
+     "missing": [
+      "Sys.Audit",
+      "Sys.Console",
+      "Sys.Modify"
+     ]
+    }
+   ]
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "problem_sign_in": {
+  "data": {
+   "mode": "on",
+   "realm": "entra",
+   "signed_in": false,
+   "as": null,
+   "since": null,
+   "until": null,
+   "problem": "Proxmox refused the sign-in: \"authentication failure\". It says no more than this. Look at whether the account admin@acme.example@entra is enabled in Proxmox, and at the realm entra.",
+   "rights": null
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "problem_rights": {
+  "data": {
+   "mode": "on",
+   "realm": "entra",
+   "signed_in": true,
+   "as": "admin@acme.example@entra",
+   "since": 1798660800,
+   "until": 1798689600,
+   "problem": "Proxmox did not answer in time, so your rights could not be read.",
+   "rights": null
+  },
+  "fetched_at": 1798661400.0,
+  "stale": false
+ },
+ "begin": {
+  "go": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/authorize?client_id=11111111-1111-1111-1111-111111111111&response_type=code&scope=openid%20email%20profile&state=example&login_hint=admin%40acme.example"
+ }
+}

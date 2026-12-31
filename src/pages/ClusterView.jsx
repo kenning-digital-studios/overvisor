@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
 import { IS_LIVE, getClusterOverview, getClusterRrd, getTiersHeld } from '../data'
 import BalanceSettings from '../components/cluster/BalanceSettings'
+import ProxmoxAccount from '../components/cluster/ProxmoxAccount'
 import TierBadge from '../components/TierBadge'
 import { PowerInline } from '../components/VmActions'
 import { invalidate } from '../lib/invalidate'
@@ -412,6 +413,8 @@ export default function ClusterView() {
           {/* N1-01 B: the monitoring's failover alerts, one line each (not part of the Balance panel) */}
           {o.n1_alerts?.lines?.length > 0 && <section aria-label="Failover alerts" className={`px-3 py-2 ${card}`}><N1Alerts n1={o.n1_alerts} /></section>}
           <BalancePanel b={o.balance} readOnly={readOnly ?? (IS_LIVE ? null : 'Prototype data: there is no cluster to change')} />
+          {/* last: it comes when its own answer is there, and moves nothing above it */}
+          <ProxmoxAccount key={cid} cid={cid} />
         </div>
       </div>
       <p className={`flex items-center gap-1.5 text-xs ${muted}`} data-testid="cluster-asof">

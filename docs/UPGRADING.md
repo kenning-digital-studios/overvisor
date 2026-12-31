@@ -10,6 +10,17 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2026.12.31-3`: sign in to Proxmox as yourself
+
+Nothing to do. No setting, token, Proxmox privilege or container has to change.
+
+**Optional**, per cluster: people can sign in to Proxmox as themselves from the cluster page and see their rights there
+([INSTALL.md](INSTALL.md) "Each person's own sign-in to Proxmox"). It needs an application of its own at the provider and a realm, a group and permissions in
+Proxmox. Changes are still made with Overvisor's own account.
+
+**Going back:** an older version does not start with `person_signin` or `person_signin_hours` in `clusters.json`. Take both keys out first;
+`scripts/deploy.sh --rollback` names them and stops before it changes anything. The realm, group and application may stay.
+
 ## `2026.12.31-2`: the page of an older job
 
 Nothing to do. The page of a job that ended more than an hour ago stayed at "Loading…"; it now shows the job.

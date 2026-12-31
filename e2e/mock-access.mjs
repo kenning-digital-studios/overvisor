@@ -27,7 +27,7 @@ export function createAccess({ ME }) {
     if (listed(url)) return null
     if (!S.access[cid]) return UNKNOWN
     S.role = S.access[cid]
-    return req.method !== 'GET' && S.role !== 'admin' ? { status: 403, body: { error: 'forbidden', detail: `Needs admin on ${cid}` } } : null
+    return req.method !== 'GET' && S.role !== 'admin' && path !== '/pve-signin' ? { status: 403, body: { error: 'forbidden', detail: `Needs admin on ${cid}` } } : null
   }
 
   function after(S, req, url, status, body) {

@@ -100,6 +100,27 @@ The groups are named as the sign-in names them: Entra's object ids (capitals do 
 - **A slash too many** at the end of a path is 404, no redirect: that led to the first cluster's route. This holds without `access` too.
 - **Log lines**: `role_from` in the audit log (so in `/audit` too) and the access log: `"global"` or `"access"`. Access lines without a role on a cluster have none.
 
+## Each person's own sign-in to Proxmox
+
+`app/personpve.py`. Optional, per cluster in `clusters.json`: `"person_signin": "<realm>"`, the name of an OpenID realm of that Proxmox cluster, and `"person_signin_hours"`
+(1 to 12, default 8). Without it the routes say `off`. **Reads only so far: every change is still made with the ops token.**
+
+| Route | What |
+|---|---|
+| `GET /clusters/{cid}/pve-signin` | `mode`, `realm`, `signed_in`, `as`, `since`, `until`, `problem`, `rights` (by area: `all`, `some`, `none`, and what is `missing`). Asks Proxmox only with the person's own ticket |
+| `POST /clusters/{cid}/pve-signin` `{"back": "/c/<cid>/…"}` | begins, answers `{"go": "<the provider's address>"}`. 409 `off`, `no_user_name`; 429; 502 `other_provider`, `pve_refused`; 503 `cluster_unreachable`, `too_many_signins` |
+| `DELETE /clusters/{cid}/pve-signin` | forgets the ticket, answers as `GET` |
+| `GET /pve-signin/callback` (root) | ends the sign-in on the node that began it; always 303, to the kept `back`, or to `/` when it is nothing that this person began. What went wrong is the `problem` of the next `GET` |
+
+Every role on the cluster may use them. `tests/personpve.example.json` has an answer for each state.
+
+- **The provider** must be Overvisor's own (with Entra: the same tenant). The user in Proxmox's answer must be exactly `<preferred_username>@<realm>`, or the ticket is dropped.
+  While another person (issuer and id) holds a ticket for that user on that cluster, the sign-in is refused.
+- **The ticket** is in memory only, by issuer, person and cluster. A restart forgets it. It goes at sign-out, `DELETE`, other groups or roles in the ID token, a 401, `until`, and other settings of
+  the cluster. It is renewed when it is used after an hour; one that is not used for two hours is over. While a cluster has the setting, `/me` always gives `sign_out`, so that signing out passes by here.
+- **`SignIns.ticket(person, cid)`** gives the ticket, renewed when needed, or the reason why there is none. Nothing falls back to a shared token.
+- **Audit**: the "attempt" line is written before Proxmox is asked to end the sign-in, which may create the user there; signing out of Proxmox has its lines too.
+
 ## Clusters (CLU-01)
 
 The API serves one or more Proxmox clusters, listed in `/etc/overvisor/clusters.json` (`OVERVISOR_CLUSTERS_FILE`,
@@ -271,6 +292,25 @@ Every answer is `{"data": …, "fetched_at": <epoch s>, "stale": <bool>}`. `/met
 | `GET /api/v1/mappings/pci\|usb?node=` | `/cluster/mapping/{pci,usb}` (with `check-node` when `node` is given) | 60 s |
 | `GET /api/v1/vms/{node}/{vmid}/ips` | UI-02: `qemu/{vmid}/agent/network-get-interfaces` (read token, its own 5 s timeout; an agent error never marks the endpoint bad) → `{interfaces: [{name, mac, ipv4: [{address, prefix}], ipv6: […]}], reason}`; loopback dropped, names and counts bounded; `reason` is `not configured`, `not running`, `timeout`, `not permitted`, `VM not running`, `template`, `unreachable` or `agent error` and never fails the request. A container: `lxc/{vmid}/interfaces`, the same shape; `reason` is `container not running`, `template`, `timeout`, `not permitted`, `unreachable` or `read error`; only `CT <id> not running` and `got timeout` in Proxmox's answer, or no answer within the 5 s, are the container's; any other error but 401 and 403 goes on to the next endpoint. `unreachable` is not cached | 60 s, single-flight |
 | `GET /api/v1/ips` | UI-02: the same for every running VM and container of `cluster/resources`, at most 6 of these calls at a time; one row per guest `{vmid, node, interfaces, reason}`, a guest's failure is its reason | 60 s, single-flight |
+
+## A person's own sign-in to Proxmox
+
+Per cluster in `clusters.json`: `"person_signin": "<realm>"`, the name of an OpenID realm in Proxmox, and `"person_signin_hours"` (1 to 12, default 8).
+Without `person_signin` the state says `off` and the other routes do nothing. It reads only: changes keep using the write token. Setting it up:
+[docs/INSTALL.md](../docs/INSTALL.md).
+
+| Route | Who | What |
+|---|---|---|
+| `GET /api/v1/clusters/{cid}/pve-signin` | any role on the cluster | the state; asks Proxmox only with the person's own ticket |
+| `POST /api/v1/clusters/{cid}/pve-signin`, `{"back": "/c/…"}`, with the headers of a write | any role on the cluster | `POST /access/openid/auth-url` on one endpoint; answers `{"go": "https://…"}`, on the origin of Overvisor's own provider |
+| `GET /api/v1/pve-signin/callback?code=…&state=…` (not under a cluster) | the person who began | `POST /access/openid/login` on the same endpoint; always 303 to the `back` that was kept |
+| `DELETE /api/v1/clusters/{cid}/pve-signin`, with the headers of a write | the person | forgets the ticket |
+
+The state is `{"data": {"mode": "off"|"on", "realm", "signed_in", "as", "since", "until", "problem", "rights"}, "fetched_at", "stale"}`. `rights` is a list of
+`{area, path, state: "all"|"some"|"none", missing}`, or null when not signed in or not readable (then `problem` says why).
+`all`: nothing is missing at the area's path and at every path below it that Proxmox lists. `missing` has at most 6 entries and then "and N more"; one that is
+missing below names its path ("VM.Allocate on /vms/200"). An area's path that is not in Proxmox's list is asked for by itself (`?path=`). A sign-in and a sign-out each
+write their two audit lines. The ticket is in no answer, log or audit line.
 
 ## Containers (LXC-01)
 

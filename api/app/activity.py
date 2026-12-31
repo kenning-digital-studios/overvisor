@@ -111,6 +111,10 @@ ACTIONS = {
     ("POST", "/api/v1/firewall/ipsets/{name}/entries"): "cluster IP set entry add",
     ("PUT", "/api/v1/firewall/ipsets/{name}/entries"): "cluster IP set entry change",
     ("DELETE", "/api/v1/firewall/ipsets/{name}/entries"): "cluster IP set entry delete",
+    # each person's own sign-in to Proxmox (app/personpve.py)
+    ("GET", "/api/v1/pve-signin/callback"): "sign in to Proxmox",
+    ("DELETE", "/api/v1/pve-signin"): "sign out of Proxmox",
+    ("GET", "/api/v1/sign-out"): "sign out of Proxmox",
     ("POST", "/api/v1/cts/{node}/{vmid}/power"): "power",
     ("POST", "/api/v1/cts/{node}/{vmid}/snapshots"): "snapshot",
     ("POST", "/api/v1/cts/{node}/{vmid}/snapshots/{name}/rollback"): "rollback",

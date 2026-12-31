@@ -236,6 +236,9 @@ def test_a_viewer_changes_nothing_though_admin_elsewhere(estate, cid):
         for method, path in routes(c, cid):
             if method not in ("GET", "HEAD"):
                 got = ask(c, method, where(at) + path, who, {})
+                if path == "/pve-signin":  # a person's own sign-in to Proxmox, which any role may use; here no cluster has it, so nothing is asked
+                    assert got.status in (403, 409) and got.json()["error"] in ("csrf", "off"), (method, path, got.text)
+                    continue
                 assert got.status == 403, (method, path, got.text)
                 assert got.json()["error"] == "forbidden" and re.search(rf"Needs admin on ({cid}|{NAMES[cid][0]})", got.json()["detail"]), (path, got.text)
     assert not [x for s in estate.sides.values() for x in s.writes()]

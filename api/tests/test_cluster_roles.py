@@ -121,7 +121,7 @@ def socket(tc, path):
 def test_the_root_app_has_no_route_that_the_sweep_does_not_know(two):
     """What is not a cluster's: each of these is tested by name below. A new one needs a test of its own."""
     routes = two.open(entra.ADMIN).app.routes
-    assert isinstance(routes[-1], ClusterRoute) and {r.path for r in routes[:-1]} == {"/healthz", "/api/v1/sign-out", "/api/v1/site", "/api/v1/clusters", "/api/v1/attention"}
+    assert isinstance(routes[-1], ClusterRoute) and {r.path for r in routes[:-1]} == {"/healthz", "/api/v1/sign-out", "/api/v1/site", "/api/v1/clusters", "/api/v1/attention", "/api/v1/pve-signin/callback"}
 
 
 @pytest.mark.parametrize("hidden,groups", [("lab2", [entra.VIEW, HOME_ADMIN]), ("acme-lab", [entra.VIEW, LAB_ADMIN])])
@@ -148,8 +148,9 @@ def test_viewer_here_and_admin_elsewhere(two, here, groups, access_lines, audit_
     tc = two.open(*groups)
     two.clock.t += 30  # both clusters are identified
     http, sockets = cases(tc.app, here)
-    writes = [c for c in http if c[0] not in ("GET", "HEAD")]
-    assert len(writes) > 80
+    # a person's own sign-in to Proxmox is for every role (tests/test_personpve.py)
+    writes = [c for c in http if c[0] not in ("GET", "HEAD") and c[1] != "/api/v1/pve-signin"]
+    assert len(writes) > 80 and len([c for c in http if c[1] == "/api/v1/pve-signin"]) == 3
     for base in [lambda p: under(here, p)] + ([lambda p: p] if here == "acme-lab" else []):
         for method, route, path in writes:
             r = tc.request(method, base(path), json={})

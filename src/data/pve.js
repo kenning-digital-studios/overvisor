@@ -4,6 +4,7 @@
 // never holds a Proxmox credential: the API holds the token and answers only its fixed routes.
 // Every answer is {data, fetched_at, stale}; errors become an ApiError whose `kind` the UI can show.
 import { apiBase, currentCluster, loseCluster, saysUnknown } from '../lib/cluster'
+import { understood } from '../lib/personPve'
 import { reportLiveStatus } from './liveStatus'
 import { OpsError, messageOf } from './ops'
 
@@ -248,6 +249,18 @@ export function createPveAdapter(opts = {}) {
     getClusterRrd: async (timeframe) => {
       if (!TIMEFRAMES.includes(timeframe)) throw new TypeError(`invalid timeframe ${timeframe}`)
       return data(`/cluster/rrd?timeframe=${timeframe}`)
+    },
+    // The person's own sign-in to Proxmox. Null: an older API without the route. Quiet: it says nothing about the cluster. `at`: the API's clock, `got`: this browser's (ms).
+    getPveSignin: async () => {
+      let at = null
+      try {
+        const body = await get('/pve-signin', true, (res) => { at = Date.parse(res.headers.get('date') ?? '') / 1000 || null })
+        if (!understood(body)) throw new ApiError('invalid', { path: '/pve-signin' })
+        return { data: body.data, at: at ?? body.fetched_at ?? null, got: Date.now() }
+      } catch (e) {
+        if (e instanceof ApiError && e.kind === 'not_found') return null
+        throw e
+      }
     },
     getMeta: async () => {
       const meta = await get('/meta')

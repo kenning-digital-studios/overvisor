@@ -90,6 +90,7 @@ class Person:
     sign_out: str = ""  # OIDC-01: the provider's own sign-out address, when it has one (never leaves the API but in /sign-out)
     why_not: str = ""  # why there would be no role, in one sentence for the person
     issuer: str = ""  # OIDC-01: only with a provider that is not Entra
+    token_user: str = ""  # preferred_username exactly as the token has it; empty: it has none (app/personpve.py)
 
     def on(self, access: Access | None) -> Identity:
         """This person on the cluster with that `access`; None: a cluster without it, where the global groups decide. A global admin is admin on every cluster."""
@@ -151,6 +152,10 @@ def _number(v: Any) -> bool:
 def _clean(v: Any, limit: int = 254) -> str:
     s = v if isinstance(v, str) else ""
     return "".join(ch for ch in s if ch.isprintable())[:limit]
+
+
+def _text(v: Any) -> str:
+    return v if isinstance(v, str) else ""
 
 
 def _string_list(v: Any) -> list[str] | None:
@@ -395,7 +400,7 @@ class Verifier:
         roles = tuple(r for r, g in (("viewer", self.view_group), ("admin", self.admin_group)) if g in groups)
         return Person(oid=oid, user=_clean(claims.get("preferred_username")) or oid,
                       name=_clean(claims.get("name"), 128), groups=groups, everywhere=roles, overage=overage,
-                      groups_claim=claim, why_not={
+                      groups_claim=claim, token_user=_text(claims.get("preferred_username")), why_not={
                           "overage": "You are in too many groups for the sign-in to list them.",
                           "missing": "The sign-in did not say which groups you are in."}.get(claim, NOT_ALLOWED))
 
@@ -477,7 +482,7 @@ class OidcVerifier(Verifier):
             roles = tuple(r for r, g in (("viewer", self.view_group), ("admin", self.admin_group)) if g and g in groups)
             no_role = "The sign-in did not say which groups you are in." if listed is None else NOT_ALLOWED
         return Person(oid=sub, user=user, name=_clean(claims.get("name"), 128), groups=groups, everywhere=roles,
-                      groups_claim=groups_claim, email_claim=email_claim, issuer=self.issuer,
+                      groups_claim=groups_claim, email_claim=email_claim, issuer=self.issuer, token_user=_text(claims.get("preferred_username")),
                       sign_out=self.discovery.end_session or "" if self.discovery else "", why_not=no_role,
                       storage_id="oidc-" + hashlib.sha256(f"{self.issuer}\n{sub}".encode()).hexdigest())
 

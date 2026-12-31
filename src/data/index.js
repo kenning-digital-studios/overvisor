@@ -141,5 +141,7 @@ export const getClusterRrd = (timeframe) => reader().then((r) => r.getClusterRrd
 export const readerFor = (cid) => (import.meta.env?.VITE_ADAPTER === 'pve'
   ? import('./pve').then((m) => m.pveAdapterFor(cid))
   : reader())
+/** This person's own sign-in to Proxmox on that cluster; null when there is none. @param {string} cid */
+export const getPveSignin = (cid) => readerFor(cid).then((r) => (r.getPveSignin ? r.getPveSignin() : null))
 /** One cluster's write client (the task tray keeps following a task of the cluster it was started on). @param {string} cid */
 export const opsFor = (cid) => (import.meta.env?.VITE_ADAPTER === 'pve' ? createOpsClient({ cluster: cid }) : ops)

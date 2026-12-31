@@ -190,6 +190,9 @@ export function createOpsClient(opts = {}) {
     ct,
     /** @returns {Promise<Me>} */
     getMe: () => call('GET', '/me'),
+    /** The person's own sign-in to Proxmox: `go` is the provider's page, which comes back to `back`. @param {string} back @returns {Promise<{ go: string }>} */
+    pveSignIn: (back) => call('POST', '/pve-signin', { back }),
+    pveSignOut: () => call('DELETE', '/pve-signin'),
 
     /** @param {string} node @param {number} vmid @param {{ action: string, timeout?: number, force_stop?: boolean, confirm?: string, restart?: true }} body `restart`: as for a container @returns {Promise<TaskStarted>} */
     power: (node, vmid, body) => call('POST', `/vms/${node_(node)}/${vmid_(vmid)}/power`, body),
@@ -398,7 +401,7 @@ export const PROTOTYPE_ME = /** @type {Me} */ ({
 export function createPrototypeOps() {
   const refuse = () => Promise.reject(new OpsError(PROTOTYPE_ME.writes_reason ?? 'No cluster', { code: 'prototype' }))
   return {
-    getMe: async () => PROTOTYPE_ME,
+    getMe: async () => PROTOTYPE_ME, pveSignIn: refuse, pveSignOut: refuse,
     power: refuse, snapshot: refuse, rollback: refuse, deleteSnapshot: refuse, backup: refuse, migrateCheck: refuse,
     migrate: refuse, moveTargets: refuse, movePlan: refuse, move: refuse, moved: refuse, setOptions: refuse, deleteVm: refuse, stopTask: refuse,
     setHardware: refuse, resizeDisk: refuse, moveDisk: refuse, detachDisk: refuse, destroyDisk: refuse,

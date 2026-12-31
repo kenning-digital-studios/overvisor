@@ -49,7 +49,8 @@ def _write_calls(path):
 
 # OPS-01: reading the browser's upload body (Starlette's Request.stream) is not a call out.
 # OIDC-01: reading a sign-in provider's documents in pieces, so that their size has a limit: a GET, checked below.
-INCOMING = {"app/content.py: source: request.stream", "app/auth.py: _json: c.stream"}
+# A person's own sign-in to Proxmox and its renewal are POSTs; test_personpve_calls_four_fixed_paths says which.
+INCOMING = {"app/content.py: source: request.stream", "app/auth.py: _json: c.stream", "app/personpve.py: _one: c.stream"}
 
 
 def test_write_methods_exist_only_in_pve_ops():
@@ -107,11 +108,22 @@ def test_every_call_in_pve_ops_goes_through_the_audited_wrapper():
     assert src.count("ws_connect(") == 1 and "._conn" not in "".join(p.read_text() for p in _py_sources() if p.name != "pve_ops.py")
 
 
-def test_only_the_five_http_modules_use_httpx():
+def test_personpve_calls_four_fixed_paths():
+    """Each person's own sign-in: the only calls with a person's ticket. None of them changes a guest, a node or a setting."""
+    src = (API / "app" / "personpve.py").read_text()
+    assert sorted(re.findall(r"client\.call\((\"\w+\", \w+)", src)) == ['"GET", PERMISSIONS', '"GET", PERMISSIONS', '"POST", AUTH_URL', '"POST", LOGIN', '"POST", TICKET'] and src.count("client.call(") == 5
+    from app import personpve
+    assert (personpve.AUTH_URL, personpve.LOGIN, personpve.TICKET, personpve.PERMISSIONS) == ("/access/openid/auth-url", "/access/openid/login", "/access/ticket", "/access/permissions")
+    assert "PveClient" not in src and "PveOpsClient" not in src and "read_token" not in src
+    # nothing else asks for a person's ticket yet
+    assert [p.name for p in _py_sources() if "signins.ticket(" in p.read_text()] == []
+
+
+def test_only_the_six_http_modules_use_httpx():
     users = {p.relative_to(API).as_posix() for p in _py_sources() if "import httpx" in p.read_text()}
     # app/alerts.py reads the monitoring's Alertmanager (OPS-01). PROV-01's modules (prov, jobs, state) make no HTTP call of
     # their own: reads go through PveClient.get, writes through PveOpsClient.call.
-    assert users == {"app/pve.py", "app/pve_ops.py", "app/auth.py", "app/alerts.py", "app/pbs.py"}
+    assert users == {"app/pve.py", "app/pve_ops.py", "app/auth.py", "app/alerts.py", "app/pbs.py", "app/personpve.py"}
     # auth.py: one GET to Entra's keys, and one place (GET too) for another provider's discovery document and keys
     auth = (API / "app" / "auth.py").read_text()
     assert sorted(re.findall(r"\bc\.(\w+)\(", auth)) == ["get", "stream"]
@@ -194,6 +206,8 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         "/api/v1/cluster/backups", "/api/v1/cluster/backup-copies", "/api/v1/site", "/api/v1/cluster/rrd",
         # OIDC-01: ends our session and the provider's
         "/api/v1/sign-out",
+        # each person's own sign-in to Proxmox (app/personpve.py); the callback is a root route
+        "/api/v1/pve-signin", "/api/v1/pve-signin/callback",
         # TIER-01: "Held after failure" (tierguard's holds, from the HA comments)
         "/api/v1/cluster/tiers/held",
         # FW-01: the firewall, read only
@@ -270,6 +284,8 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         ("/api/v1/imports/batch", ("POST",)),
         ("/api/v1/imports/{job_id}/stop", ("POST",)),
         ("/api/v1/me/sshkeys", ("POST",)),
+        ("/api/v1/pve-signin", ("POST",)),
+        ("/api/v1/pve-signin", ("DELETE",)),
         ("/api/v1/me/sshkeys/{key_id}", ("DELETE",)),
     }
     assert routes == reads | writes | move | OPS01_READS | OPS01_WRITES | BAL01 | FW01_WRITES | FW03_WRITES | FW04_WRITES | NET02 | SDN02

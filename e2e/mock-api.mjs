@@ -39,6 +39,7 @@ import { createLxc02 } from './mock-lxc02.mjs'
 import { createLxc04 } from './mock-lxc04.mjs'
 import { createMig02 } from './mock-mig02.mjs'
 import { createImp01 } from './mock-imp01.mjs'
+import { createPersonPve } from './mock-personpve.mjs'
 import { setSite } from '../src/lib/site.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -670,6 +671,9 @@ function api(req, res, url, body) {
   const change = fw02.handle(S, req, url, body)
   if (change) return send(change.status, change.body)
   if (S.mode === 'signed_out') return send(401, { error: 'unauthenticated', detail: 'expired' })
+  const own = personPve.handle(S, req, url, body) // each person's own sign-in to Proxmox: mock-personpve.mjs
+  if (own?.location) { res.writeHead(303, { location: own.location }); return res.end() }
+  if (own) return setTimeout(() => send(own.status, own.body), own.wait ?? 0)
   const net = net02.handle(S, req, url, body) ?? sdn02.handle(S, req, url, body)
   const cut = () => { // cut off inside the answer: before its first byte a browser sends the request once more by itself
     res.writeHead(200, { 'content-type': 'application/json', 'content-length': 100 })
@@ -724,6 +728,7 @@ const ops01 = createOps01({ root, F, resources, capture, guestState, startTask, 
 const lxc02 = createLxc02({ root, F, resources, startTask, haStatusOf, sessionResources, ops01, OPS_USER, toTemplate: (...a) => lxc04.convert(...a) })
 const lxc04 = createLxc04({ root, F, resources, sessionResources, startTask, ops01, prov: provRoute, add: lxc02.add, OPS_USER })
 const mig02 = createMig02({ ME, guestState, sessionResources, resources, prov: provRoute })
+const personPve = createPersonPve({ root, port, fetchedAt })
 const imp01 = createImp01({ F, ops01, ME, prov: provRoute, startTask, sessionResources })
 
 const server = createServer((req, res) => {
@@ -808,6 +813,8 @@ const server = createServer((req, res) => {
     S.agent[Number(url.searchParams.get('vmid'))] = url.searchParams.get('reason') || undefined
     return json({ ok: true })
   }
+  if (url.pathname === '/__mock/personpve') return json(personPve.hook(sessionOf(req), url.searchParams))
+  if (url.pathname === '/__mock/provider') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(personPve.provider(url.searchParams)) }
   if (url.pathname === '/__mock/imp01') return json(imp01.hook(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/mig02') return json(mig02.hook(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/firewall') return json(fw02.hook(sessionOf(req), url.searchParams)) // FW-01 phase 2: see mock-fw02.mjs
