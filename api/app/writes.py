@@ -36,7 +36,7 @@ from .auth import Identity, Person
 from .cache import Cache
 from .config import Settings
 from .ctstate import TASKS_TTL, CtStates
-from .pve import UPID_RE, PveClient, PveHttpError, PveUnauthorized, PveUnreachable
+from .pve import UPID_RE, PveClient, PveError, PveHttpError, PveUnauthorized, PveUnreachable
 from .inputs import CONTROL_BUT_LINES_RE, CONTROL_RE, DNS_LABEL, DNS_NAME_RE, text_problem  # noqa: F401 (re-exported)
 from .pve_ops import PersonRefused, PveOpsClient, PveWriteRefused, PveWriteUncertain
 
@@ -332,6 +332,10 @@ class RateLimit:
         return True
 
 
+NEEDS_UNDO = "This needs Overvisor's own token for the undo"
+NEEDS_LOCK = "A change of SDN needs Overvisor's own token to release the lock on SDN"
+
+
 @dataclass
 class WriteContext:
     settings: Settings
@@ -357,6 +361,30 @@ class WriteContext:
     ha_add: Any = None  # LXC-01: app/ha.py's checks and call that put a guest into HA, set by its register()
     signins: Any = None  # app/personpve.py's SignIns, only where changes are made with each person's own account in Proxmox
     realm: str = ""  # of those accounts
+    lists: Any = None  # app/backuplists.py's BackupLists, on such a cluster
+
+    async def reader(self, who: Person) -> Any:
+        """With whose sign-in to Proxmox a read goes out that needs more than the read token; None: with the ops token. Refused where a sign-in is needed and there is none."""
+        return await self.signins.reader(who, self.cluster_id) if self.signins is not None else None
+
+    def no_token(self, needs: str = NEEDS_UNDO) -> str | None:
+        """Where each person signs in to Proxmox: why nothing could be taken back there, when Overvisor has no token of its own. Asks nobody."""
+        return f"{needs}, and this cluster has none." if self.signins is not None and not self.ops.has_token else None
+
+    async def undo_problem(self, path: str, privilege: str, needs: str = NEEDS_UNDO) -> str | None:
+        """Where each person signs in to Proxmox: why Overvisor's own token could not take a change back by itself. Proxmox is asked with that token, directly
+        before each change: nothing else uses it there, so nobody would notice that it is gone, or that its secret is an old one."""
+        if self.signins is None:
+            return None
+        if why := self.no_token(needs):
+            return why
+        try:
+            got = await self.ops.own_rights(path)
+            ready = privilege in (got.get(path) or {})
+        except (PveError, AttributeError, TypeError):
+            ready = False
+        return None if ready else (f"{needs}, and Proxmox does not say that it has {privilege} on {path}: the token or its right is gone, "
+                                   "its secret is not the one in Overvisor's file, or no node answered.")
 
     def pve_user(self, oid: str) -> str:
         """The person's own account in Proxmox, for the audit's line; empty where the ops token makes the changes."""
@@ -704,12 +732,13 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
     @app.get("/api/v1/vms/{node}/{vmid}/migrate")
     async def migrate_check(node: str, vmid: str, target: str | None = None, who: Identity = Depends(check_gate)):
         # Read only: not audited (the access log has it). Proxmox needs VM.Migrate for this GET, so it goes out with
-        # the ops token through PveOpsClient.migrate_precondition, which can send nothing else.
+        # the ops token, or the person's own sign-in, through PveOpsClient.migrate_precondition, which can send nothing else.
         node, id_ = path_vm(node, vmid)
         if target is not None and not NODE_RE.fullmatch(target):
             raise WriteRefused(400, "bad_request", "target is not a node name")
+        own = await ctx.reader(who)
         await guest(node, id_)
-        pre = precondition(await ctx.ops.migrate_precondition(node, id_, target))
+        pre = precondition(await ctx.ops.migrate_precondition(node, id_, target, who=own))
         pre["along"], beside = await ctx.containers.along(pre["dependent_ha_resources"], target)
         if target:
             pre["blockers"] = blockers(pre, target, pre["running"], True) + beside
@@ -798,6 +827,8 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             vmid = t.get("id")
             if t.get("type") == "vzdump":  # BKP-01: a new backup: the guest's list, the Backups page and the cluster tile
                 ctx.cache.invalidate(lambda k: k.startswith(("backups:", "view:backups")) or k == "view:overview")
+                if ctx.lists is not None:
+                    ctx.lists.forget()
             if t.get("type") == "download":  # LXC-01: a new file. The task does not name its storage: not one of ours, then any storage may have it.
                 # On every node: a shared storage is read through any of them.
                 to = ctx.download_to.pop(upid, None)

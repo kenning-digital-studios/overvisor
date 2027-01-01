@@ -46,7 +46,7 @@ The three containers have a read-only file system, no capabilities and a memory 
 | Token | Role in Proxmox | Used for |
 |---|---|---|
 | read, `overvisor@pve!console` | PVEAuditor on `/` | every read |
-| write, `overvisor-ops@pve!console` | three small roles ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | changes, the VM console, and two reads PVEAuditor may not do. With `person_signin` only a short fixed list (below) |
+| write, `overvisor-ops@pve!console` | three small roles ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | changes, the VM console, and two reads PVEAuditor may not do. With `person_signin` only the firewall undo and SDN's lock, and it may be left out (below) |
 | incoming, `overvisor-incoming@pve!move`, optional | four small roles | moving a VM of another cluster into this one |
 
 They are files that only uid 10098 can read. Every cluster has its own, and a token is only ever sent to the
@@ -63,8 +63,8 @@ in its memory, for that person and cluster. The browser never gets the ticket. [
 
 On such a cluster every change and console uses that ticket, not the write token. The client that writes (`pve_ops.py`) chooses by the audit record: a person's
 record gets that person's ticket, Overvisor's own record the write token. A route asks for the ticket before the audit line; a job asks before each step and
-waits without one. The write token is left for taking back what locks people out and for a few reads ([SECURITY.md](SECURITY.md)). It keeps all its rights in
-this version.
+waits without one. The write token is left for taking back a firewall change that locked a node out and for releasing SDN's lock, and
+for one read, of its own rights, before such a change. It may be left out ([SECURITY.md](SECURITY.md)). Backups on a connected backup server are read from that server; all others with the ticket of the person who looks.
 
 ## Copies of the backups
 

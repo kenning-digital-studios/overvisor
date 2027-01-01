@@ -10,6 +10,30 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2027.01.01-1`: the shared token can go
+
+**A cluster without `person_signin`: nothing to do, nothing changes.** No new setting and no nginx change for anybody.
+
+**A cluster with `person_signin`** no longer reads anything with Overvisor's shared write token. From the upgrade on:
+
+- **Backups on a connected backup server** (`backup_servers`) are shown as before, if every guest backup there belongs to the storage's own
+  user. One backup of another owner in the same namespace is enough, and the storage needs the sign-in as below. Give each cluster its own namespace, or change
+  the owner of old backups.
+- **Backups anywhere else** (a directory, another backup server) are shown only to a person who is signed in to Proxmox, as far as their account may see
+  them. The page names a storage that was not read. **"Needs attention" says "unknown"** for a cluster whose guests it cannot judge this way.
+- The check before a migration and a restore ask for the sign-in.
+- **A cluster that was read-only can now be changed.** Without `ops_token_id` and `ops_token_file`, or with a missing token file, it had no changes. Now admins
+  change it with their own Proxmox accounts. To keep it read-only, give the people's group in Proxmox no roles that change things.
+- Before a change of the cluster's firewall or of SDN, Overvisor checks that its own token works, and refuses the change if not.
+
+**Then, if you want, take the shared token's rights away** ([INSTALL.md](INSTALL.md) "Take the shared token's rights away"). Nothing does it by itself.
+Without firewall or SDN changes the token can be deleted. With them it keeps `Sys.Modify` on `/`, which is more than the undo needs
+([SECURITY.md](SECURITY.md) "What a stolen write token can do").
+
+**Going back** to `2026.12.31-4`: if you took rights away, **give them back first** (INSTALL.md "Give the rights back"), and put `ops_token_id` and
+`ops_token_file` back into `clusters.json`. The older version needs them for backups, and does not start with `node_config` or `sdn_config` without them.
+Then `scripts/deploy.sh --rollback`.
+
 ## `2026.12.31-4`: changes under your own name
 
 **A cluster without `person_signin`: nothing to do, nothing changes.** No setting, token, Proxmox privilege or nginx change for anybody.
@@ -21,7 +45,7 @@ A version is named after the day of its newest change, in UTC unless you set `AP
   now refuses. Run the permission loop of [INSTALL.md](INSTALL.md) "In Proxmox" again.
 - A running job may wait for a sign-in. It fails after 1 hour without one.
 - The first person who signs in as a Proxmox account keeps it ([SECURITY.md](SECURITY.md)). This is the one new state file.
-- **Do not take privileges away from `overvisor-ops@pve`.** A stolen write token can still do all it could. Cutting it down is a later version.
+- **In this version, leave `overvisor-ops@pve` its privileges.** It still reads backups with them. The next version lets you take them away (above).
 - After the upgrade, do the check in [INSTALL.md](INSTALL.md) "Check the changes".
 
 **Going back** to `2026.12.31-3`: `scripts/deploy.sh --rollback`. Changes are made with Overvisor's own account again, at once. No key has to come out of

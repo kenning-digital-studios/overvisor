@@ -36,7 +36,7 @@ from .jobs import Chain, Step, StepFailed, phase_of
 from .lxcview import size_bytes
 from .netreads import look_gate
 from .pve import PveHttpError, PveNoAnswer, PveUnauthorized, PveUnreachable, single
-from .pve_ops import MoveTo, PveWriteUncertain
+from .pve_ops import MoveTo, PersonRefused, PveWriteUncertain
 from .state import StateError
 from .writes import DIGEST_RE, NODE_RE, STORAGE_ID_RE, Strict, WriteHelpers, WriteRefused
 
@@ -736,11 +736,15 @@ class Moves:
                 return True
         return await read(f"Whether {vmid} is free", ask())
 
-    async def _reached(self, node: str, endpoint: str) -> Any:
+    async def _reached(self, node: str, endpoint: str, own: Any) -> Any:
         try:
-            return await asyncio.wait_for(self.ctx.ops.reach(node, endpoint), REACH_SECONDS)
+            return await asyncio.wait_for(self.ctx.ops.reach(node, endpoint, own), REACH_SECONDS)
         except (TimeoutError, PveWriteUncertain):
             why = NO_ANSWER
+        except PersonRefused as e:
+            if e.status == 401:
+                raise
+            why = e.detail
         except PveUnauthorized:
             why = "the ops token may not ask"
         except PveUnreachable:
@@ -822,6 +826,7 @@ class Moves:
     async def plan(self, node: str, vmid: int, want: PlanBody, who: Identity, digest: str | None = None) -> Plan:
         """digest: of the config that the person saw. Another one, or a VM that has been started or stopped, is a conflict."""
         client, base = self.ctx.client, f"/nodes/{node}/qemu/{vmid}"
+        own = await self.ctx.reader(who)
         guest = await self.h.guest(node, vmid)
         rt, endpoint, _ = await self.resolve(want.cluster, want.node, who)
         cfg, status = await asyncio.gather(client.get(f"{base}/config", {"current": "1"}), client.get(f"{base}/status/current"))
@@ -856,7 +861,7 @@ class Moves:
             number(), read("Its snapshots", client.get(f"{base}/snapshot")), read("The replication jobs", client.get("/cluster/replication")), read("Its pending changes", client.get(f"{base}/pending")),
             read(node, client.get(f"/nodes/{node}/status")), self._firewall(node, vmid), read("This cluster", client.get("/cluster/status")), direct(),
             read(want.node, there.get(f"/nodes/{want.node}/status")), self._storages_there(there, want.node), self._bridges_there(there, want.node), self._firewall_there(there),
-            read("The target's machine versions", there.get(f"/nodes/{want.node}/capabilities/qemu/machines")), self._reached(node, endpoint), self._fingerprint(endpoint, rt.entry.ca),
+            read("The target's machine versions", there.get(f"/nodes/{want.node}/capabilities/qemu/machines")), self._reached(node, endpoint, own), self._fingerprint(endpoint, rt.entry.ca),
             self._twins(there, vmid, name), options())
         self._other_cluster(ours, to_cluster, rt)
 

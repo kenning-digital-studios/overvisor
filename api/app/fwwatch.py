@@ -700,7 +700,7 @@ class Watch:
             rec.finish(502, error=f"Proxmox {e.status}: {e.message}")
             problem = f"Proxmox refused it: {e.message.strip().removesuffix('.')}"
         except PveUnauthorized as e:
-            rec.finish(502, error=f"Proxmox {e.status}: token refused")
+            rec.finish(502, error=f"The change was not taken back. Proxmox {e.status}: token refused. By hand: {self.by_hand()[2]['text']}")
             problem = "Proxmox did not accept the ops token"
         except Exception as e:  # noqa: BLE001  whatever it is, it is told and not tried again
             rec.finish(500, error=type(e).__name__)

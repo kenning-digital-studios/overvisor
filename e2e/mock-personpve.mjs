@@ -4,6 +4,7 @@
 // /__mock/provider, a page that comes straight back to the callback with the state (and with ?deny=1 as a sign-in that Proxmox refuses).
 // Changes that need the sign-in: ?changes=1 refuses acme-lab's while nobody is signed in, with the API's own answers (personpve.changes.example.json);
 // &forbid=1: signed in, and Proxmox refuses them; &hold=1: the provider's page waits for a click; &job=mine|other: a job that waits for the sign-in.
+// &backups=not_read|nothing_read&then=part|whole: the answers about backups before and after the sign-in (personpve.backups.example.json); the checks before a move then need it too.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -17,6 +18,7 @@ const FAULTS = {
 export function createPersonPve({ root, port, fetchedAt }) {
   const EXAMPLE = JSON.parse(readFileSync(join(root, 'api/tests/personpve.example.json'), 'utf8'))
   const CHANGES = JSON.parse(readFileSync(join(root, 'api/tests/personpve.changes.example.json'), 'utf8'))
+  const BACKUPS = JSON.parse(readFileSync(join(root, 'api/tests/personpve.backups.example.json'), 'utf8'))
   const under = new Map() // state -> { S, back }
   const st = (S) => (S.personPve ??= { name: 'off', until: 8 * 3600 })
 
@@ -45,10 +47,31 @@ export function createPersonPve({ root, port, fetchedAt }) {
   /** The refusal of a change, or null: asked before anything else is done with it. */
   function refused(S, req, url) {
     const p = st(S)
+    const check = p.backups && /\/migrate$|\/move\/plan$/.test(url.pathname) && (req.method === 'GET' || url.pathname.endsWith('plan'))
+    if (check && url.pathname.startsWith('/api/v1/clusters/acme-lab/')) return p.name.startsWith('signed_in') ? null : BACKUPS.no_ticket
     if (!p.changes || req.method === 'GET' || !/^\/api\/v1\/clusters\/acme-lab\//.test(url.pathname) || READS.test(url.pathname)) return null
     const no = !p.name.startsWith('signed_in') ? CHANGES.refused_no_signin : p.forbid ? CHANGES.refused_by_proxmox : null
     ;(p.tried ??= []).push({ method: req.method, path: url.pathname, refused: no?.body.error ?? null })
     return no
+  }
+
+  /** The lists of backups on a cluster where each person reads them; undefined: not one of them. */
+  function backups(S, req, url) {
+    const p = st(S)
+    const path = /^\/api\/v1\/clusters\/acme-lab(\/.*)$/.exec(url.pathname)?.[1]
+    if (!p.backups || !path || req.method !== 'GET') return undefined
+    const now = p.name.startsWith('signed_in') ? p.then : p.backups
+    const list = now === 'nothing_read' ? 'not_read' : now // the example has these two lists for one storage each
+    const body = path === '/cluster/backups' ? BACKUPS.backups_page[now]
+      : /^\/(?:vms|cts)\/[^/]+\/\d+\/backups$/.test(path) ? BACKUPS.guest_backups[list]
+        : /\/storage\/[^/]+\/content$/.test(path) && url.searchParams.get('content') === 'backup' ? BACKUPS.restore_list[list] : null
+    return body ? { status: 200, body } : undefined
+  }
+  /** The overview's answer with the tile about backups of this person. */
+  function overview(S, body) {
+    const p = st(S)
+    if (p.backups && body.data) body = { ...body, data: { ...body.data, backups: BACKUPS.overview_backups[p.name.startsWith('signed_in') ? p.then : p.backups] } }
+    return body
   }
 
   /** { status, body, wait? } or { location }; undefined: not one of these routes. */
@@ -98,7 +121,7 @@ export function createPersonPve({ root, port, fetchedAt }) {
       S.jobs.set(job.id, job)
     }
     become(S, name, Number(query.get('until') ?? 8 * 3600))
-    return Object.assign(st(S), { wait: Number(query.get('wait') ?? 0), refuse: query.get('refuse'), scheme: query.get('scheme'), deny: query.has('deny'), hold: query.has('hold'), forbid: query.has('forbid'), changes: query.has('changes'), job, tried: [] })
+    return Object.assign(st(S), { wait: Number(query.get('wait') ?? 0), refuse: query.get('refuse'), scheme: query.get('scheme'), deny: query.has('deny'), hold: query.has('hold'), forbid: query.has('forbid'), changes: query.has('changes'), backups: query.get('backups'), then: query.get('then') ?? 'whole', job, tried: [] })
   }
-  return { handle, hook, provider, refused }
+  return { backups, handle, hook, overview, provider, refused }
 }

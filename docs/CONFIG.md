@@ -205,15 +205,29 @@ A list; the first cluster is the default one.
 | `endpoints` | yes | list of the nodes' addresses |
 | `ca` | yes | path of the CA file **in the container**: `/run/secrets/pve/<id>/pve-root-ca.pem` |
 | `read_token_id`, `read_token_file` | yes | `overvisor@pve!console`, `/run/secrets/pve/<id>/token` |
-| `ops_token_id`, `ops_token_file` | | the write token, `/run/secrets/pve/<id>/ops-token`. Without them the cluster is read-only and its backups cannot be listed |
+| `ops_token_id`, `ops_token_file` | | the write token, `/run/secrets/pve/<id>/ops-token`. Without them the cluster is read-only and its backups cannot be listed. With `person_signin` they may be left out: see [`person_signin`](#person_signin) |
 | `incoming_token_id`, `incoming_token_file` | | a third token, with which VMs of the other clusters are moved **into** this one: `overvisor-incoming@pve!move`, `/run/secrets/pve/<id>/incoming-token`. Both or neither; not the read or ops token. Without them no VM can be moved into this cluster. See below |
 | `alerts_url` | | another Alertmanager for this cluster; `""` for none |
 | `firewall_guard` | | what the lockout guards of the firewall, of the nodes' networks and of SDN must know. See below. Default: none, and firewalls are read only |
 | `node_config` | | `true` or `false` (default): may admins change the network of the nodes? See below |
 | `sdn_config` | | `true` or `false` (default): may admins change SDN's zones, VNets and subnets? See below |
+| `person_signin`, `person_signin_hours` | | each person signs in to Proxmox as themselves. See below. Default: none |
 | `access` | | the groups that may see and change this cluster. See below. Default: none, the two global groups decide |
 
 The token scripts print a finished entry, without `firewall_guard`. `node_config` is in it only after a run with `--node-config`, `sdn_config` only after one with `--sdn-config`.
+
+### `person_signin`
+
+```json
+"person_signin": "entra",
+"person_signin_hours": 8
+```
+
+`person_signin` is the name of an OpenID realm in Proxmox; `person_signin_hours` is 1 to 12 (default 8). Setting it up: [INSTALL.md](INSTALL.md) "Each
+person's own sign-in to Proxmox". Every change on that cluster is then made with the person's own account.
+
+`ops_token_id` and `ops_token_file` may then be left out. Changes, backups and the VM console work under the person's name. Without the token, firewall
+changes and SDN changes are refused. INSTALL.md "Take the shared token's rights away" says how to get there.
 
 ### `access`
 
@@ -288,7 +302,7 @@ value stops the start.
 | the network of a node, with `node_config` | `console_sources` and `admin_sources`; `console_guest` when Overvisor runs on a guest of the cluster. See `node_config` |
 | SDN, with `sdn_config` | for a subnet with a gateway in a Simple zone `console_sources` and `admin_sources`; `console_guest` when Overvisor runs on a guest of the cluster. See `sdn_config` |
 
-All of it needs the write token too.
+All of it needs the write token too. With `person_signin` the token is only for the undo, and the person's account makes the change.
 
 **`console_guest`** also lets running VMs be changed whose addresses cannot be read (no guest agent). It does not do so for containers: they need no
 agent, so a running container whose addresses cannot be read is always refused. If no guest has the number, or that guest is stopped or paused, is a
@@ -314,7 +328,7 @@ shows. Any other value stops the start. It exists only in `clusters.json`: a clu
 
 | It needs | Without it |
 |---|---|
-| `ops_token_id` and `ops_token_file` | the API does not start |
+| `ops_token_id` and `ops_token_file` (not with `person_signin`) | the API does not start |
 | the role `OvervisorNode` for that token: `scripts/overvisor-token.sh ops --node-config` with your usual options. It allows more on a node than the network ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | the menus are there, and the first change is refused with that command |
 | `console_sources` **and** `admin_sources` in `firewall_guard` | no interface that has an address, or that carries one with an address, can be changed or deleted, and no new address can be set: Overvisor cannot tell whether it is the way to itself or to an admin |
 | `console_guest`, when Overvisor runs on a guest of this cluster | nothing protects the bridge that this guest is on. Overvisor only warns that it does not know its own guest |
@@ -335,7 +349,7 @@ value stops the start. It exists only in `clusters.json`, like `node_config`, an
 
 | It needs | Without it |
 |---|---|
-| `ops_token_id` and `ops_token_file` | the API does not start |
+| `ops_token_id` and `ops_token_file` (with `person_signin`: only for releasing SDN's lock) | the API does not start; with `person_signin`, SDN changes are refused |
 | the role `OvervisorSdn` for that token: `scripts/overvisor-token.sh ops --sdn-config` with your usual options. It allows all of SDN, not only what Overvisor offers ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) | the menus are there, and the first change is refused with that command |
 | `console_sources` **and** `admin_sources` in `firewall_guard` | no subnet of a Simple zone can get a gateway: that becomes an address of every node of the zone, and Overvisor cannot tell whether it cuts off itself or an admin |
 | `console_guest`, when Overvisor runs on a guest of this cluster | nothing protects the VNet or the VLAN that this guest is on. Overvisor only warns, when guests are on what changes, that it does not know its own |

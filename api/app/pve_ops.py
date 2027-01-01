@@ -22,7 +22,8 @@
   is picked up without a restart. If Proxmox answers 401 (authentication failed, so nothing was done), the file is
   read once more and the request is sent again only if the secret in it changed.
 - On a cluster with `person_signin` a person's audit record goes out with that person's own ticket (app/personpve.py) and never with the token, whatever
-  Proxmox answers. The token is left for what TOKEN_MAY lists: a few reads, and what Overvisor itself takes back. `_auth` is the one place that decides.
+  Proxmox answers; so do the reads above, for the person who asks (`Asking`). The token is left for what TOKEN_MAY lists: what Overvisor itself takes back.
+  Such a cluster may have no token at all. `_auth` is the one place that decides.
 """
 
 from __future__ import annotations
@@ -78,19 +79,28 @@ VOLUME_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage/[A-Za-z
                          r"|import%2F(?:[A-Za-z0-9._-]|%2B|%3D){1,250}\.(?:ova|qcow2|raw|vmdk))\Z")
 
 
-# What the ops token may still do on a cluster where each person signs in to Proxmox. Without a record: reads that need it. With one of Overvisor itself:
-# the way back of a firewall change that cut a node off, and the release of SDN's lock.
-TOKEN_READS = (MIGRATE_CHECK_PATH, REACH_PATH, BACKUP_CONTENT_PATH)
+# What the ops token may still do on a cluster where each person signs in to Proxmox, and only with a record of Overvisor itself: the way back of a firewall
+# change that cut a node off, and the release of SDN's lock. Its one read is `own_rights`.
 TOKEN_MAY = (
     (frozenset({"POST", "PUT", "DELETE"}), re.compile(r"^/cluster/firewall/(?:options|(?:rules|groups|aliases|ipset)(?:/[^/]+){0,2})\Z")),
     (frozenset({"DELETE"}), re.compile(r"^/cluster/sdn/lock\Z")),
 )
+OWN_RIGHTS = "/access/permissions"
+ABOUT_ITSELF = object()  # in place of a record, only in `own_rights`: the token asks what it may do itself
 
 
-def token_may(record: AuditRecord | None, method: str, path: str) -> bool:
-    if record is None:
-        return method == "GET" and any(p.fullmatch(path) for p in TOKEN_READS)
-    return record.itself and any(method in methods and p.fullmatch(path) for methods, p in TOKEN_MAY)
+def token_may(record: Any, method: str, path: str) -> bool:
+    if record is ABOUT_ITSELF:
+        return (method, path) == ("GET", OWN_RIGHTS)
+    return record is not None and record.itself and any(method in methods and p.fullmatch(path) for methods, p in TOKEN_MAY)
+
+
+@dataclass(frozen=True)
+class Asking:
+    """A person who reads something with their own sign-in to Proxmox: it goes out with exactly this one, and changes nothing."""
+    oid: str
+    cluster: str
+    signin: str  # app/personpve.py's Ticket.id: the lists read with it are kept under it
 
 
 # Proxmox's proxy passed the request on and got no answer from the node. Not 595: it could not connect, so nothing was passed on
@@ -171,7 +181,7 @@ class PveOpsClient:
         self,
         endpoints: tuple[str, ...],
         token_id: str,
-        token_secret: str,
+        token_secret: str | None,
         tls: ssl.SSLContext,
         *,
         connect_timeout: float = 3.0,
@@ -202,6 +212,11 @@ class PveOpsClient:
         )
         self._http.cookies.jar = CookieJar(DefaultCookiePolicy(allowed_domains=[]))  # keeps none: one person's cookie never goes out with another's call
 
+    @property
+    def has_token(self) -> bool:
+        """False only on a cluster where each person signs in to Proxmox."""
+        return self.__secret is not None
+
     def __repr__(self) -> str:
         return f"PveOpsClient(endpoints={self.endpoints!r})"
 
@@ -211,15 +226,22 @@ class PveOpsClient:
     def __auth(self) -> dict[str, str]:
         return {"Authorization": f"PVEAPIToken={self.token_id}={self.__secret}"}
 
-    async def _auth(self, record: AuditRecord | None, method: str, path: str) -> tuple[dict[str, str], Any]:
+    async def _auth(self, record: Any, method: str, path: str) -> tuple[dict[str, str], Any]:
         """(the headers that say who asks, the person's ticket if it is one). Raises PersonRefused when the person has none."""
         if self.signins is None:
             return self.__auth(), None
-        if record is None or record.itself:
+        if isinstance(record, Asking):
+            if method != "GET":
+                raise RuntimeError("a change needs an audit record")
+            t = await self.signins.asked(record)
+        elif record is None or record is ABOUT_ITSELF or record.itself:
             if not token_may(record, method, path):
                 raise RuntimeError("the ops token may not do this on a cluster where each person signs in")
+            if not self.has_token:
+                raise PveUnauthorized(401)  # as if Proxmox had refused it
             return self.__auth(), None
-        t = await self.signins.of(record)
+        else:
+            t = await self.signins.of(record)
         return {"Cookie": f"PVEAuthCookie={quote(t.value, safe='')}", **({"CSRFPreventionToken": t.csrf} if method != "GET" else {})}, t
 
     def _reload_secret(self) -> bool:
@@ -241,7 +263,7 @@ class PveOpsClient:
         log.warning("ops token file changed: using the new token from now on")
         return True
 
-    async def _send_authed(self, method: str, path: str, form: dict[str, str], only: str | None = None, record: AuditRecord | None = None) -> Any:
+    async def _send_authed(self, method: str, path: str, form: dict[str, str], only: str | None = None, record: Any = None) -> Any:
         self._reload_secret()
         try:
             return await self._send(method, path, form, only, record=record)
@@ -253,7 +275,7 @@ class PveOpsClient:
                 return await self._send(method, path, form, only, record=record)
             raise
 
-    async def migrate_precondition(self, node: str, vmid: int, target: str | None, kind: str = "qemu") -> Any:
+    async def migrate_precondition(self, node: str, vmid: int, target: str | None, kind: str = "qemu", who: Asking | None = None) -> Any:
         """GET …/{qemu|lxc}/{vmid}/migrate: read only, not audited (see the module docstring)."""
         path = f"/nodes/{node}/{kind}/{vmid}/migrate"
         if not MIGRATE_CHECK_PATH.fullmatch(path):
@@ -263,26 +285,27 @@ class PveOpsClient:
             if not SAFE_PARAM.fullmatch(target):
                 raise ValueError("unsafe parameter")
             form["target"] = target
-        return await self._send_authed("GET", path, form)
+        return await self._send_authed("GET", path, form, record=who)
 
-    async def reach(self, node: str, endpoint: str) -> str:
+    async def reach(self, node: str, endpoint: str, who: Asking | None = None) -> str:
         """What `node` says when it opens `endpoint`, an address of another cluster in clusters.json: Proxmox's own words. Read only, not audited.
         GET …/query-url-metadata (Sys.AccessNetwork, which the read token does not have), only this path and only such an address. It sends no token there."""
         path = f"/nodes/{node}/query-url-metadata"
         if not REACH_PATH.fullmatch(path) or endpoint not in self.move_targets:
             raise ValueError("unsafe request")
         try:
-            await self._send_authed("GET", path, {"url": f"{endpoint}/", "verify-certificates": "0"})
+            await self._send_authed("GET", path, {"url": f"{endpoint}/", "verify-certificates": "0"}, record=who)
         except PveWriteRefused as e:
             return e.message
         return ""
 
-    async def backup_content(self, node: str, storage: str, vmid: int | None = None) -> Any:
+    async def backup_content(self, node: str, storage: str, vmid: int | None = None, who: AuditRecord | Asking | None = None) -> Any:
         """UI-02b: GET …/storage/{storage}/content?content=backup[&vmid=]: read only, not audited (as the migrate check).
 
         Proxmox lists a backup volume only to a token with VM.Backup on its guest and Datastore.AllocateSpace on the
         storage (or Datastore.Allocate); PVEAuditor, the read token's role, has neither, so the read token sees none.
-        The ops token has both. Only this path and only content=backup: nothing else is read with it."""
+        The ops token has both. Only this path and only content=backup: nothing else is read with it. `who`: a person, where each signs
+        in to Proxmox; what their account may not see is left out without a word (app/backuplists.py)."""
         path = f"/nodes/{node}/storage/{storage}/content"
         if not BACKUP_CONTENT_PATH.fullmatch(path) or ".." in path:
             raise ValueError("unsafe path")
@@ -291,7 +314,14 @@ class PveOpsClient:
             if not isinstance(vmid, int) or not 100 <= vmid <= 999_999_999:
                 raise ValueError("unsafe parameter")
             form["vmid"] = str(vmid)
-        return await self._send_authed("GET", path, form)
+        return await self._send_authed("GET", path, form, record=who)
+
+    async def own_rights(self, path: str) -> Any:
+        """GET /access/permissions?path= with the token itself, which needs no privilege: the answer proves its secret and its rights together. Read only, not audited.
+        Only for WriteContext.undo_problem, directly before a change that may have to be taken back without the person. Never kept."""
+        if path not in ("/", "/sdn"):
+            raise ValueError("unsafe parameter")
+        return await self._send_authed("GET", OWN_RIGHTS, {"path": path}, record=ABOUT_ITSELF)
 
     def _order(self, only: str | None = None, prefer: str | None = None) -> list[str]:
         if only is not None:
@@ -351,7 +381,7 @@ class PveOpsClient:
             raise PersonRefused(e.status, e.detail.replace(secret, "…")) from None
 
     async def _send(self, method: str, path: str, form: dict[str, str], only: str | None = None,
-                    upload: tuple[str, int, AsyncIterator[bytes]] | None = None, prefer: str | None = None, record: AuditRecord | None = None) -> Any:
+                    upload: tuple[str, int, AsyncIterator[bytes]] | None = None, prefer: str | None = None, record: Any = None) -> Any:
         stats = current_stats.get()
         for endpoint in self._order(only, prefer):
             auth, ticket = await self._auth(record, method, path)
@@ -387,7 +417,7 @@ class PveOpsClient:
             except ValueError:
                 body = None
             if ticket is not None and resp.status_code in (401, 403):
-                log.warning("Proxmox %s answered %s to a change with a person's own account", endpoint, resp.status_code)
+                log.warning("Proxmox %s answered %s to a person's own account", endpoint, resp.status_code)
                 raise self._refused(ticket, resp.status_code, body.get("message") if isinstance(body, dict) else None, resp.reason_phrase, form)
             if resp.status_code in (401, 403):
                 log.warning("Proxmox %s answered %s to a write: the ops token is wrong, revoked or lacks a privilege",

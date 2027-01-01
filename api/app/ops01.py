@@ -124,6 +124,8 @@ class Ops01:
 
     def invalidate(self, *prefixes: str) -> None:
         self.cache.invalidate(lambda k: any(k == p or k.startswith(p + ":") for p in prefixes))
+        if "backups" in prefixes and self.ctx.lists is not None:
+            self.ctx.lists.forget()
 
 
 def register(app: FastAPI, kit: WriteHelpers, *, verifier: Verifier, check_node: Callable[[str], str],

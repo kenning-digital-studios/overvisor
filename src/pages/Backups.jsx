@@ -6,6 +6,7 @@
 import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, RotateCcw, Search, X, XCircle } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { GatedButton, useWriteGate } from '../components/Gated'
+import { UnreadBackups } from '../components/PveSignin'
 import { RestoreDialog } from '../components/VmOps'
 import { PageError, btnNeutral, card, ease, focusRing, hairline, input, muted } from '../components/ui'
 import { IS_LIVE, getBackupCopies, getClusterBackups } from '../data'
@@ -13,7 +14,7 @@ import {
   SHOW, allCopiesRead, allDeletedRead, checkedCopies, copiesByGuest, copyChips, copyCounts, copyState, deletedRows, errorText, gcOf, guestRows, hasCopies, labelOf, lastChips, lastIsElsewhere, lastIsIn, lastRuns, nextSyncOf, noBackupServer, noticeErrors, placeLabel, runChip,
   shortJobLabel, syncName, syncsOfStore, unknowns, verifiedCount,
 } from '../lib/backupCopies'
-import { freshness, inFuture, jobLabel, notCovered, onlyDisabled, restorable, runOf, selectionText, summarize } from '../lib/backups'
+import { freshness, hasGaps, inFuture, jobLabel, notCovered, notKnown, onlyDisabled, restorable, runOf, selectionText, summarize, unknownWhy } from '../lib/backups'
 import { keptBack } from '../lib/clusters'
 import { currentCluster } from '../lib/cluster'
 import { formatBytes, formatDuration } from '../lib/format'
@@ -100,6 +101,7 @@ const COUNTED = [['uncompared', 'none', 'not compared yet'], ['unchecked', 'none
 function Summary({ d, c, loading }) {
   const s = summarize(d)
   const v = verifiedCount(d, c)
+  const open = notKnown(d)
   const all = (n, of) => (n === of ? 'good' : 'none')
   // Late by the time that has passed only when no guest is late because of a run (the API then says which).
   const hours = d.guests.every((g) => !g.late_why)
@@ -112,7 +114,8 @@ function Summary({ d, c, loading }) {
           <Cell title="Guests" testid="cell-backups">
             <Figure n={s.fresh} of={s.total} tone={s.freshFailed ? 'none' : all(s.fresh, s.total)} testid="sum-fresh">backed up</Figure>
             {s.late > 0 && <Figure n={s.late} tone="warn" testid="sum-late">late{hours ? ` (none in ${d.hours} h)` : ''}</Figure>}
-            {s.never > 0 && <Figure n={s.never} tone="bad" testid="sum-never">{d.errors.length ? 'without a backup we could find' : 'never backed up'}</Figure>}
+            {s.never > 0 && <Figure n={s.never} tone="bad" testid="sum-never">{hasGaps(d) ? 'without a backup we could find' : 'never backed up'}</Figure>}
+            {open > 0 && <Figure n={open} testid="sum-unknown">not known</Figure>}
           </Cell>
         )}
         {noJob && (
@@ -175,6 +178,7 @@ function LastRun({ d, c, loading, at }) {
 
 /** @param {{ last: any, at: number, state: string, why?: string|null }} p */
 function Age({ last, at, state, why }) {
+  if (state === 'unknown') return <><span className={mono}>{formatDuration(Math.max(0, at - last.ctime))}</span><span className={`block max-w-[18rem] whitespace-normal text-xs ${muted}`} data-testid="unknown-why">Newer ones not known: {why}</span></>
   if (inFuture(last, at)) return <><Mark tone="warn" icon={AlertTriangle}>Dated in the future</Mark>{state === 'late' ? <span className="block text-xs">late: no other recent one</span> : null}</>
   if (state !== 'late') return <span className={mono}>{formatDuration(Math.max(0, at - last.ctime))}</span>
   return <><Mark tone="warn" icon={AlertTriangle}><span><span className={mono}>{formatDuration(at - last.ctime)}</span>, late</span></Mark>{why ? <span className="block max-w-[18rem] whitespace-normal text-xs" data-testid="late-why">{why}</span> : null}</>
@@ -184,7 +188,7 @@ function Age({ last, at, state, why }) {
 function BackupCells({ last, at, state, gaps = false, why, span }) {
   if (!last) {
     const text = state === 'unknown' ? 'Unknown' : state === 'template' ? 'None' : gaps ? 'None found' : 'Never'
-    return <><td rowSpan={span} className={td}>{state === 'never' ? <Mark tone="bad" icon={XCircle}>{text}</Mark> : <span className={muted}>{text}</span>}</td><td rowSpan={span} className={`${td} ${muted}`}>—</td></>
+    return <><td rowSpan={span} className={td}>{state === 'never' ? <Mark tone="bad" icon={XCircle}>{text}</Mark> : <span className={muted}>{text}</span>}{state === 'unknown' && why && <span className={`block max-w-[18rem] text-xs ${muted}`} data-testid="unknown-why">{why}</span>}</td><td rowSpan={span} className={`${td} ${muted}`}>—</td></>
   }
   return <><td rowSpan={span} className={`${td} whitespace-nowrap ${mono}`}>{formatTimestamp(last.ctime)}</td><td rowSpan={span} className={`${td} whitespace-nowrap`}><Age last={last} at={at} state={state} why={why} /></td></>
 }
@@ -224,11 +228,13 @@ const unreadWhy = (c, { loc, copy }) => (loc.role === 'primary' && copy.count ==
 
 /** The lines of one guest: every place its backups are in, the primary first. */
 function linesOf({ g, copies, c, known, at }) {
+  // Nothing is said about the guest, so no colour says that it is well or late; a failed verification stays what it is.
+  const calm = (chips) => (g.unknown ? chips.map((x) => (x.tone === 'bad' ? x : { ...x, tone: 'none' })) : chips)
   const lines = copies.map((x) => {
     const waits = x.loc.role === 'copy' && copyState(x.copy) === 'waiting' ? nextSyncOf(c, x.loc) : null
     return {
       key: x.loc.key,
-      copy: <CopyLine label={labelOf(c, x.loc)} chips={copyChips(x)} why={x.copy.why ?? unreadWhy(c, x)} note={waits != null && <span className="whitespace-nowrap text-xs">next sync <span className={mono}>{formatShort(waits, at)}</span></span>} />,
+      copy: <CopyLine label={labelOf(c, x.loc)} chips={calm(copyChips(x))} why={x.copy.why ?? unreadWhy(c, x)} note={waits != null && <span className="whitespace-nowrap text-xs">next sync <span className={mono}>{formatShort(waits, at)}</span></span>} />,
       points: <Points n={x.copy.count} first={x.copy.first} at={at} />,
     }
   })
@@ -236,13 +242,14 @@ function linesOf({ g, copies, c, known, at }) {
   if (known && g.last && lastIsElsewhere(g, copies)) {
     const place = lastIsIn(g, copies)
     const line = {
-      key: place?.loc.key ?? 'last', copy: <CopyLine label={place ? labelOf(c, place.loc) : g.last.location} chips={lastChips(g.last)} why={place ? unreadWhy(c, place) : null} />,
+      key: place?.loc.key ?? 'last', copy: <CopyLine label={place ? labelOf(c, place.loc) : g.last.location} chips={calm(lastChips(g.last))} why={place ? unreadWhy(c, place) : null} />,
       points: <span className="whitespace-nowrap"><span className={mono}>{g.count}</span>{copies.length > 0 && ' on all storages'}</span>,
     }
     if (place) lines[copies.indexOf(place)] = line
     else lines.unshift(line)
   }
-  if (!lines.length) lines.push({ key: 'none', copy: <span className={muted}>{known ? '—' : 'Unknown'}</span>, points: known ? <span className={mono}>{g.count}</span> : <span className={muted}>—</span> })
+  const sure = known && !g.unknown
+  if (!lines.length) lines.push({ key: 'none', copy: <span className={muted}>{sure ? '—' : 'Unknown'}</span>, points: sure ? <span className={mono}>{g.count}</span> : <span className={muted}>—</span> })
   return lines
 }
 
@@ -301,7 +308,7 @@ function Guests({ d, c, at, jobs, loading, old }) {
                   <Link to={`/guests/${g.vmid}/backups`} className={`font-medium ${link}`}>{g.name ?? `VM ${g.vmid}`}</Link>
                   <span className={`block whitespace-nowrap text-xs ${muted}`}>{g.type === 'lxc' ? 'CT' : 'VM'} <span className={mono}>{g.vmid} · {g.node}</span>{g.template ? ' · template' : ''}</span>
                 </th>
-                <BackupCells last={d.known ? g.last : null} at={at} state={state} gaps={d.errors.length > 0} why={lateWhy(g, jobs, d.hours)} span={span} />
+                <BackupCells last={d.known ? g.last : null} at={at} state={state} gaps={hasGaps(d)} why={state === 'unknown' ? unknownWhy(g) : lateWhy(g, jobs, d.hours)} span={span} />
                 <CopyCells line={first} first />
                 <td rowSpan={span} className={td}><JobsCell g={g} jobs={jobs} known={d.jobs_known} paused={paused(g)} /></td>
               </tr>
@@ -439,7 +446,7 @@ function Deleted({ d, c, at, fleet, old, copiesOld }) {
   const title = 'Deleted guests with kept backups'
   const unread = !(rows.length ? allDeletedRead(d, c, { old }) : d.known) && <p className={`text-sm ${muted}`} data-testid="deleted-unknown">{!rows.length ? 'Unknown while the backups cannot be read.' : `${d.known ? 'Not everything was read' : 'What Proxmox lists is unknown'}: there may be more.`}</p>
   if (!rows.length) {
-    const none = d.errors.length ? 'None on the storages that could be read.' : `None: every backup belongs to a guest of this cluster${allCopiesRead(c) && !old ? '' : ', on the storages that Proxmox read'}.`
+    const none = hasGaps(d) ? 'None on the storages that could be read.' : `None: every backup belongs to a guest of this cluster${allCopiesRead(c) && !old ? '' : ', on the storages that Proxmox read'}.`
     return <Section id="bk-deleted" title={title}>{unread || <p className={`text-sm ${muted}`} data-testid="deleted-none">{none}</p>}</Section>
   }
   return (
@@ -505,6 +512,7 @@ export default function Backups() {
             <p>Could not read {d.errors.map((e) => `${e.storage}: ${e.error}`).join('; ').replace(/\.?$/, '.')}{d.known ? ' Backups that are only there are missing here: a guest shown as late or never backed up may have one.' : ''}</p>
           </Notice>
         )}
+        <UnreadBackups unread={d.unread} cid={currentCluster()} />
         <NotCovered d={d} />
       </div>
       <Guests d={d} c={c} at={at} jobs={jobs} loading={copies.loading} old={old} />

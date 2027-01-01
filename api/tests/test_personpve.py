@@ -23,7 +23,7 @@ from app.clusters import ClusterEntry, parse_registry
 from app.config import ConfigError
 from app.main import create_app
 from tests import entra
-from tests.conftest import APP_IP, ORIGIN, SECRET, WRITE_HEADERS, Clock
+from tests.conftest import APP_IP, OPS_SECRET, OPS_TOKEN_ID, ORIGIN, SECRET, WRITE_HEADERS, Clock
 
 HOSTS = {"acme-lab": ("10.20.0.21", "10.20.0.22"), "lab2": ("10.20.0.31", "10.20.0.32")}
 ALL = {"/": 1, "/vms": 1, "/storage": 1, "/nodes": 1, "/sdn": 1}
@@ -40,6 +40,8 @@ class FakePve:
         self.tickets: dict[str, tuple[str, str, float]] = {}
         self.disabled: set[str] = set()
         self.perms: dict[str, dict] = {p: dict.fromkeys(EVERY, 1) for p in ALL}
+        self.entries = ["/", "/vms"]  # the paths of Proxmox's list of rights
+        self.own: dict | None = {"/": {"Sys.Modify": 1}, "/sdn": {"SDN.Allocate": 1}}  # what Overvisor's own token may do; None: it was deleted
         self.calls: list[tuple[str, str, str, dict, httpx.Headers]] = []
         self.broken: dict[tuple[str, str], object] = {}  # (host or "", path) -> httpx.Response | exception | seconds
         self.auth = f"https://login.microsoftonline.com/{entra.TENANT}/oauth2/v2.0/authorize?client_id=x&state="
@@ -77,6 +79,12 @@ class FakePve:
             return httpx.Response(200, json={"data": data}, headers={"Set-Cookie": "PVEAuthCookie=leftover; path=/"})
         if path == "/cluster/status":
             return ok([{"type": "cluster", "name": self.cid, "cluster-id": self.cid}, {"type": "node", "name": "node1", "online": 1}])
+        if path == "/access/acl" and "authorization" in request.headers:
+            return httpx.Response(200, json={"data": [{"path": p, "roleid": "PVEAdmin", "type": "group", "ugid": "x-entra", "propagate": 1} for p in self.entries]})
+        if path == "/access/permissions" and request.headers.get("authorization") == f"PVEAPIToken={OPS_TOKEN_ID}={OPS_SECRET}":  # Overvisor's own token asks about itself
+            assert dict(request.url.params) in ({"path": "/"}, {"path": "/sdn"})
+            at = request.url.params["path"]
+            return httpx.Response(200, json={"data": {at: self.own[at]}}) if self.own is not None else no(text="no such token 'console' for user 'overvisor-ops@pve'")
         if not path.startswith("/access/"):  # what the rest of the API reads, with the read token
             return ok([])
         assert "authorization" not in request.headers, "a shared token was used"

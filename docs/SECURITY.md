@@ -85,8 +85,8 @@ Only on a cluster with `person_signin` ([INSTALL.md](INSTALL.md)). There **every
 person's rights and writes their name in its task log. Without a good ticket the change is not sent. A cluster without the setting makes its changes with
 Overvisor's own write token.
 
-**This does not yet protect against a stolen write token.** The token keeps all the rights it has on such a cluster, and whoever steals it can use every one
-of them directly in Proxmox, as before ("What remains" below). Cutting its rights down comes in a later version.
+**This protects against a stolen write token only after you cut its rights down** ([INSTALL.md](INSTALL.md) "Take the shared token's rights away"). Until
+then the token keeps what it had, and whoever steals it can use all of it directly in Proxmox. "What a stolen write token can do" below compares.
 
 | What | Where | How long |
 |---|---|---|
@@ -130,16 +130,64 @@ Forgetting a ticket does not cancel it in Proxmox: a ticket is good for 2 hours 
 ### What still uses the write token
 
 On a cluster with `person_signin` the API sends the write token only for this fixed list. The API checks it, by method and path, where it puts the token on.
+It makes one read there, about itself: directly before a change of the cluster's firewall or of SDN, Overvisor asks Proxmox with the token which rights
+that token has. This proves its secret and its right together. If the answer fails or the right is missing, the change is refused. The answer is not kept.
 
 | What | Why not the person's ticket |
 |---|---|
-| taking back a change that locked a node out: only of the cluster's firewall; and releasing SDN's lock | it must work when the person is gone. The audit line names Overvisor, and "for <person>" where one started it |
-| reading what backups hold, the check before a migration, and the check that another cluster can be reached | reads that the read token may not do |
+| taking back a change that locked a node out: only of the cluster's firewall | it must work when the person is gone. The audit line names Overvisor, and "for <person>" where one started it |
+| releasing SDN's lock | the same |
+| reading its own rights, before such a change | only the token itself can show that its secret still works |
+
+If the token stops working between that read and the undo, the undo fails: the page and the audit log say so, with the steps by hand.
+
+Without `firewall_guard` and `sdn_config` it is never sent. The write token may be left out of such a cluster's entry. Then firewall changes and SDN changes
+are refused, because nothing could take them back or release the lock. A token that is set but refused by Proxmox (deleted, or without rights) breaks nothing else.
 
 Overvisor takes back nothing else by itself. A change of a node's network or of SDN that locked a node out is taken back by a person: see "By hand, on the
-node's console" and "By hand, on the console of each node" below. The configuration inside a backup is read with the person's ticket.
+node's console" and "By hand, on the console of each node" below.
 
 A move to another cluster also sends the **target's incoming token**, as before ("Moving a VM to another cluster" below). That is not the write token.
+
+**The reads that the read token may not do** go with the person's ticket: the configuration inside a backup, the check before a migration, the check that
+another cluster can be reached, and the list of backups. No ticket: the page asks for the sign-in.
+
+### Which backups are shown
+
+- **On a connected backup server** (`backup_servers`): read from that server, with its read-only token. No sign-in is needed **when
+  every guest backup in that datastore and namespace belongs to the storage's own user** or its tokens. A single one of another owner, also of an unrelated
+  guest, makes the whole storage one of the next kind. So give each cluster its own namespace, or change the owner of old backups.
+- **Anywhere else** (a directory, another Proxmox Backup Server): read with the ticket of the person who looks, for that person only. Proxmox leaves out,
+  without saying so, what an account may not see. So such a list counts as whole only with `VM.Backup` on `/vms` and everything below it, and
+  `Datastore.AllocateSpace` on that storage. Otherwise the page says that not all is shown.
+- A storage that was not read is named. Nothing is concluded from it: a guest is not called late because of it, and not called fine either. "Needs
+  attention" reads the backup servers only, so it can say "unknown" for a cluster with other backup storages.
+
+### What a stolen write token can do
+
+With the rights that the token scripts give ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)), whoever steals the token can use it directly in Proxmox:
+
+| | What a stolen token can do |
+|---|---|
+| **before** you cut the rights down | start, stop, create, change and **delete** every guest; open their consoles; **delete backups**; restart and shut down nodes; change the firewall; and more with `OvervisorNode` and `OvervisorSdn` |
+| **after**, without firewall or SDN changes | nothing. There is no token, or one without any right |
+| **after**, with firewall changes | what `Sys.Modify` on `/` allows: see below. It can not touch a guest, a console or a single backup |
+| **after**, with `sdn_config` | also all of SDN, which alone is enough to cut off every node ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)) |
+
+**`Sys.Modify` on `/` is much more than the undo needs.** Proxmox has no smaller privilege for the cluster's firewall. From Proxmox's list of its API, the
+same privilege also allows:
+
+- cluster options (datacenter options);
+- metric servers, so cluster data can be sent somewhere else;
+- backup jobs: create, change and delete them;
+- node settings (description, wake-on-LAN, ACME domains), ACME plugins and node maintenance;
+- **disks of the nodes: initialise a disk, and create or destroy ZFS, LVM and directory storage**;
+- **Ceph: its services, OSDs, file systems and pools. Destroying a pool destroys the disks of the guests on it**;
+- the whole firewall of the cluster, without the lockout guard.
+
+Notification targets (mail, Gotify, webhooks) also need `Mapping.Modify` on `/mapping/notifications`. The token does not get that.
+
+If you do not change firewalls from Overvisor, do not keep this right.
 
 ### Jobs that wait
 
@@ -212,7 +260,8 @@ The list on the Clusters page gathers what the pages of each cluster show. It ne
 - **The limits of "Roles per cluster" hold here too:** alerts are sorted by the names of guests and nodes, and what two clusters share (a storage, a namespace of a
   backup server) can show in the rows of both. The row of a move to a cluster you do not see does not name it; the job that the row opens does.
 - **Not read is not fine.** A part that could not be read is shown as unknown with the reason, one that was last read too long ago as old. The green mark needs
-  every part to be read or not set up (no Alertmanager address, no ops token for backups). Read the line under the table: what is not set up is not checked.
+  every part to be read or not set up (no Alertmanager address, no ops token for backups). Read the line under the table: what is not set up is not checked. With
+  `person_signin` only backup servers are read for this list ("Which backups are shown" above).
 - **Texts from Proxmox, Alertmanager and guests are untrusted.** They are shown as text only.
 
 ## What the API refuses
@@ -300,8 +349,8 @@ console, and change its HA settings, resources, networks, volumes, options and f
 - **One last check** sits before every call to Proxmox: the path must be exactly the one that is sent. For a container there is a fixed list of calls and
   of the parameters each may have.
 
-`docs/PVE-PRIVILEGES.md` lists what the write token could do in Proxmox if it were stolen, also on a cluster with `person_signin`. `Permissions.Modify` and
-`User.Modify` are not among it.
+`docs/PVE-PRIVILEGES.md` lists what the write token could do in Proxmox if it were stolen. On a cluster with `person_signin` you can cut that down ("What a
+stolen write token can do" above). `Permissions.Modify` and `User.Modify` are never among it.
 
 ## Files that are imported
 
@@ -565,7 +614,8 @@ The log contains names of people. Decide how long you keep it; Overvisor never d
 ## What remains
 
 - **The API container is the thing to protect.** Whoever controls it can do with the VMs what the write token can, and what the people whose tickets it holds can.
-  `person_signin` does not make the write token weaker yet.
+  With `person_signin`, cut the write token down, or it can do as much as before ("What a stolen write token can do" above). The points below about a stolen
+  write token are about a token that still has its rights.
   Revoke the tokens on a Proxmox node: `pveum user token remove overvisor-ops@pve console` and `pveum user token
   remove overvisor@pve console`, and on a cluster that VMs may move into `pveum user token remove overvisor-incoming@pve move`. Their permissions stay behind; the **Check** under "Removing it" in `docs/INSTALL.md` finds and clears them.
 - **Root on the Docker host**, and members of its `docker` group, can read the tokens.

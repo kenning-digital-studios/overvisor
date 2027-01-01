@@ -673,7 +673,7 @@ function api(req, res, url, body) {
   const change = fw02.handle(S, req, url, body)
   if (change) return send(change.status, change.body)
   if (S.mode === 'signed_out') return send(401, { error: 'unauthenticated', detail: 'expired' })
-  const own = personPve.handle(S, req, url, body) // each person's own sign-in to Proxmox: mock-personpve.mjs
+  const own = personPve.backups(S, req, url) ?? personPve.handle(S, req, url, body) // each person's own sign-in to Proxmox: mock-personpve.mjs
   if (own?.location) { res.writeHead(303, { location: own.location }); return res.end() }
   if (own) return setTimeout(() => send(own.status, own.body), own.wait ?? 0)
   const net = net02.handle(S, req, url, body) ?? sdn02.handle(S, req, url, body)
@@ -693,7 +693,7 @@ function api(req, res, url, body) {
   if (fw) return send(fw.status, fw.body)
   const c = clu01.handle(S, req.method, url.pathname, url.searchParams)
   if (c.status && url.pathname === '/api/v1/clusters') c.body = att01.cards(S, c.body)
-  if (c.status) return send(c.status, /\/cluster\/overview$|^\/api\/v1\/clusters$/.test(url.pathname) ? bal01.overview(S, c.body) : c.body)
+  if (c.status) return send(c.status, /\/cluster\/overview$|^\/api\/v1\/clusters$/.test(url.pathname) ? (url.pathname.endsWith('/acme-lab/cluster/overview') ? personPve.overview(S, bal01.overview(S, c.body)) : bal01.overview(S, c.body)) : c.body)
   const path = c.rest
   // BAL-01: balancing settings (acme-lab)
   const b = bal01.handle(S, req, path, body)

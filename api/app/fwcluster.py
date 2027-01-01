@@ -337,11 +337,15 @@ def register(app: FastAPI, k: Kit, shared: Shared, watch: fwwatch.Watch, net_bus
                     raise WriteRefused(409, "lockout_guard", f"{no['reason']} {no['fix']}", **no)
             if {g.vmid for g in self.users(after, refuse)} - {g.vmid for g in guests}:  # not possible today: no request makes a guest name something
                 refuse(fwguard.refusal("usage_unknown", "After this change more guests would use it than now.", fwuse.IN_PROXMOX))
+            if not self.stays_off(op, all_.state) and (why := ctx.no_token()):
+                refuse(fwguard.refusal("no_way_back", why, fwuse.IN_PROXMOX))
             left = None if own else fwuse.not_loaded(after, True)  # of the cluster's own rules the evaluator says it
             refuse(left and ({**all_.held, "fix": REPAIR} if all_.held else left))
             facts, arm = {}, None
 
             async def last() -> None:
+                if not self.stays_off(op, all_.state) and (why := await ctx.undo_problem("/", "Sys.Modify")):
+                    refuse(fwguard.refusal("no_way_back", why, fwuse.IN_PROXMOX))
                 await unchanged(all_.cluster)
                 networks_rest()  # an apply may have begun during the reads
             if self.reaches or own:

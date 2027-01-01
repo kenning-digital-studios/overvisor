@@ -373,7 +373,9 @@ def test_what_the_documents_say_overvisor_takes_back_it_may_take_back(lab):  # n
 
 
 def test_the_configuration_inside_a_backup_is_read_as_the_documents_say(lab):  # noqa: F811
-    assert pve_ops.token_may(None, "GET", "/nodes/node1/vzdump/extractconfig") or "the configuration inside a backup" not in (DOCS / "SECURITY.md").read_text()
+    text = (DOCS / "SECURITY.md").read_text()
+    told, = [p for p in text.split("\n\n") if "the configuration inside a backup" in p]  # in one place only, and there as a read of the person
+    assert not pve_ops.token_may(None, "GET", "/nodes/node1/vzdump/extractconfig") and "go with the person's ticket" in " ".join(told.split())
 
 
 def test_the_documents_agree_on_the_target_of_a_move():

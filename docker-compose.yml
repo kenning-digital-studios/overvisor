@@ -172,8 +172,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      # ACT-01: the ops token (scripts/Set-OvervisorOpsToken.ps1 writes it). To run without writes, set
-      # OVERVISOR_PVE_OPS_TOKEN=/dev/null in .env: the API starts, reads work, writes answer 503.
+      # ACT-01: the ops token (scripts/Set-OvervisorOpsToken.ps1 writes it). With
+      # OVERVISOR_PVE_OPS_TOKEN=/dev/null in .env the API starts without it, and writes answer 503. Not on a cluster
+      # with person_signin: there people make changes with their own accounts in Proxmox, whose roles decide.
       - type: bind
         source: ${OVERVISOR_PVE_OPS_TOKEN:-/etc/overvisor/pve/ops-token}
         target: /run/secrets/pve_ops_token

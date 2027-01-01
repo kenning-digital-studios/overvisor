@@ -8,6 +8,8 @@ Reads (read token; backups with the ops token, see below):
 `import` is what a VM can be made from: files in a storage's `import` folder, and the VMs of an ESXi host that is a storage
 of type esxi. Both come from outside, so a row is made of checked parts only (import_rows).
 
+On a cluster where each person signs in to Proxmox, app/backuplists.py reads the backups instead, for the person who asks: `unread` says what was not shown.
+
 Backups (UI-02b): Proxmox lists a backup volume only to a token with VM.Backup and
 Datastore.AllocateSpace, which PVEAuditor (the read token) lacks: it sees none. So the content=backup GETs, and only
 they, are made with the ops token: read only, never audited as writes, cached 60 s and single-flight. Without an ops
@@ -334,8 +336,10 @@ def backup_vmid(volid: str) -> int | None:
 
 
 def register(app: FastAPI, o) -> None:
+    from . import backuplists  # it uses what is here
     kit = o.kit
     client = o.client
+    lists = kit.ctx.lists
 
     async def check_node(node: str) -> str:
         await o.ensure_nodes()
@@ -358,20 +362,20 @@ def register(app: FastAPI, o) -> None:
         return shape_content([r for r in rows if isinstance(r, dict) and str(r.get("volid", "")).startswith(f"{storage}:")])
 
     @app.get("/api/v1/nodes/{node}/storage/{storage}/content")
-    async def content_list(node: str, storage: str, content: str = "iso", vmid: str | None = None):
+    async def content_list(request: Request, node: str, storage: str, content: str = "iso", vmid: str | None = None):
         node = await check_node(node)
         if content not in CONTENT_TYPES:
             raise WriteRefused(400, "bad_request", "content is iso, vztmpl, backup or import")
         id_ = kit.ctx.check_vmid(vmid) if vmid is not None else None
-        await o.storage_on(node, storage, content)
+        st = await o.storage_on(node, storage, content)
         if content == "backup":
             # with the ops token (see the module docstring); the other storages of its location are named on each row
             loc = next((x for x in backup_locations(await backup_storages(node), o.settings.site.backup_locations) if storage in x["storages"]), None)
-            r = await cached_backups(node, storage, id_)
+            r, unread = await listed(request, node, st, id_)
             # each row stays this storage's volume; `restore_via` is where a restore of it would read it through
             rows = [{**(b := one_backup(x, loc, prefer=storage)), "volid": x["volid"], "storage": storage,
                      "restore_via": b["storage"]} for x in r.value] if loc else r.value
-            return o.envelope(Result(rows, r.fetched_at, r.stale, r.hit))
+            return {**o.envelope(Result(rows, r.fetched_at, r.stale, r.hit)), **({"unread": unread} if lists else {})}
         key = f"content:{node}:{storage}:{content}:{id_ or ''}"
         return o.envelope(await o.cached(key, 15, lambda: list_content(node, storage, content, id_)))
 
@@ -391,19 +395,36 @@ def register(app: FastAPI, o) -> None:
                 out.append({"storage": s["storage"], "nodes": others})
         return out
 
-    async def read_backups(node: str, storage: str, vmid: int | None = None) -> list[dict]:
-        """content=backup of one storage, with the ops token (read only, not audited); the read token without one."""
+    async def listed(request: Request, node: str, st: dict, vmid: int | None) -> tuple[Result, list[dict]]:
+        """(the backups on a storage, what of them this person does not see)."""
+        if lists is None:
+            return await cached_backups(node, st["storage"], vmid), []
+        try:
+            r, state = await lists.read(await lists.signins.asking(kit.identity(request), kit.ctx.cluster_id), node, st, vmid)
+        except backuplists.ServerUnread as e:
+            raise WriteRefused(502, "backup_server", f"{st['storage']} could not be read: {e}") from None
+        unread = [backuplists.entry(st["storage"], state)] if state else []
+        return (Result([], kit.ctx.wall(), False, False) if r is None else Result(ours(r.value, st["storage"]), r.fetched_at, r.stale, r.hit)), unread
+
+    def ours(rows: list, storage: str) -> list[dict]:
+        return shape_content([r for r in rows if isinstance(r, dict) and str(r.get("volid", "")).startswith(f"{storage}:")])
+
+    async def read_backups(node: str, storage: str, vmid: int | None = None, rec=None) -> list[dict]:
+        """content=backup of one storage, with the ops token (read only, not audited); the read token without one. `rec`: a restore's, which on a cluster where
+        each person signs in to Proxmox reads it with the ticket of the one who restores."""
         if o.ops is not None:
-            rows = await o.ops.backup_content(node, storage, vmid) or []
+            rows = await o.ops.backup_content(node, storage, vmid, rec if lists else None) or []
         else:
             params = {"content": "backup", **({"vmid": str(vmid)} if vmid is not None else {})}
             rows = await client.get(f"/nodes/{node}/storage/{storage}/content", params) or []
-        return shape_content([r for r in rows if isinstance(r, dict) and str(r.get("volid", "")).startswith(f"{storage}:")])
+        return ours(rows, storage)
 
     async def cached_backups(node: str, storage: str, vmid: int | None = None) -> Result:
         return await o.cached(f"backups:{node}:{storage}:{vmid or ''}", 60, lambda: read_backups(node, storage, vmid))
 
     def listed_with() -> dict:
+        if lists is not None:
+            return {"listed_with": "person", "note": None}
         if o.ops is not None:
             return {"listed_with": "ops", "note": None}
         return {"listed_with": "read", "note": "Backups are listed with the ops token, which is not installed: Proxmox "
@@ -411,7 +432,7 @@ def register(app: FastAPI, o) -> None:
                                               "Datastore.AllocateSpace, which the read token (PVEAuditor) lacks."}
 
     @app.get("/api/v1/vms/{node}/{vmid}/backups")
-    async def vm_backups(node: str, vmid: str):
+    async def vm_backups(request: Request, node: str, vmid: str):
         node, id_ = await check_node(node), kit.ctx.check_vmid(vmid)
         # LXC-01: an ID can have been a container's and be a VM's now, or the reverse. Only the backups of the guest's own kind are
         # its own. When the kind is not known (no guest has the ID, or the list of guests cannot be read), both kinds are listed, each
@@ -427,16 +448,22 @@ def register(app: FastAPI, o) -> None:
             errors.append({"storage": "guest list", "error": why})  # the UI prints `storage`; no storage's name has a space
         kinds = ("qemu", "lxc") if kind is None else (kind,)
         out, oldest, stale, hit = [], None, False, True
-        locs = backup_locations(await backup_storages(node), o.settings.site.backup_locations)
+        storages = await backup_storages(node)
+        locs, by, unread = backup_locations(storages, o.settings.site.backup_locations), {s["storage"]: s for s in storages}, []
         for loc in locs:
             got = None
+            if lists is not None:  # the one that a backup server set up here is known by comes first
+                loc["storages"].sort(key=lambda name: lists.server(by[name]) is None)
             for name in loc["storages"]:  # one read per location: the same snapshots are behind each storage
                 try:
-                    got = await cached_backups(node, name, id_)
+                    got, more = await listed(request, node, by[name], id_)
+                    unread += more
                     break
+                except WriteRefused as e:
+                    errors.append({"storage": name, "error": e.detail})
                 except PveError as e:
-                    errors.append({"storage": name, "error": type(e).__name__})
-            if got is None:
+                    errors.append({"storage": name, "error": backuplists.of(e)})
+            if got is None or any(u["state"] == backuplists.SIGN_IN for u in more):
                 continue
             oldest = got.fetched_at if oldest is None else min(oldest, got.fetched_at)
             stale, hit = stale or got.stale, hit and got.hit
@@ -447,7 +474,7 @@ def register(app: FastAPI, o) -> None:
                     row.setdefault("subtype", of[0])
         body = {"backups": sorted(out, key=lambda r: (-(r.get("ctime") or 0), r["volid"])), "errors": errors,
                 "locations": [{k: v for k, v in loc.items() if k != "id"} for loc in locs],
-                "elsewhere": await local_elsewhere(node), **listed_with()}
+                "elsewhere": await local_elsewhere(node), **listed_with(), **({"unread": unread} if lists else {})}
         return o.envelope(Result(body, oldest if oldest is not None else kit.ctx.wall(), stale, hit))
 
     def done(node: str | None = None) -> None:
@@ -571,7 +598,7 @@ def register(app: FastAPI, o) -> None:
                 raise WriteRefused(409, "container_backup", f"This is a backup of a container: restore it with POST /api/v1/cts/{node}/restore")
             await o.storage_on(node, src_storage, "backup")
             vmid_of_archive = backup_vmid(body.archive)
-            rows = await read_backups(node, src_storage, vmid_of_archive)  # fresh, with the ops token (read only)
+            rows = await read_backups(node, src_storage, vmid_of_archive, rec)  # fresh, with the ops token (read only)
             row = next((r for r in rows if r.get("volid") == body.archive), None)
             if row is None:
                 raise WriteRefused(404, "not_found", f"No backup {body.archive} on {src_storage} (seen from {node})")

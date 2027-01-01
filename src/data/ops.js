@@ -270,11 +270,14 @@ export function createOpsClient(opts = {}) {
     setCrs: (body) => call('PUT', '/cluster/balance/crs', body),
     /** @param {Record<string, any>} body */
     haManager: async () => (await call('GET', '/cluster/ha/manager')).data ?? {},
-    /** @param {string} node @param {string} storage @param {'iso'|'vztmpl'|'backup'|'import'} content */
-    content: async (node, storage, content) => (await call('GET', `/nodes/${node_(node)}/storage/${storage_(storage)}/content${qs({ content })}`)).data ?? [],
+    /** The rows; `unread` on them: a list of backups that this person did not get, or not whole. @param {string} node @param {string} storage @param {'iso'|'vztmpl'|'backup'|'import'} content */
+    content: async (node, storage, content) => {
+      const { data, unread } = await call('GET', `/nodes/${node_(node)}/storage/${storage_(storage)}/content${qs({ content })}`)
+      return Object.assign(data ?? [], unread?.length ? { unread } : {})
+    },
     /** What an importable file or ESXi VM holds. @param {string} node @param {string} storage @param {string} volume a volid of that storage's list */
     importDescription: async (node, storage, volume) => (await call('GET', `/nodes/${node_(node)}/storage/${storage_(storage)}/import${qs({ volume })}`)).data,
-    /** @param {string} node @param {number} vmid @returns {Promise<{ backups: any[], errors: any[] }>} */
+    /** @param {string} node @param {number} vmid @returns {Promise<{ backups: any[], errors: any[], unread?: import('../lib/backups').Unread[] }>} */
     backups: async (node, vmid) => (await call('GET', `/vms/${node_(node)}/${vmid_(vmid)}/backups`)).data,
     /** @param {{ limit?: number, cursor?: string|null, user?: string, vmid?: number|string, node?: string, type?: string, failed?: boolean }} [q] */
     activity: (q = {}) => call('GET', `/activity${qs(q)}`),

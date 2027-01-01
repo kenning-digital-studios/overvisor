@@ -62,8 +62,8 @@ def test_write_methods_exist_only_in_pve_ops():
 
 def test_every_call_in_pve_ops_goes_through_the_audited_wrapper():
     """The one HTTP call is in `_send`; `_send` only from `_send_authed`; that only from `call`, which refuses
-    anything but an open AuditRecord (tests/test_writes.py checks that at runtime), and from `migrate_precondition`
-    and `backup_content` (UI-02b), each GET on one path."""
+    anything but an open AuditRecord (tests/test_writes.py checks that at runtime), and from `migrate_precondition`,
+    `backup_content` (UI-02b) and `own_rights`, each GET on one path."""
     import ast
     src = (API / "app" / "pve_ops.py").read_text()
     # _send: the upload branch (OPS-01), form writes, query-string calls; ConsoleSocket.write: console bytes (OPS-01)
@@ -77,15 +77,15 @@ def test_every_call_in_pve_ops_goes_through_the_audited_wrapper():
               for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "_send_authed"]
     # UI-02b: + backup_content, the content=backup listing (the read token cannot see backups): GET, one path
     # + reach: does a node reach an address of another cluster in clusters.json: GET, one path
-    assert sorted(authed) == ["backup_content", "call", "migrate_precondition", "reach"]
+    assert sorted(authed) == ["backup_content", "call", "migrate_precondition", "own_rights", "reach"]
     call = next(fn for fn in ast.walk(tree) if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "call")
     assert "isinstance(record, AuditRecord)" in ast.unparse(call) and "record.finished" in ast.unparse(call)
     # The unaudited exception is read only: GET, on the migrate path only (review L1).
     pre = ast.unparse(next(fn for fn in ast.walk(tree) if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "migrate_precondition"))
-    assert "self._send_authed('GET', path, form)" in pre and "MIGRATE_CHECK_PATH.fullmatch(path)" in pre
+    assert "self._send_authed('GET', path, form, record=who)" in pre and "MIGRATE_CHECK_PATH.fullmatch(path)" in pre
     # UI-02b: the backup listing likewise: GET, the storage content path only, content fixed to backup
     bk = ast.unparse(next(fn for fn in ast.walk(tree) if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "backup_content"))
-    assert "self._send_authed('GET', path, form)" in bk and "BACKUP_CONTENT_PATH.fullmatch(path)" in bk
+    assert "self._send_authed('GET', path, form, record=who)" in bk and "BACKUP_CONTENT_PATH.fullmatch(path)" in bk
     assert "form = {'content': 'backup'}" in bk and bk.count("_send_authed") == 1
     # Nothing else in the API sends with the ops client except through ops.call(...) or the read-only migrate check
     for p in _py_sources():
@@ -94,7 +94,13 @@ def test_every_call_in_pve_ops_goes_through_the_audited_wrapper():
             assert "._send(" not in text and "_http.request" not in text, p
     from app.pve_ops import PveOpsClient
     assert {n for n in vars(PveOpsClient) if not n.startswith("_")} == {"call", "migrate_precondition", "aclose",
-                                                                         "upload", "console", "backup_content", "reach", "remote_migrate"}
+                                                                         "upload", "console", "backup_content", "reach", "remote_migrate", "has_token", "own_rights"}
+    # what the token may do itself: GET, one fixed path, asked in one place, and that only right before the two kinds of changes that need the token afterwards
+    own = ast.unparse(next(fn for fn in ast.walk(tree) if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "own_rights"))
+    assert "self._send_authed('GET', OWN_RIGHTS, {'path': path}, record=ABOUT_ITSELF)" in own and "path not in ('/', '/sdn')" in own
+    assert src.count("record=ABOUT_ITSELF") == 1
+    uses = {name: sorted((p.name, p.read_text().count(name)) for p in _py_sources() if name in p.read_text()) for name in (".own_rights(", ".undo_problem(", "ABOUT_ITSELF")}
+    assert uses == {".own_rights(": [("writes.py", 1)], ".undo_problem(": [("fwcluster.py", 1), ("sdnwrite.py", 1)], "ABOUT_ITSELF": [("pve_ops.py", src.count("ABOUT_ITSELF"))]}
     reach = ast.unparse(next(fn for fn in ast.walk(tree) if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "reach"))
     assert "self._send_authed('GET', path, " in reach and "REACH_PATH.fullmatch(path)" in reach and "endpoint not in self.move_targets" in reach
     assert "_send_authed(" not in "".join(p.read_text() for p in _py_sources() if p.name != "pve_ops.py")

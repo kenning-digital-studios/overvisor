@@ -5,7 +5,7 @@
 
 Proxmox reads: `cluster/resources`, `storage`, `cluster/backup`, `cluster/backup-info/not-backed-up`,
 `cluster/jobs/schedule-analyze`, each online node's `tasks?typefilter=vzdump` and the first lines of vzdump task logs with
-the read token; the backup listing with the ops token (clusterview.backups). The Cluster tile shows this page's own cached
+the read token; the backup listing with the ops token, or where each person signs in to Proxmox as app/backuplists.py says (clusterview.backups). The Cluster tile shows this page's own cached
 judgement (clusterview.backup_freshness), so the two cannot disagree.
 
 Which guest is late (BKP-05): one that an enabled job selects and that has no backup since that job's last run began, once the
@@ -41,6 +41,9 @@ import shlex
 from dataclasses import dataclass
 from typing import Any
 
+from fastapi import Request
+
+from .backuplists import not_known
 from .cache import Result
 from .clusterview import BACKUP_FRESH_S, CLOCK_SLACK_S, NODE_RE, NOT_SAID, TTL_VIEW, JobRun, backup_freshness, newest_backups, stamp
 from .pve import SCHEDULE_PATH, SCHEDULE_RE, UPID_RE, PveError, PveUnreachable
@@ -51,6 +54,7 @@ BATCH, MAX_LOGS = 40, 400  # logs looked at in one step, and in all, for one ans
 WINDOW = 300  # seconds: the parts of one run start this close together on the nodes
 HEAD_LINES = 20
 MAX_CHANGES = 10  # changes of one job's schedule that are remembered
+MAX_LOOKERS = 200
 LATE_S = 900  # a run this long after it was due (or after the run before it ended) is missing
 FAILS, KEEP_FAILED = 3, 300  # logs of one node that may fail before it is asked for no more, for this many seconds
 START_RE = re.compile(r"starting new backup job: (vzdump(?: .*)?)$")
@@ -422,7 +426,8 @@ def shape(guests: list[dict], read, fresh: dict, jobs: list[dict] | None, jobs_w
                    "count": len(by.get(g["vmid"], [])), "late": g["vmid"] in late, "last": last_backup(by.get(g["vmid"], [])),
                    "jobs": [j["id"] for j in jobs if g["vmid"] in chosen[j["id"]]],
                    "covered": None if uncovered is None else g["vmid"] not in uncovered,
-                   **{x: late.get(g["vmid"], NOT_SAID)[x] for x in NOT_SAID}} for g in guests]
+                   **{x: late.get(g["vmid"], NOT_SAID)[x] for x in NOT_SAID},
+                   **({"unknown": fresh["unknown"].get(g["vmid"])} if "unread" in fresh else {})} for g in guests]
     templates = [str(j["notes-template"]) for j in jobs if j.get("notes-template")]
     deleted = []
     for v in sorted(set(by) - {g["vmid"] for g in guests}):
@@ -435,7 +440,8 @@ def shape(guests: list[dict], read, fresh: dict, jobs: list[dict] | None, jobs_w
                  "mode": j.get("mode") or "snapshot", "all": backs_all(j), "pool": j.get("pool"), "node": j.get("node"),
                  "exclude": sorted(vmids(j.get("exclude"))), "guests": sorted(chosen[j["id"]]), "last": lasts[j["id"]]} for j in jobs]
     return {"known": fresh["known"], "why": fresh.get("why"), "hours": fresh["hours"], "guests": out_guests, "deleted": deleted,
-            "jobs": out_jobs, "jobs_known": jobs_known, "jobs_why": jobs_why, "errors": read.errors}
+            "jobs": out_jobs, "jobs_known": jobs_known, "jobs_why": jobs_why, "errors": read.errors,
+            **({"unread": fresh["unread"]} if "unread" in fresh else {})}
 
 
 NO_JOBS_READ = "The backup jobs could not be read"
@@ -451,7 +457,8 @@ def register(app, k, *, soft, backups, one):
     dues: dict[tuple[str, int], int | None] = {}  # (schedule, start of a run) -> when the next one was due
     used: set[tuple[str, int]] = set()  # the entries of `dues` that the present answer needed
     seen: dict[str, Seen] = {}  # the jobs' schedules, since this process started
-    ended: set[tuple] = set()  # the ended runs (job, start, end) that the backup listing in use is known to include
+    # for each one who looks ("": everybody): the ended runs (job, start, end) that the backup listing in use is known to include
+    ended: dict[str, set[tuple]] = {}
     refused: dict[str, float] = {}  # what could not be read (a log's upid, a node's logs, a schedule) -> not asked again before
     reading = asyncio.Semaphore(4)  # logs read at a time, so that a node whose logs fail is noticed early
 
@@ -685,20 +692,24 @@ def register(app, k, *, soft, backups, one):
         got = dict(zip((j["id"] for j in jobs), await asyncio.gather(*(of(j) for j in jobs))))
         return {i: run for i, (run, _) in got.items()}, {j["id"]: got[j["id"]][1] for j in jobs if enabled(j)}
 
-    async def listing(resources: list[dict], storage_cfg, nodes, known: list[tuple[str, dict]]):
+    async def listing(resources: list[dict], storage_cfg, nodes, known: list[tuple[str, dict]], who):
         """The backup listing. It is kept longer than the task lists: when these show a run (`known`: job, run) that ended since
         it was read, it is read again, or the guests of that run would look late for some minutes."""
-        read = await backups(resources, storage_cfg)
+        read, key_ = await backups(resources, storage_cfg, who), who.signin if who else ""
         runs = {(i, r["started"], r["ended"]) for i, r in known}
         seen = [e.fetched_at for n in nodes if (e := k.cache.peek(f"view:vzdumps:{n}")) is not None]
-        if runs - ended and read.at is not None and seen and read.at < max(seen):
+        if runs - ended.get(key_, set()) and read.at is not None and seen and read.at < max(seen):
             k.cache.invalidate(lambda key: key.startswith("view:backups:"))
-            read = await backups(resources, storage_cfg)
-        ended.clear()
-        ended.update(runs)
+            if k.lists is not None:
+                k.lists.forget()
+            read = await backups(resources, storage_cfg, who)
+        ended.pop(key_, None)
+        while len(ended) >= MAX_LOOKERS:  # sign-ins that are long over
+            del ended[next(iter(ended))]
+        ended[key_] = runs
         return read
 
-    async def build() -> Page:
+    async def build(who=None) -> Page:
         used.clear()
         for key in [x for x, until in refused.items() if until <= k.wall()]:
             del refused[key]
@@ -734,23 +745,30 @@ def register(app, k, *, soft, backups, one):
                 if asks:
                     lasts, going = found(reach=await reached(asks))
         judges = [*((i, run.get("judge")) for i, run in lasts.items()), *((i, before) for i, (_, before) in going.items())]
-        read = await listing(resources, storage_cfg, nodes, [(i, run) for i, run in judges if run])
+        read = await listing(resources, storage_cfg, nodes, [(i, run) for i, run in judges if run], who)
         chosen = {j["id"]: selection(j, guests)[0] for j in jobs or [] if enabled(j)}
         lasts, says = await checked(jobs or [], lasts, going, chosen, newest_backups(read.rows, k.wall())[1])
         for key in set(dues) - used:
             del dues[key]
+        whole = not read.errors and not read.unread
         fresh = backup_freshness(guests, read.rows, k.wall(), read.readable, read.why,
-                                 {g["vmid"]: [says[i] for i, vs in chosen.items() if g["vmid"] in vs] for g in guests}, not read.errors,
-                                 {n for n, no in silent.items() if no})
+                                 {g["vmid"]: [says[i] for i, vs in chosen.items() if g["vmid"] in vs] for g in guests}, whole,
+                                 {n for n, no in silent.items() if no}, None if read.unread is None else not_known(read.unread, read.errors))
+        if read.unread is not None:
+            fresh = {"unknown": {}, **fresh, "unread": read.unread}
         why = "; ".join(w for w, bad in ((NO_JOBS_READ, jobs is None), (NO_COVER_READ, uncovered is None)) if bad) or None
         return Page(shape(guests, read, fresh, jobs, why, uncovered, lasts), read.at, fresh)
 
-    async def cached() -> Result:
+    async def cached(person=None) -> Result:
+        """For everybody; where each person signs in to Proxmox, for this one, with their own sign-in if there is one."""
+        who = await k.lists.signins.asking(person, k.entry.id) if k.lists is not None and person is not None else None
+        if who is not None:
+            return await k.lists.kept(who, "page", lambda: build(who), TTL_VIEW)
         return await k.cache.get("view:backups_page", TTL_VIEW, build)
 
     @app.get("/api/v1/cluster/backups")
-    async def cluster_backups():
-        r = await cached()  # the listing is kept longer than the page: "as of" is the listing's time
+    async def cluster_backups(request: Request):
+        r = await cached(request.state.identity)  # the listing is kept longer than the page: "as of" is the listing's time
         return k.envelope(Result(r.value.data, min(r.fetched_at, r.value.listed or r.fetched_at), r.stale, r.hit))
 
     return cached

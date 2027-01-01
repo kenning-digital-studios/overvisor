@@ -11,9 +11,12 @@ import { HaRestartNote, useHaRestart } from './ct/HaRestart'
 import Dialog from './Dialog'
 import { SubmitButton, focusProblem, useWriteGate } from './Gated'
 import { useRunTask } from './VmActions'
+import { currentCluster } from '../lib/cluster'
+import { needsSignin, useAfterSignin } from '../lib/pveSignin'
 import { STATE_LABEL } from '../lib/health'
 import HealthBar, { STATE_TEXT } from './HealthBar'
 import MoveCluster from './MoveCluster'
+import { SigninHere } from './PveSignin'
 import { btnNeutral, btnPrimary, focusRing, muted } from './ui'
 
 /** A node's CPU or memory bar with its number, coloured by the health standard. */
@@ -142,6 +145,8 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
     )
     return () => { live = false }
   }, [target, round, gate.allowed, vm.node, vm.vmid])
+  const unsigned = check?.state === 'error' && needsSignin(check.error)
+  useAfterSignin(check?.error, () => setRound((n) => n + 1))
 
   const sources = [...new Set(localDisks.map((d) => d.storage))]
   const missingStorage = sources.some((st) => !targetStorage[st])
@@ -272,10 +277,10 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
               </Section>
               {target && gate.allowed && (
                 <div data-testid="migrate-check" data-state={check?.state ?? 'idle'} aria-live="polite"
-                  className={`flex gap-3 rounded-xl p-3 text-sm ring-1 ${check?.state === 'done' && check.blockers.length === 0 ? 'bg-emerald-50 text-emerald-950 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-100 dark:ring-emerald-400/30' : check?.state === 'checking' ? 'bg-slate-50 ring-slate-200 dark:bg-white/5 dark:ring-white/10' : 'bg-rose-50 text-rose-950 ring-rose-300 dark:bg-rose-500/10 dark:text-rose-100 dark:ring-rose-400/30'}`}>
+                  className={`flex gap-3 rounded-xl p-3 text-sm ring-1 ${check?.state === 'done' && check.blockers.length === 0 ? 'bg-emerald-50 text-emerald-950 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-100 dark:ring-emerald-400/30' : check?.state === 'checking' || unsigned ? 'bg-slate-50 ring-slate-200 dark:bg-white/5 dark:ring-white/10' : 'bg-rose-50 text-rose-950 ring-rose-300 dark:bg-rose-500/10 dark:text-rose-100 dark:ring-rose-400/30'}`}>
                   {check?.state === 'checking' ? <Loader2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" />
                     : check?.state === 'done' && check.blockers.length === 0 ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
-                      : <Ban aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />}
+                      : !unsigned && <Ban aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />}
                   <div className="min-w-0">
                     {check?.state === 'checking' && <p>Asking Proxmox whether {vm.name} can move to {target}…</p>}
                     {check?.state === 'done' && check.blockers.length === 0 && <p><span className="font-semibold">Proxmox's check passed.</span> {vm.name} can move to {target}.</p>}
@@ -286,6 +291,7 @@ export default function MigrateDialog({ vm, config, fleet, onClose, initialTarge
                       </>
                     )}
                     {check?.state === 'error' && <p>The check could not run: {String(check.error.message ?? check.error)}</p>}
+                    {unsigned && <SigninHere cid={currentCluster()} error={check.error} />}
                   </div>
                 </div>
               )}

@@ -48,6 +48,10 @@ class Pve(FakePve):
     async def __call__(self, request):
         path, h = request.url.path.removeprefix("/api2/json"), request.headers
         if path.startswith("/access/"):
+            if h.get("authorization", "").startswith(f"PVEAPIToken={OPS_TOKEN_ID}="):
+                self.token.append((request.method, path))
+                if (got := self.up.handler(request)).status_code == 401:  # a test may say that the secret is dead
+                    return got
             return await super().__call__(request)
         user = OPS_TOKEN_ID
         if "cookie" in h:
@@ -173,11 +177,13 @@ def test_rule_1_the_list_of_what_the_token_may_do(lab, me):
     mine = auditor.begin(user="x", oid=me.claims["oid"], route="x", method="x", target={}, params=None)
     itself = auditor.begin(user="overvisor", oid="overvisor", route="x", method="TASK", target={}, params=None, itself=True)
     lock, rules, content = "/cluster/sdn/lock", "/cluster/firewall/rules/0", "/nodes/node1/storage/tank/content"
-    may = [(None, "GET", content), (None, "GET", "/nodes/node1/qemu/100/migrate"), (None, "GET", "/nodes/node1/query-url-metadata"), (itself, "DELETE", lock), (itself, "PUT", "/cluster/firewall/options"),
-           (itself, "DELETE", rules), (itself, "PUT", "/cluster/firewall/ipset/office/10.20.0.0%2F24")]
-    not_ = [(mine, "DELETE", lock), (mine, "GET", content), (None, "POST", lock), (None, "GET", "/nodes/node1/vzdump/extractconfig"), (itself, "POST", lock), (itself, "PUT", "/cluster/sdn"),
+    may = [(itself, "DELETE", lock), (itself, "PUT", "/cluster/firewall/options"),
+           (itself, "DELETE", rules), (itself, "PUT", "/cluster/firewall/ipset/office/10.20.0.0%2F24"), (pve_ops.ABOUT_ITSELF, "GET", "/access/permissions")]
+    not_ = [(None, "GET", content), (None, "GET", "/nodes/node1/qemu/100/migrate"), (None, "GET", "/nodes/node1/query-url-metadata"), (mine, "DELETE", lock), (mine, "GET", content), (None, "POST", lock), (None, "GET", "/nodes/node1/vzdump/extractconfig"), (itself, "POST", lock), (itself, "PUT", "/cluster/sdn"),
             (itself, "DELETE", "/nodes/node1/network"), (itself, "POST", "/cluster/sdn/rollback"), (itself, "PUT", "/nodes/node1/qemu/100/firewall/options"), (itself, "GET", content),
-            (itself, "POST", "/nodes/node1/qemu/100/status/stop")]
+            (itself, "POST", "/nodes/node1/qemu/100/status/stop"),
+            *((who, "GET", "/access/permissions") for who in (None, mine, itself)), (pve_ops.ABOUT_ITSELF, "GET", content), (pve_ops.ABOUT_ITSELF, "GET", "/access/acl"),
+            (pve_ops.ABOUT_ITSELF, "PUT", "/access/permissions"), (pve_ops.ABOUT_ITSELF, "DELETE", lock)]
     assert [pve_ops.token_may(*x) for x in may] == [True] * len(may) and [pve_ops.token_may(*x) for x in not_] == [False] * len(not_)
     with pytest.raises(RuntimeError, match="may not"):
         asyncio.run(ops.call(itself, "POST", "/nodes/node4/qemu/214/status/stop"))
@@ -253,11 +259,14 @@ def test_rule_3_before_an_uploads_body_is_read(lab):
     assert sent[0]["status"] == 409 and not read and lab.lines() == []
 
 
-def test_rule_3_a_check_that_only_reads_needs_none(lab):
+def test_rule_3_a_check_with_the_read_token_needs_none_and_the_one_before_a_migration_does(lab):
     p = lab.person()
     assert p.ask("POST", "/api/v1/templates/node4/901/deploy/plan", json=DEPLOY).status_code == 200
+    r = p.ask("GET", "/api/v1/vms/node4/214/migrate?target=node2")
+    assert (r.status_code, r.json()["code"]) == (409, "pve_signin") and lab.p.changes == []
+    p.sign_in()
     assert p.ask("GET", "/api/v1/vms/node4/214/migrate?target=node2").status_code == 200
-    assert lab.p.token == [("GET", "/nodes/node4/qemu/214/migrate")] and lab.p.changes == []
+    assert lab.p.token == [] and lab.p.changes == [(f"{ADMIN}@entra", "GET", "/nodes/node4/qemu/214/migrate", {})]
 
 
 # ---- rules 5 and 9: jobs --------------------------------------------------------------------------------------------

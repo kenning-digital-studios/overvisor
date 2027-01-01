@@ -93,6 +93,22 @@ def test_one_failure_is_not_two_in_a_row(doors):  # noqa: F811
     no_undo(doors)
 
 
+def test_a_token_that_dies_after_the_change(doors):  # noqa: F811
+    """The undo is sent once. The page and the audit say that it failed, and what to do by hand."""
+    change(doors)
+    n = len(doors.sent())
+    doors.up.hook = lambda q: httpx.Response(401, json={"data": None}) if q.method != "GET" else None
+    doors.cut("node4")
+    w = wait(doors, "undone", "undo_failed", "changed")
+    by_hand = [s["text"] for s in w["steps"]]
+    assert w["state"] == "undo_failed" and "Overvisor tried once to take the change back, and Proxmox did not accept the ops token" in w["detail"], w
+    assert len(by_hand) == 4 and "In Proxmox, Datacenter, Firewall" in by_hand[2]
+    a_while(doors)
+    assert len(doors.sent()) == n + 1
+    end, = [x["result"] for x in doors.audit() if x["route"] == "firewall_undo" and x["phase"] == "result"]
+    assert end["status"] == 502 and "The change was not taken back. Proxmox 401" in end["error"] and "By hand: In Proxmox, Datacenter, Firewall" in end["error"]
+
+
 # ---- the exact opposite ----
 
 DELETE = [("cluster_rule_delete", f"/rules/{i}", {}) for i in (1, 2, 3, 4)] + [("cluster_rule_delete", "/rules/0", {})]

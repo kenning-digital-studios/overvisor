@@ -3,7 +3,7 @@
 // BKP-03: what the Backups page says about GET /cluster/backup-copies: where each guest's backups are, whether every copy
 // is current, and whether the backup server's jobs ran. Pure. The rule of lib/backups.js holds here too: what could not be
 // read, or is not understood, is "unknown" and never good news.
-import { freshness, isContainerBackup, onlyDisabled, problemRank, runOf } from './backups'
+import { freshness, hasGaps, isContainerBackup, onlyDisabled, problemRank, runOf } from './backups'
 import { formatTimestamp } from './time'
 
 /**
@@ -170,7 +170,7 @@ const unseen = (location, state, why) => ({ ...NOTHING, location, state, why })
 const storageOf = (last) => last.volid.split(':')[0]
 
 /** False only when every storage was read and none has a backup of the guest. @param {ClusterBackups} d @param {GuestBackups|undefined} g */
-const mayHaveBackup = (d, g) => !(d.known && g && !g.last && !d.errors.length)
+const mayHaveBackup = (d, g) => !(d.known && g && !g.last && !hasGaps(d))
 
 /**
  * The copies of one guest with their locations. `source`: the copy this one is made from. What the answer leaves out is
@@ -407,7 +407,7 @@ const copiedOn = (c, loc) => allSyncs(c).some((s) => {
 })
 
 /** Whether both answers say of every place that may hold a deleted guest what is in it. @param {ClusterBackups} d @param {BackupCopies|null|undefined} c @param {{ old?: boolean }} [q] */
-export const allDeletedRead = (d, c, { old = false } = {}) => !old && (noBackupServer(c) || allCopiesRead(c)) && d.known && !d.errors.length && !d.stale
+export const allDeletedRead = (d, c, { old = false } = {}) => !old && (noBackupServer(c) || allCopiesRead(c)) && d.known && !hasGaps(d) && !d.stale
 
 /**
  * Is a copy that holds what its source does not the only place that holds it? Asked only when everything was read. Proxmox's list goes by the
@@ -422,7 +422,7 @@ function isOnlyHere(g, copies, c, d, vmid) {
 /** Why a guest that Proxmox's list does not name, and that is in a place with a storage, cannot be restored. @param {ClusterBackups} d @param {number} vmid */
 function notListed(d, vmid) {
   if (d.deleted.some((x) => x.vmid === vmid)) return 'This cluster cannot restore it from here' // it names the number, as the other type
-  return !d.known || d.errors.length ? 'What Proxmox lists is unknown' : 'Proxmox does not list this backup'
+  return !d.known || hasGaps(d) ? 'What Proxmox lists is unknown' : 'Proxmox does not list this backup'
 }
 
 /**
@@ -486,7 +486,7 @@ export function ranker(d, c) {
     const states = copies.filter(isDue).map((x) => copyState(x.copy))
     if (states.includes('missing') || states.includes('behind')) return 3
     if (base === 3) return 4
-    if (states.includes('unknown') || copies.some(isUnreadPrimary)) return 5
+    if (g.unknown || states.includes('unknown') || copies.some(isUnreadPrimary)) return 5
     return g.template ? 7 : 6
   }
 }
@@ -521,6 +521,7 @@ export function unknowns(d, c, { loading = false, old = false } = {}) {
   const out = []
   if (!d.known) out.push('the last backups')
   else if (d.errors.length) out.push('what is on the storages that could not be read')
+  if (d.known && d.unread?.length) out.push(`what is on ${d.unread.map((u) => u.storage).join(', ')}`)
   if (!d.jobs_known || d.guests.some((g) => !g.template && g.covered == null)) out.push('which guests a job covers')
   if (!c) out.push(loading ? 'the copies, which are still being read' : 'the copies')
   else if (hasCopies(c)) {
@@ -547,6 +548,7 @@ export function verifiedCount(d, c) {
     if (d.known && g.last) all.push({ at: g.last.ctime, verified: g.last.verified })
     const newest = Math.max(...all.map((x) => x.at))
     const of_ = all.filter((x) => x.at === newest).map((x) => x.verified)
+    if (g.unknown && !of_.includes('failed')) return null // its newest backup may be another one
     return all.length ? (of_.includes('failed') ? 'failed' : of_.includes('ok') ? 'ok' : 'none') : null
   })
   const readable = d.known || (hasCopies(c) && c.guests.some((g) => g.copies.some((x) => x.count != null)))

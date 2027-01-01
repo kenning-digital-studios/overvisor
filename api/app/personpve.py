@@ -10,7 +10,7 @@ Proxmox's ticket and its CSRF token stay in this process's memory, by issuer, pe
 A restart forgets them. Nothing here uses, or falls back to, the read token or the ops token.
 
 Every change on such a cluster is made with the ticket of the person whose audit record it is: app/pve_ops.py asks `SignIns.of` for it right before each
-request. `SignIns.need` is asked before a changing route does anything. Whose a Proxmox account is stays in the state directory (`pve-accounts.json`): the first
+request, and `SignIns.asked` for a read that needs more than the read token. `SignIns.need` is asked before a changing route does anything. Whose a Proxmox account is stays in the state directory (`pve-accounts.json`): the first
 person who signs in with it.
 """
 
@@ -21,9 +21,11 @@ import hashlib
 import json
 import logging
 import re
+import secrets
 import ssl
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
@@ -37,7 +39,7 @@ from .auth import Identity, Person, https_url
 from .clusters import ClusterEntry, Roles
 from .config import Settings, tls_context
 from .pve import current_stats
-from .pve_ops import PersonRefused
+from .pve_ops import Asking, PersonRefused
 from .state import StateError, StateStore
 from .writes import RateLimit, WriteRefused
 
@@ -82,13 +84,26 @@ def areas(entry: ClusterEntry) -> list[tuple[str, str, tuple[str, ...]]]:
     return [(area, path, privs) for area, path, privs, setting in AREAS if not setting or getattr(entry, setting)]
 
 
+def _has(perms: dict[str, dict], path: str, priv: str, here: bool) -> bool:
+    given = perms.get(path)
+    return isinstance(given, dict) and priv in given and (here or bool(given[priv]))
+
+
+def all_backups(perms: dict[str, dict], entries: set[str], storage: str) -> bool:
+    """Whether Proxmox shows every backup on this storage to somebody with `perms`. It leaves out the others without a word, and `perms` leaves out a path where
+    nothing is allowed. `entries`: every path that has an entry of its own in the cluster's list of rights, so that such a path is noticed.
+    None at all is no proof: the read token has an entry itself, so Proxmox does not show them to it."""
+    has, own = partial(_has, perms), f"/storage/{storage}"
+    space = has(own, "Datastore.AllocateSpace", True) if own in perms or own in entries else has("/storage", "Datastore.AllocateSpace", False)
+    below = {p for p in perms.keys() | entries if p.startswith("/vms/")}
+    return bool(entries) and space and has("/vms", "VM.Backup", False) and all(has(p, "VM.Backup", bool(LAST.fullmatch(p))) for p in below) \
+        and all(p in perms for p in entries if p.startswith("/pool/"))
+
+
 def rights(perms: dict[str, dict], entry: ClusterEntry) -> list[dict]:
     """Proxmox's answer ({path: {privilege: does it hold below too}}) by area; it needs each area's own path, and one that is not there has no rights.
     A storage has its own line where the rights are given storage by storage."""
-    def has(path: str, priv: str, here: bool) -> bool:
-        given = perms.get(path)
-        return isinstance(given, dict) and priv in given and (here or bool(given[priv]))
-
+    has = partial(_has, perms)
     out = []
     for area, path, privs in areas(entry):
         listed = sorted(p for p in perms if path != "/" and p.startswith(path + "/"))
@@ -157,6 +172,7 @@ class Ticket:
     got: float  # when this value was asked for: Proxmox takes it for 2 hours
     renew_at: float
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    id: str = field(default_factory=lambda: secrets.token_hex(8))  # of this sign-in, no secret: what was read with it is kept under it
 
     def __repr__(self) -> str:
         return f"Ticket(user={self.user!r}, cluster={self.entry.id!r})"
@@ -370,6 +386,35 @@ class SignIns:
         if record.itself or record.base.get("iss", "") != self.issuer:
             raise RuntimeError("not the record of a person who can sign in here")
         return await self.usable(record.base["oid"], record.base["cluster"], record.groups)
+
+    async def asking(self, person: Person, cid: str) -> Asking | None:
+        """For the reads that need this person's own account; None: there is no good sign-in."""
+        t = await self._good_now(self._key(person, cid), person)
+        return Asking(person.oid, cid, t.id) if t is not None else None
+
+    async def reader(self, person: Person, cid: str) -> Asking:
+        """The same for a read without which there is no answer."""
+        if (asking := await self.asking(person, cid)) is None:
+            raise self._sign_in(cid)
+        return asking
+
+    async def asked(self, a: Asking) -> Ticket:
+        t = await self._good_now((self.issuer, a.oid, a.cluster), None)
+        if t is None or t.id != a.signin:
+            raise self._sign_in(a.cluster)
+        return t
+
+    async def permissions(self, a: Asking) -> dict[str, dict] | None:
+        """What this person may do, by path; None: it could not be read."""
+        t = await self.asked(a)
+        try:
+            return await self._permissions(t)
+        except Refused as e:
+            if e.status == 401:
+                raise self.ended(t) from None
+        except NoAnswer:
+            pass
+        return None
 
     def ended(self, t: Ticket) -> PersonRefused:
         """Proxmox answered 401 to it."""

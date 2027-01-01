@@ -138,7 +138,7 @@ there is one cluster, named by `OVERVISOR_CLUSTER_ID`, built from the `PVE_*` va
   `cluster_misconfigured` (the others still work); a second entry for the same Proxmox cluster (same `cluster-id` in
   `/cluster/status`, checked on start) answers 409 `duplicate_cluster` and is logged.
 - A cluster without `ops_*` is read-only: writes answer 503 `writes_not_configured` with
-  `"Read-only: no ops token for <cid> in clusters.json"`, and `/me` says so in `writes_reason`.
+  `"Read-only: no ops token for <cid> in clusters.json"`, and `/me` says so in `writes_reason`. Not so with `person_signin`: there the token may be left out.
 - Audit lines and access-log lines carry `cluster`. `/audit` and `/activity` of a cluster show its own lines (lines
   from before CLU-01, without the field, belong to the default cluster).
 - Alerts: a non-default cluster shows only the alerts whose target matches one of its nodes or guests; the rest
@@ -191,8 +191,16 @@ margin and hold duration; Uneven comes with the reasons and what would fix them.
       jobs:    [{ id, comment, enabled, schedule, next_run, storage, mode, all, pool, node, exclude, guests: [vmid],
                   last: { state: ok|failed|running|unknown, started, ended, upid, why } }],
       jobs_known, jobs_why, errors: [{ storage, error }] }
+    only on a cluster where people sign in to Proxmox themselves (`person_signin`):
+      unread: [{ storage, state: sign_in|part, text }]    and in each guest   unknown: text|null
     last of a guest: null or { ctime, size, verified: ok|failed|null, encrypted, volid, location }
 
+- **Where people sign in to Proxmox themselves** (`app/backuplists.py`) the ops token reads no backup. A storage on a backup server of `site.json` is read from that
+  server, for everybody, if all backups there belong to the storage's user. Any other storage is read with the ticket of the person who looks, and shown to that person
+  only. `unread` names each storage that was not read (`sign_in`) or may not be shown whole (`part`: Proxmox leaves out what an account may not see without saying so).
+  A guest that would be late while something was not read is not `late`: `unknown` says why. `errors` are reads that failed. The same `unread` is in
+  `GET /vms/{node}/{vmid}/backups` (in `data`), in `GET /nodes/{node}/storage/{storage}/content?content=backup` (beside `data`) and in the overview's `backups`, where
+  `unknown` is the number of such guests. `/attention` reads without anybody's sign-in: `ok` when every guest is fine by the backup servers, else `unknown`.
 - **Late** (`lateness` in `app/clusterview.py`): a guest is late when a run of an enabled job that selects it passed it by. One such job is enough:
   - the job's last run has ended, well or not, and the guest has no backup since that run started; or
   - a run was due more than 15 minutes ago and did not start, and the guest has no backup since then. A backup made by hand stands for
@@ -309,7 +317,12 @@ Without `person_signin` the state says `off` and the other routes do nothing. Wi
 - A job keeps the person, never the ticket. A job has `mine` (the asker started it). Without a ticket a step is `waiting` ("Waits until <person> signs in to Proxmox"), goes on after that person signs in
   again, and fails after 1 hour. Stop works while it waits.
 - `vncproxy`, `termproxy` and their websocket use the same ticket. The end of the ticket does not close an open console.
-- The ops token is sent only for the list in [docs/SECURITY.md](../docs/SECURITY.md) "What still uses the write token".
+- The ops token is sent only for the list in [docs/SECURITY.md](../docs/SECURITY.md) "What still uses the write token": the firewall undo and SDN's lock. Its
+  one read is `GET /access/permissions?path=`, about itself, directly before a change that may need one of the two. `ops_token_id` / `ops_token_file` may be left out; then firewall changes (they need the undo) and taking SDN's lock are refused with the reason.
+- Backups on a connected backup server are read from it (`backup_servers`), in the same shape as from Proxmox. Other backup storages are read with the asking
+  person's ticket, and cached for that person only. Such a list is whole only with VM.Backup on `/vms` and below and Datastore.AllocateSpace on the storage.
+  A storage that was not read is named; no guest is called late or fine from it. `GET /attention` reads backup servers only.
+- The check before a migration, the reach check of a move and the reads inside a restore use the person's ticket: without one, 409 `pve_signin`.
 - The audit lines of a change have `pve_user`. Activity and Tasks show a Proxmox task of `name@realm` as that person's, once.
 - One Proxmox account, one person: the first (issuer, id) to sign in as an account is kept in the state directory; another is refused.
 
@@ -322,9 +335,12 @@ Without `person_signin` the state says `off` and the other routes do nothing. Wi
 
 **Changes** on such a cluster (`app/pve_ops.py`, `_auth`):
 
-- Without a ticket a changing route answers 409 `{"error": "pve_signin", "code": "pve_signin", "detail"}` before the audit line, any request and an upload's body. Checks and plans need none.
+- Without a ticket a changing route answers 409 `{"error": "pve_signin", "code": "pve_signin", "detail"}` before the audit line, any request and an upload's body. Checks and plans that need only the read token need none.
 - Proxmox's 403 is 403 `pve_forbidden` with its words; its 401 ends the ticket and is 409 `pve_signin`. Nothing is sent again with the ops token.
-- The ops token is left for `TOKEN_READS`, and for `TOKEN_MAY` (taking back a firewall change, unlocking SDN) in Overvisor's own audit lines.
+- The ops token makes one read, `PveOpsClient.own_rights`, for `WriteContext.undo_problem` only: not kept, and in no check or plan. Else it is left for `TOKEN_MAY` (taking back a firewall change, unlocking SDN) in Overvisor's own audit lines. `ops_token_id` and
+  `ops_token_file` may be left out. Then, or when Proxmox (asked with that token itself, directly before the change) gives no answer or does not say that it has the privilege, a change of the
+  cluster's firewall that may need an undo is refused with 409 `lockout_guard`, check `no_way_back`, and every change of SDN with 409 `no_own_token`. All else works.
+- The check before a migration (`GET …/migrate`), the plan of a move to another cluster and the reads inside a restore go with the person's ticket: 409 `pve_signin` without one.
 - A job's step without a ticket is `waiting`, for at most an hour; it goes on when the same person signs in. `POST /api/v1/imports/{job_id}/stop` stops any job that waits so.
 - `mine` in a job, `pve_user` in an audit line. `state/pve-accounts.json` keeps which person each Proxmox account belongs to; only a person at the machine takes a line out.
 - A new changing route needs a line in `tests/personpve.cases.json` (`tests/test_personpve_sweep.py`).
@@ -832,7 +848,7 @@ IPv6 scope ID (`%eth0`). `searchdomain`: 1–6 DNS names. Errors name the rule, 
 | `POST …/snapshots/{name}/rollback` | `start?`, `confirm`, `restart?` (never sent on) | `POST …/snapshot/{name}/rollback` | `confirm` = the current name; with `start`, in HA: "Restarts" below |
 | `DELETE …/snapshots/{name}` | none | `DELETE …/snapshot/{name}` | |
 | `POST …/backup` | `storage`, `mode` snapshot/suspend/stop, `notes?` (one line ≤ 1024), `protected?`, `confirm?` | `POST nodes/{node}/vzdump` with `vmid`, `remove=0`, `notes-template` | storage takes backups, is enabled and on that node; `mode: stop` on a running VM: `confirm` = the current name. Never sent: `tmpdir`, `dumpdir`, `script`, `job-id`, `prune-backups` |
-| `GET …/migrate?target=` | | `GET qemu/{vmid}/migrate` → Proxmox's answer plus `blockers` and `along` ("Restarts" below) | read only, **not audited** (the access log has it). Admin; an `Origin` other than ours is 403; no intent header needed (a GET); its own limit of 30 a minute per user (429). Sent with the ops token, because apidoc requires VM.Migrate for this GET and the read token (PVEAuditor) lacks it; `PveOpsClient.migrate_precondition` can send only this GET |
+| `GET …/migrate?target=` | | `GET qemu/{vmid}/migrate` → Proxmox's answer plus `blockers` and `along` ("Restarts" below) | read only, **not audited** (the access log has it). Admin; an `Origin` other than ours is 403; no intent header needed (a GET); its own limit of 30 a minute per user (429). Sent with the ops token (with `person_signin`: the person's ticket), because apidoc requires VM.Migrate for this GET and the read token (PVEAuditor) lacks it; `PveOpsClient.migrate_precondition` can send only this GET |
 | `POST …/migrate` | `target`, `online?`, `with_local_disks?`, `targetstorage?` (storage or `{source: target}`), `restart?` (never sent on) | the precondition GET, then `POST qemu/{vmid}/migrate` | blockers → 409 `migrate_blocked` with the list; a running container that HA moves along: "Restarts" below |
 | `PUT …/options` | any of `name` (dns-name), `tags[]` (pve-tag, ≤ 32), `description`, `onboot`, `startup {order, up, down}`, `protection`; `digest?` | `PUT qemu/{vmid}/config` (synchronous, 200 `{"ok": true}`); empty tags/description and null startup → `delete=` | at least one change; the name cannot be removed; a template takes only `name`, `tags`, `description` and `protection` (409 `template`; VM-01) |
 | `DELETE /api/v1/vms/{node}/{vmid}` | `purge`, `destroy_unreferenced_disks` (both required), `confirm`, `restart?` (never sent on) | `DELETE qemu/{vmid}` | refused while `protection=1`; `confirm` = the current name; a guest in HA: "Restarts" below |
@@ -881,7 +897,7 @@ For every guest route under `/vms/…`: a container is 400 (it has its own route
 
 **Before any write route runs** (in this order, and before the body is parsed: a FastAPI dependency): `X-Overvisor-Intent: 1` header (403 `csrf`); `Origin`, when present,
 equals `OVERVISOR_ORIGIN` (403 `csrf`); admin role on this cluster (403 "Needs overvisor-admins", or "Needs admin on <cluster>": "Roles per cluster"); the ops token is configured
-(503 `writes_not_configured`); with `person_signin`, the person has a ticket (409 `pve_signin`); at most 30 writes a minute per user (429 `rate_limited`). Then the body (400). The body is at most 64 KB
+(503 `writes_not_configured`; not asked with `person_signin`); with `person_signin`, the person has a ticket (409 `pve_signin`); at most 30 writes a minute per user (429 `rate_limited`). Then the body (400). The body is at most 64 KB
 (413; a chunked body is 411), as in the app nginx. These refusals are in the access log, not the audit log: nothing was
 attempted.
 

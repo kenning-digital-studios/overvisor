@@ -203,7 +203,7 @@ export const WORDS = {
   no_use: 'No known use', autostart_off: 'Missing after a restart', loop: 'Two ways into one network',
   changed: 'Changed in the meantime', not_waiting: 'Not waiting', confirm_mismatch: 'Name does not match', invalid: 'Value not accepted', node_config_off: 'Turned off', node_privilege: 'Privilege missing',
   // SDN (api/README.md, "Changing SDN")
-  bridge_protocol: 'Changes the whole bridge', not_possible: 'Proxmox does not take it', node_staged: 'A node has staged changes', forwarding: 'Forwards traffic', snat_off: 'SNAT stops', not_a_peer: 'Not a peer', zone_error: 'Zone with an error',
+  bridge_protocol: 'Changes the whole bridge', not_possible: 'Proxmox does not take it', node_staged: 'A node has staged changes', forwarding: 'Forwards traffic', snat_off: 'SNAT stops', no_own_token: 'Overvisor\'s own token needed', not_a_peer: 'Not a peer', zone_error: 'Zone with an error',
   not_in_dry_run: 'Not in the dry run', lock_unknown: 'Lock of SDN not known', tag_taken: 'VLAN in use', no_bridge: 'Bridge missing', not_offered: 'Not shown in Overvisor', locked: 'SDN is locked', sdn_config_off: 'Turned off', sdn_privilege: 'Privilege missing',
   state_failed: 'Not written down', staged_differs: 'Something else is staged', write_uncertain: 'No answer from Proxmox',
   way_silent: 'No answer already', also_waits: 'Waits too', has_already: 'Already in the file',
@@ -226,7 +226,7 @@ export function fieldErrors(e, known = Object.keys(LABELS)) {
   return Array.isArray(detail) ? Object.fromEntries(detail.filter((d) => d?.field).map((d) => [d.field.split('.').find((p) => known.includes(p)) ?? d.field, d.msg])) : {}
 }
 
-const REFUSED = ['refused', 'changed', 'busy', 'locked', 'not_waiting', 'node_config_off', 'node_privilege', 'sdn_config_off', 'sdn_privilege', 'invalid', 'confirm_mismatch']
+const REFUSED = ['refused', 'changed', 'busy', 'locked', 'not_waiting', 'node_config_off', 'node_privilege', 'sdn_config_off', 'sdn_privilege', 'no_own_token', 'invalid', 'confirm_mismatch']
 /** After a write: was it refused, is it not known, or is something else staged than was sent? @param {any} e @returns {'no'|'unknown'|'differs'} */
 export const outcomeOf = (e) => (e?.code === 'staged_differs' ? 'differs' : e?.code === 'lock_unknown' ? 'no' : e?.status < 500 && REFUSED.includes(e?.code) ? 'no' : outcomeUnknown(e) ? 'unknown' : 'no')
 

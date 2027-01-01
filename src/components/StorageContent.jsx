@@ -8,7 +8,7 @@ import { ops } from '../data'
 import { currentCluster } from '../lib/cluster'
 import { formatBytes } from '../lib/format'
 import { BATCH_MAX, canImport, hostOf, kindLabel, kindOf, rowName } from '../lib/imports'
-import { signinFirst } from '../lib/pveSignin'
+import { signinFirst, useAfterSignin } from '../lib/pveSignin'
 import { useLocation } from '../lib/router'
 import { useMe } from '../lib/session'
 import { trackTask } from '../lib/taskStore'
@@ -22,6 +22,7 @@ import ImportDialog from './ImportDialog'
 import ImportManyDialog from './ImportManyDialog'
 import { Chip } from './NodeGuests'
 import { GatedButton, ReasonButton, SubmitButton, focusFirstProblem, useWriteGate } from './Gated'
+import { UnreadBackups } from './PveSignin'
 import { RestoreDialog } from './VmOps'
 import { btnNeutral, btnPrimary, card, focusRing, input, muted } from './ui'
 
@@ -126,6 +127,7 @@ export default function StorageContent({ fleet, initialQuery = '', tab = null, o
   const needle = q.trim().toLowerCase()
   // the rows of the kind before are not shown under this one
   const rows = ((list.own && list.data) || []).filter((r) => !needle || String(r.volid).toLowerCase().includes(needle) || String(r.notes ?? '').toLowerCase().includes(needle))
+  const unread = kind === 'backup' && list.own ? list.data?.unread : null
   const files = kind === 'iso' || kind === 'vztmpl'
   const importing = kind === 'import'
   const wide = importing ? 'hidden sm:table-cell' : ''  // on a phone these are below the name
@@ -179,7 +181,8 @@ export default function StorageContent({ fleet, initialQuery = '', tab = null, o
       {/* UI-03: one visible note for every row's buttons (each points at it), not a reason per row */}
       {!gate.allowed && <p id="content-gate" className={`text-sm ${muted}`} data-testid="content-gate">You can look, not change: {gate.reason}.</p>}
       {list.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{String(list.error.message ?? list.error)}</p>}
-      <div className="overflow-x-auto" data-scroll-region="x">
+      <UnreadBackups unread={unread} cid={currentCluster()} />
+      <div className="relative overflow-x-auto" data-scroll-region="x">
         <table className="w-full text-left text-sm" data-testid="content-table">
           <thead className={`text-xs uppercase ${muted}`}><tr>{ticks && (
               <th className="w-8 pr-2"><input type="checkbox" aria-label="Tick all VMs shown" checked={pickable.length > 0 && pickable.every((r) => ticked.has(r.volid))} disabled={!pickable.length} onChange={(e) => tick(pickable, e.target.checked)} className={`block h-4 w-4 accent-cobalt ${focusRing}`} data-testid="import-tick-all" /></th>
@@ -223,7 +226,7 @@ export default function StorageContent({ fleet, initialQuery = '', tab = null, o
                 </td>
               </tr>
             ))}
-            {!list.loading && rows.length === 0 && !list.error && <tr><td colSpan={6} className={`py-4 text-center ${muted}`}>{needle ? `Nothing matches “${q}”.` : 'Empty.'}</td></tr>}
+            {!list.loading && rows.length === 0 && !list.error && <tr><td colSpan={6} className={`py-4 text-center ${muted}`}>{needle ? `Nothing matches “${q}”.` : unread ? 'Not known.' : 'Empty.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -280,6 +283,7 @@ function UploadDialog({ node, storage, kind, onClose }) {
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState(null)
   const abort = useRef(null)
+  useAfterSignin(error, () => setError(null))
   const nameBad = filename ? nameProblem(kind, filename) : null
   const sumBad = checksumProblem(kind, algorithm, checksum, false)
   const ok = file && filename && !nameBad && !sumBad && progress == null

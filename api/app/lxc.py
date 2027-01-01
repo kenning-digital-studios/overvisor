@@ -368,11 +368,11 @@ class Containers:
             raise not_managed(blocks, "Overvisor does not restore this backup.")
         return config
 
-    async def check_backup(self, node: str, volid: str) -> None:
+    async def check_backup(self, rec, node: str, volid: str) -> None:
         """404 unless it is a container's backup that this node sees; 409 when the storage has no key for an encrypted one."""
         storage = volid.partition(":")[0]
         await self.o.storage_on(node, storage, "backup")
-        rows = shape_content(await self.o.ops.backup_content(node, storage, backup_guest(volid)[1]))
+        rows = shape_content(await self.o.ops.backup_content(node, storage, backup_guest(volid)[1], rec if self.o.ctx.lists else None))
         row = next((r for r in rows if r.get("volid") == volid and r.get("subtype", "lxc") == "lxc"), None)
         if row is None:
             raise WriteRefused(404, "not_found", f"No container backup {volid} on {storage} (seen from {node})")
@@ -640,12 +640,13 @@ def register(app: FastAPI, o, prov) -> None:
 
     @app.get("/api/v1/cts/{node}/{vmid}/migrate")
     async def ct_migrate_check(node: str, vmid: str, target: str | None = None, who: Identity = Depends(kit.check_gate)):
-        node, id_ = kit.path_vm(node, vmid)  # read only and not audited, with the ops token: as for a VM (app/writes.py)
+        node, id_ = kit.path_vm(node, vmid)  # read only and not audited, with the ops token or the person's own sign-in: as for a VM (app/writes.py)
         if target is not None and not NODE_RE.fullmatch(target):
             raise WriteRefused(400, "bad_request", "target is not a node name")
+        own = await kit.ctx.reader(who)
         c = await cts.guard(node, id_)
         c.known()
-        return {"data": await cts.migrate_check(c, await o.ops.migrate_precondition(node, id_, target, kind="lxc"), target)}
+        return {"data": await cts.migrate_check(c, await o.ops.migrate_precondition(node, id_, target, kind="lxc", who=own), target)}
 
     @app.post("/api/v1/cts/{node}/{vmid}/migrate")
     async def ct_migrate(request: Request, node: str, vmid: str, body: CtMigrateBody, who: Identity = Depends(kit.write_gate)):
@@ -707,7 +708,7 @@ def register(app: FastAPI, o, prov) -> None:
         node = o.node(node)
 
         async def run(rec):
-            await cts.check_backup(node, body.volid)
+            await cts.check_backup(rec, node, body.volid)
             backup = await cts.backup_config(rec, node, body.volid)
             over = await cts.find(body.vmid)
             if over and over["type"] != "lxc":

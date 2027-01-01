@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The person's sign-in to Proxmox where a cluster's changes need it: what the API says of it, the small window it opens in, and the question after a
 // refused change. One store for the bar, the question and a waiting job, so all of them show the same.
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { getPveSignin, opsFor } from '../data'
 import { noteRefusal, onSigninNeeded } from '../data/ops'
 import { onClusterLost } from './cluster'
+import { invalidate } from './invalidate'
 import { accountOf, signinAddress } from './personPve'
 import { startPolling } from './polling'
 
@@ -25,6 +26,12 @@ let win = null, timer = null, begun = 0, reads = 0
 const shown = new Map() // cid -> the number of the read on screen
 const subs = new Set()
 const set = (more) => { state = { ...state, ...more }; subs.forEach((f) => f()) }
+
+/** Somebody signed in or out: what Proxmox shows only to this person is read again. `again` false: the page has only just learnt how it is. */
+function turned(again = true) {
+  set({ changed: state.changed + 1 })
+  if (again) invalidate()
+}
 
 const signedIn = (cid) => !!accountOf(state.answers[cid], Date.now())?.signedIn
 
@@ -58,10 +65,10 @@ export async function read(cid) {
   const answer = await getPveSignin(cid)
   if (mine < (shown.get(cid) ?? 0)) return
   shown.set(cid, mine)
-  const was = signedIn(cid)
+  const was = signedIn(cid), first = !Object.hasOwn(state.answers, cid)
   set({ answers: { ...state.answers, [cid]: answer } })
   const now = signedIn(cid)
-  if (was !== now) set({ changed: state.changed + 1 })
+  if (was !== now) turned(!first)
   if (!now) return
   if (state.flow?.cid === cid) { // its window closes itself (src/pages/SignedIn.jsx)
     closeWindow()
@@ -181,10 +188,25 @@ export function useSignin(cid) {
   const ends = account?.ends ?? null
   useEffect(() => {
     if (ends === null || !cid) return undefined
-    const t = setTimeout(() => { set({ changed: state.changed + 1 }); read(cid).catch(() => {}) }, Math.max(0, ends - Date.now()) + 50)
+    const t = setTimeout(() => { turned(); read(cid).catch(() => {}) }, Math.max(0, ends - Date.now()) + 50)
     return () => clearTimeout(t)
   }, [cid, ends])
   return { account, needed: !!account && !account.signedIn && answer.data.changes === 'person', flow: s.flow?.cid === cid ? s.flow : null }
+}
+
+/** @param {any} error the refusal of a change or a read for want of the sign-in */
+export const needsSignin = (error) => error?.body?.code === 'pve_signin'
+
+/** Runs `again` once somebody has signed in after `error` asked for it. @param {any} error @param {() => void} again */
+export function useAfterSignin(error, again) {
+  const { changed } = useSigninState()
+  const seen = useRef(changed)
+  useEffect(() => {
+    if (seen.current === changed) return
+    seen.current = changed
+    if (needsSignin(error)) again()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changed])
 }
 
 /** For tests. */

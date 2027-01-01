@@ -1,0 +1,832 @@
+{
+ "about": [
+  "Only on a cluster with person_signin; without it no answer has `unread` or `unknown`. A page that finds neither shows what it showed before.",
+  "`unread`: one entry for each backup storage that was not read (state sign_in: this person has no ticket) or not read whole (state part: this person's account may not see every backup). `text` is the line to show; the button belongs to sign_in only. An empty list: everything was read, or the failure is in `errors` as before.",
+  "`unknown` of a guest: null, or why nothing can be said about it. Then `late` is false, which does not mean that all is well. `last` is the newest backup that was found.",
+  "`unknown` of the overview's tile: how many guests that are. `known` false: nothing at all was read; `why` says so.",
+  "The check before a migration and a restore without a ticket answer 409 with code pve_signin, as a change does."
+ ],
+ "backups_page": {
+  "not_read": {
+   "data": {
+    "known": true,
+    "why": null,
+    "hours": 36,
+    "guests": [
+     {
+      "vmid": 205,
+      "name": "db-1",
+      "node": "node1",
+      "type": "qemu",
+      "template": false,
+      "count": 1,
+      "late": false,
+      "last": {
+       "ctime": 1798610400,
+       "size": 34359738368,
+       "verified": "ok",
+       "encrypted": true,
+       "volid": "backup-a:backup/vm/205/2026-12-30T06:00:00Z",
+       "location": "main on 10.20.0.50"
+      },
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     },
+     {
+      "vmid": 210,
+      "name": "web-1",
+      "node": "node2",
+      "type": "qemu",
+      "template": false,
+      "count": 0,
+      "late": false,
+      "last": null,
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": "not known: tank-backup was not read (sign in to Proxmox)"
+     },
+     {
+      "vmid": 301,
+      "name": "dns-1",
+      "node": "node1",
+      "type": "lxc",
+      "template": false,
+      "count": 0,
+      "late": false,
+      "last": null,
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": "not known: tank-backup was not read (sign in to Proxmox)"
+     }
+    ],
+    "deleted": [],
+    "jobs": [
+     {
+      "id": "backup-night",
+      "comment": "Every night",
+      "enabled": true,
+      "schedule": "06:00",
+      "next_run": 1798696800,
+      "storage": "tank-backup",
+      "mode": "snapshot",
+      "all": true,
+      "pool": null,
+      "node": null,
+      "exclude": [],
+      "guests": [
+       205,
+       210,
+       301
+      ],
+      "last": {
+       "state": "ok",
+       "started": 1798610400,
+       "ended": 1798611000,
+       "upid": "UPID:node1:00001234:00005678:69539C20:vzdump::root@pam:",
+       "why": null
+      }
+     }
+    ],
+    "jobs_known": true,
+    "jobs_why": null,
+    "errors": [],
+    "unread": [
+     {
+      "storage": "tank-backup",
+      "state": "sign_in",
+      "text": "tank-backup: sign in to Proxmox to see its backups"
+     }
+    ]
+   },
+   "fetched_at": 1798661400.0,
+   "stale": false
+  },
+  "nothing_read": {
+   "data": {
+    "known": false,
+    "why": "No backup storage was read: sign in to Proxmox",
+    "hours": 36,
+    "guests": [
+     {
+      "vmid": 205,
+      "name": "db-1",
+      "node": "node1",
+      "type": "qemu",
+      "template": false,
+      "count": 0,
+      "late": false,
+      "last": null,
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     },
+     {
+      "vmid": 210,
+      "name": "web-1",
+      "node": "node2",
+      "type": "qemu",
+      "template": false,
+      "count": 0,
+      "late": false,
+      "last": null,
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     },
+     {
+      "vmid": 301,
+      "name": "dns-1",
+      "node": "node1",
+      "type": "lxc",
+      "template": false,
+      "count": 0,
+      "late": false,
+      "last": null,
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     }
+    ],
+    "deleted": [],
+    "jobs": [
+     {
+      "id": "backup-night",
+      "comment": "Every night",
+      "enabled": true,
+      "schedule": "06:00",
+      "next_run": 1798696800,
+      "storage": "tank-backup",
+      "mode": "snapshot",
+      "all": true,
+      "pool": null,
+      "node": null,
+      "exclude": [],
+      "guests": [
+       205,
+       210,
+       301
+      ],
+      "last": {
+       "state": "ok",
+       "started": 1798610400,
+       "ended": 1798611000,
+       "upid": "UPID:node1:00001234:00005678:69539C20:vzdump::root@pam:",
+       "why": null
+      }
+     }
+    ],
+    "jobs_known": true,
+    "jobs_why": null,
+    "errors": [],
+    "unread": [
+     {
+      "storage": "tank-backup",
+      "state": "sign_in",
+      "text": "tank-backup: sign in to Proxmox to see its backups"
+     }
+    ]
+   },
+   "fetched_at": 1798661400.0,
+   "stale": false
+  },
+  "part": {
+   "data": {
+    "known": true,
+    "why": null,
+    "hours": 36,
+    "guests": [
+     {
+      "vmid": 205,
+      "name": "db-1",
+      "node": "node1",
+      "type": "qemu",
+      "template": false,
+      "count": 1,
+      "late": false,
+      "last": {
+       "ctime": 1798610400,
+       "size": 34359738368,
+       "verified": "ok",
+       "encrypted": true,
+       "volid": "backup-a:backup/vm/205/2026-12-30T06:00:00Z",
+       "location": "main on 10.20.0.50"
+      },
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     },
+     {
+      "vmid": 210,
+      "name": "web-1",
+      "node": "node2",
+      "type": "qemu",
+      "template": false,
+      "count": 1,
+      "late": false,
+      "last": {
+       "ctime": 1798610400,
+       "size": 34359738368,
+       "verified": null,
+       "encrypted": false,
+       "volid": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst",
+       "location": "tank-backup"
+      },
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     },
+     {
+      "vmid": 301,
+      "name": "dns-1",
+      "node": "node1",
+      "type": "lxc",
+      "template": false,
+      "count": 0,
+      "late": false,
+      "last": null,
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": "not known: tank-backup was read only in part (your Proxmox account may not see every backup on it)"
+     }
+    ],
+    "deleted": [],
+    "jobs": [
+     {
+      "id": "backup-night",
+      "comment": "Every night",
+      "enabled": true,
+      "schedule": "06:00",
+      "next_run": 1798696800,
+      "storage": "tank-backup",
+      "mode": "snapshot",
+      "all": true,
+      "pool": null,
+      "node": null,
+      "exclude": [],
+      "guests": [
+       205,
+       210,
+       301
+      ],
+      "last": {
+       "state": "ok",
+       "started": 1798610400,
+       "ended": 1798611000,
+       "upid": "UPID:node1:00001234:00005678:69539C20:vzdump::root@pam:",
+       "why": null
+      }
+     }
+    ],
+    "jobs_known": true,
+    "jobs_why": null,
+    "errors": [],
+    "unread": [
+     {
+      "storage": "tank-backup",
+      "state": "part",
+      "text": "tank-backup: not all shown. Your Proxmox account may not see every backup on it"
+     }
+    ]
+   },
+   "fetched_at": 1798661400.0,
+   "stale": false
+  },
+  "whole": {
+   "data": {
+    "known": true,
+    "why": null,
+    "hours": 36,
+    "guests": [
+     {
+      "vmid": 205,
+      "name": "db-1",
+      "node": "node1",
+      "type": "qemu",
+      "template": false,
+      "count": 1,
+      "late": false,
+      "last": {
+       "ctime": 1798610400,
+       "size": 34359738368,
+       "verified": "ok",
+       "encrypted": true,
+       "volid": "backup-a:backup/vm/205/2026-12-30T06:00:00Z",
+       "location": "main on 10.20.0.50"
+      },
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     },
+     {
+      "vmid": 210,
+      "name": "web-1",
+      "node": "node2",
+      "type": "qemu",
+      "template": false,
+      "count": 1,
+      "late": false,
+      "last": {
+       "ctime": 1798610400,
+       "size": 34359738368,
+       "verified": null,
+       "encrypted": false,
+       "volid": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst",
+       "location": "tank-backup"
+      },
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     },
+     {
+      "vmid": 301,
+      "name": "dns-1",
+      "node": "node1",
+      "type": "lxc",
+      "template": false,
+      "count": 0,
+      "late": true,
+      "last": null,
+      "jobs": [
+       "backup-night"
+      ],
+      "covered": true,
+      "due": null,
+      "late_job": null,
+      "late_why": null,
+      "unknown": null
+     }
+    ],
+    "deleted": [],
+    "jobs": [
+     {
+      "id": "backup-night",
+      "comment": "Every night",
+      "enabled": true,
+      "schedule": "06:00",
+      "next_run": 1798696800,
+      "storage": "tank-backup",
+      "mode": "snapshot",
+      "all": true,
+      "pool": null,
+      "node": null,
+      "exclude": [],
+      "guests": [
+       205,
+       210,
+       301
+      ],
+      "last": {
+       "state": "ok",
+       "started": 1798610400,
+       "ended": 1798611000,
+       "upid": "UPID:node1:00001234:00005678:69539C20:vzdump::root@pam:",
+       "why": null
+      }
+     }
+    ],
+    "jobs_known": true,
+    "jobs_why": null,
+    "errors": [],
+    "unread": []
+   },
+   "fetched_at": 1798661400.0,
+   "stale": false
+  }
+ },
+ "overview_backups": {
+  "not_read": {
+   "known": true,
+   "stale": [],
+   "count": 0,
+   "hours": 36,
+   "unknown": 2,
+   "unread": [
+    {
+     "storage": "tank-backup",
+     "state": "sign_in",
+     "text": "tank-backup: sign in to Proxmox to see its backups"
+    }
+   ]
+  },
+  "nothing_read": {
+   "known": false,
+   "stale": [],
+   "count": null,
+   "hours": 36,
+   "why": "No backup storage was read: sign in to Proxmox",
+   "unknown": 0,
+   "unread": [
+    {
+     "storage": "tank-backup",
+     "state": "sign_in",
+     "text": "tank-backup: sign in to Proxmox to see its backups"
+    }
+   ]
+  },
+  "part": {
+   "known": true,
+   "stale": [],
+   "count": 0,
+   "hours": 36,
+   "unknown": 1,
+   "unread": [
+    {
+     "storage": "tank-backup",
+     "state": "part",
+     "text": "tank-backup: not all shown. Your Proxmox account may not see every backup on it"
+    }
+   ]
+  },
+  "whole": {
+   "known": true,
+   "stale": [
+    {
+     "vmid": 301,
+     "name": "dns-1",
+     "node": "node1",
+     "last": null
+    }
+   ],
+   "count": 1,
+   "hours": 36,
+   "unknown": 0,
+   "unread": []
+  }
+ },
+ "guest_backups": {
+  "not_read": {
+   "data": {
+    "backups": [
+     {
+      "volid": "backup-a:backup/vm/210/2026-12-30T06:00:00Z",
+      "ctime": 1798610400,
+      "size": 34359738368,
+      "format": "pbs-vm",
+      "subtype": "qemu",
+      "vmid": 210,
+      "content": "backup",
+      "notes": "web-1",
+      "protected": false,
+      "encrypted": true,
+      "verification": "ok",
+      "storage": "backup-a",
+      "storages": [
+       "backup-a"
+      ],
+      "decrypts": [
+       "backup-a"
+      ],
+      "volids": {
+       "backup-a": "backup-a:backup/vm/210/2026-12-30T06:00:00Z"
+      },
+      "pbs": true
+     }
+    ],
+    "errors": [],
+    "locations": [
+     {
+      "type": "pbs",
+      "storages": [
+       "backup-a"
+      ],
+      "decrypts": [
+       "backup-a"
+      ],
+      "server": "10.20.0.50",
+      "datastore": "main",
+      "namespace": null
+     },
+     {
+      "type": "dir",
+      "storages": [
+       "tank-backup"
+      ],
+      "decrypts": []
+     }
+    ],
+    "elsewhere": [],
+    "listed_with": "person",
+    "note": null,
+    "unread": [
+     {
+      "storage": "tank-backup",
+      "state": "sign_in",
+      "text": "tank-backup: sign in to Proxmox to see its backups"
+     }
+    ]
+   },
+   "fetched_at": 1798661400.0,
+   "stale": false
+  },
+  "part": {
+   "data": {
+    "backups": [
+     {
+      "volid": "backup-a:backup/vm/210/2026-12-30T06:00:00Z",
+      "ctime": 1798610400,
+      "size": 34359738368,
+      "format": "pbs-vm",
+      "subtype": "qemu",
+      "vmid": 210,
+      "content": "backup",
+      "notes": "web-1",
+      "protected": false,
+      "encrypted": true,
+      "verification": "ok",
+      "storage": "backup-a",
+      "storages": [
+       "backup-a"
+      ],
+      "decrypts": [
+       "backup-a"
+      ],
+      "volids": {
+       "backup-a": "backup-a:backup/vm/210/2026-12-30T06:00:00Z"
+      },
+      "pbs": true
+     },
+     {
+      "volid": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst",
+      "ctime": 1798610400,
+      "size": 34359738368,
+      "format": "vma.zst",
+      "subtype": "qemu",
+      "vmid": 210,
+      "content": "backup",
+      "notes": "web-1",
+      "protected": false,
+      "encrypted": false,
+      "verification": null,
+      "storage": "tank-backup",
+      "storages": [
+       "tank-backup"
+      ],
+      "decrypts": [],
+      "volids": {
+       "tank-backup": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst"
+      },
+      "pbs": false
+     }
+    ],
+    "errors": [],
+    "locations": [
+     {
+      "type": "pbs",
+      "storages": [
+       "backup-a"
+      ],
+      "decrypts": [
+       "backup-a"
+      ],
+      "server": "10.20.0.50",
+      "datastore": "main",
+      "namespace": null
+     },
+     {
+      "type": "dir",
+      "storages": [
+       "tank-backup"
+      ],
+      "decrypts": []
+     }
+    ],
+    "elsewhere": [],
+    "listed_with": "person",
+    "note": null,
+    "unread": [
+     {
+      "storage": "tank-backup",
+      "state": "part",
+      "text": "tank-backup: not all shown. Your Proxmox account may not see every backup on it"
+     }
+    ]
+   },
+   "fetched_at": 1798661400.0,
+   "stale": false
+  },
+  "whole": {
+   "data": {
+    "backups": [
+     {
+      "volid": "backup-a:backup/vm/210/2026-12-30T06:00:00Z",
+      "ctime": 1798610400,
+      "size": 34359738368,
+      "format": "pbs-vm",
+      "subtype": "qemu",
+      "vmid": 210,
+      "content": "backup",
+      "notes": "web-1",
+      "protected": false,
+      "encrypted": true,
+      "verification": "ok",
+      "storage": "backup-a",
+      "storages": [
+       "backup-a"
+      ],
+      "decrypts": [
+       "backup-a"
+      ],
+      "volids": {
+       "backup-a": "backup-a:backup/vm/210/2026-12-30T06:00:00Z"
+      },
+      "pbs": true
+     },
+     {
+      "volid": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst",
+      "ctime": 1798610400,
+      "size": 34359738368,
+      "format": "vma.zst",
+      "subtype": "qemu",
+      "vmid": 210,
+      "content": "backup",
+      "notes": "web-1",
+      "protected": false,
+      "encrypted": false,
+      "verification": null,
+      "storage": "tank-backup",
+      "storages": [
+       "tank-backup"
+      ],
+      "decrypts": [],
+      "volids": {
+       "tank-backup": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst"
+      },
+      "pbs": false
+     }
+    ],
+    "errors": [],
+    "locations": [
+     {
+      "type": "pbs",
+      "storages": [
+       "backup-a"
+      ],
+      "decrypts": [
+       "backup-a"
+      ],
+      "server": "10.20.0.50",
+      "datastore": "main",
+      "namespace": null
+     },
+     {
+      "type": "dir",
+      "storages": [
+       "tank-backup"
+      ],
+      "decrypts": []
+     }
+    ],
+    "elsewhere": [],
+    "listed_with": "person",
+    "note": null,
+    "unread": []
+   },
+   "fetched_at": 1798661400.0,
+   "stale": false
+  }
+ },
+ "restore_list": {
+  "not_read": {
+   "data": [],
+   "fetched_at": 1798661400.0,
+   "stale": false,
+   "unread": [
+    {
+     "storage": "tank-backup",
+     "state": "sign_in",
+     "text": "tank-backup: sign in to Proxmox to see its backups"
+    }
+   ]
+  },
+  "part": {
+   "data": [
+    {
+     "volid": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst",
+     "ctime": 1798610400,
+     "size": 34359738368,
+     "format": "vma.zst",
+     "subtype": "qemu",
+     "vmid": 210,
+     "content": "backup",
+     "notes": "web-1",
+     "protected": false,
+     "encrypted": false,
+     "verification": null,
+     "storage": "tank-backup",
+     "storages": [
+      "tank-backup"
+     ],
+     "decrypts": [],
+     "volids": {
+      "tank-backup": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst"
+     },
+     "pbs": false,
+     "restore_via": "tank-backup"
+    }
+   ],
+   "fetched_at": 1798661400.0,
+   "stale": false,
+   "unread": [
+    {
+     "storage": "tank-backup",
+     "state": "part",
+     "text": "tank-backup: not all shown. Your Proxmox account may not see every backup on it"
+    }
+   ]
+  },
+  "whole": {
+   "data": [
+    {
+     "volid": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst",
+     "ctime": 1798610400,
+     "size": 34359738368,
+     "format": "vma.zst",
+     "subtype": "qemu",
+     "vmid": 210,
+     "content": "backup",
+     "notes": "web-1",
+     "protected": false,
+     "encrypted": false,
+     "verification": null,
+     "storage": "tank-backup",
+     "storages": [
+      "tank-backup"
+     ],
+     "decrypts": [],
+     "volids": {
+      "tank-backup": "tank-backup:backup/vzdump-qemu-210-2026_12_30-06_00_00.vma.zst"
+     },
+     "pbs": false,
+     "restore_via": "tank-backup"
+    }
+   ],
+   "fetched_at": 1798661400.0,
+   "stale": false,
+   "unread": []
+  }
+ },
+ "no_ticket": {
+  "status": 409,
+  "body": {
+   "error": "pve_signin",
+   "code": "pve_signin",
+   "detail": "Sign in to Proxmox on acme-lab first"
+  }
+ }
+}

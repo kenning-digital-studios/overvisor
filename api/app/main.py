@@ -30,7 +30,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.datastructures import Headers
 from starlette.routing import BaseRoute, Match
 
-from . import backupcopies, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, imports, ips, moves, netview, netwatch, netreads, netwrite, ops01, personpve, prov, sdnview, sdnwatch, sdnwrite, writes
+from . import backupcopies, backuplists, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, imports, ips, moves, netview, netwatch, netreads, netwrite, ops01, personpve, prov, sdnview, sdnwatch, sdnwrite, writes
 from .audit import Auditor, legacy_cluster
 from .state import StateStore, entry_fingerprint, read_cluster_ids, write_cluster_ids
 from .clusters import ClusterEntry, Roles, checked_access, from_settings, load_registry
@@ -303,6 +303,14 @@ def _open_client(s: Settings, clock) -> PveClient:
 
 
 def _open_ops(entry: ClusterEntry, s: Settings, clock) -> tuple[PveOpsClient | None, str | None]:
+    if entry.person_signin:  # changes are made with each person's own account: a token that is not there or not usable stops none of them
+        try:
+            secret = read_ops_token(s.ops_token_file) if entry.has_ops else None
+        except ConfigError:
+            secret = None
+        if secret is None and entry.has_ops:
+            logging.getLogger("overvisor.pve").warning("%s: the ops token file %s is missing or unusable: no firewall change that may need an undo, and no change of SDN", entry.id, s.ops_token_file)
+        return _ops_client(s, secret, clock), None
     if not entry.has_ops:
         return None, f"Read-only: no ops token for {entry.id} in clusters.json"
     secret = read_ops_token(s.ops_token_file)
@@ -310,9 +318,13 @@ def _open_ops(entry: ClusterEntry, s: Settings, clock) -> tuple[PveOpsClient | N
         reason = f"the ops token file {s.ops_token_file} is missing or unusable"
         logging.getLogger("overvisor.pve").warning("%s: writes not configured: %s; reads go on", entry.id, reason)
         return None, reason
+    return _ops_client(s, secret, clock), None
+
+
+def _ops_client(s: Settings, secret: str | None, clock) -> PveOpsClient:
     return PveOpsClient(s.endpoints, s.ops_token_id, secret, tls_context(s.ca_file),
                         connect_timeout=s.connect_timeout, penalty_seconds=s.penalty_seconds,
-                        clock=clock, token_file=s.ops_token_file), None
+                        clock=clock, token_file=s.ops_token_file or None)
 
 
 def _verifier(s: Settings, jwks_fetch, clock, wall) -> Verifier:
@@ -1038,6 +1050,8 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
                                                  storage=lambda fetch: cached("storage_cfg", "storage", fetch)))
     # SDN-01: zones, VNets and subnets, what waits, and the dry run (app/sdnview.py), read token only.
     def sdn_off() -> tuple[str, str] | None:
+        if entry.sdn_config and ops is not None and not ops.has_token:
+            return "no_own_token", f"{writes.NEEDS_LOCK}, and this cluster has none."
         return no_change(sdnwrite.OFF, entry.sdn_config)
     sdnview.register(app, sdnview.Kit(client=client, cached=cached, check_node=check_node, net=net_view, key=net_key, off=sdn_off, lock=lambda: app.state.sdn_lock.edit(), held=lambda: app.state.sdn_lock.stands()))
 
@@ -1127,6 +1141,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
         cluster_id=entry.id, ct_states=ct_states, roles=roles, signins=signins if entry.person_signin and ops is not None else None, realm=entry.person_signin or "", jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
     if wctx.signins is not None:
         ops.signins = signins  # from here on every change of a person is sent with their own ticket
+        wctx.lists = backuplists.BackupLists(entry.id, signins, ops, client, backup_servers, clock, wall)
     helpers = writes.register(app, wctx)
     # FW-01 phase 2: changing a guest's firewall (app/fwwrite.py)
     fw_kit = fwwrite.Kit(client=client, helpers=helpers, guard=fw_guard, view=fw_view)
@@ -1163,10 +1178,10 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
 
     app.state.ops01.extra["only_matched"] = not is_default  # CLU-01: unmatched alerts belong to the default cluster
     # CLU-01: the cluster view and (N1-01) Proxmox's balance state (app/clusterview.py): the read token, plus this
-    # cluster's ops token for the backup listing only (as UI-02b's backups route).
+    # cluster's ops token for the backup listing only (as UI-02b's backups route), or app/backuplists.py.
     app.state.view = clusterview.register(app, clusterview.Kit(
         entry=entry, client=client, cache=cache, wall=wall, writes=ops is not None, writes_reason=ops_reason,
-        envelope=envelope, alerts=app.state.ops01, is_default=is_default, ops=ops,
+        envelope=envelope, alerts=app.state.ops01, is_default=is_default, ops=ops, lists=wctx.lists,
         sample_s=settings.balance_sample_seconds, site=settings.site))
     # BKP-02: which copies of the backups exist, from Proxmox Backup Server (app/backupcopies.py)
     backupcopies.register(app, backupcopies.Kit(

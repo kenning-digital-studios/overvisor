@@ -61,6 +61,14 @@ def test_nothing_is_sent_while_an_old_lock_cannot_be_released(lab):  # noqa: F81
     assert lab.lock["token"] == lab.px.lock
 
 
+def test_a_token_that_dies_before_the_lock_is_released(lab):  # noqa: F811
+    """The change is saved. The answer, the page and the audit say that the lock is left, and how to release it by hand."""
+    lab.px.fail[LOCK] = [401] * 3
+    r = lab.new()
+    assert r.status_code == 200 and "still holds" in r.json()["lock_left"] and "pvesh delete /cluster/sdn/lock" in r.json()["lock_command"]
+    assert "pvesh delete /cluster/sdn/lock" in lab.page()["edit"]["lock_command"] and lab.audit()[-1]["result"]["lock_left"] is True
+
+
 def test_a_lock_of_which_nobody_knows_is_on_the_page(lab):  # noqa: F811
     lab.px.fail["POST", "/lock"] = ["done"]
     assert lab.new().json()["error"] == "lock_unknown"

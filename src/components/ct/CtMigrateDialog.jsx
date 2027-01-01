@@ -7,12 +7,15 @@ import { AlertTriangle, Ban, HardDrive, Loader2, Server } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ops } from '../../data'
 import { alongOf, alongText, blockerFix, moveBlockers, moveText, restartsText, secondsOk } from '../../lib/ctActions'
+import { currentCluster } from '../../lib/cluster'
+import { needsSignin, useAfterSignin } from '../../lib/pveSignin'
 import { invalidate } from '../../lib/invalidate'
 import { toast } from '../../lib/toasts'
 import Dialog from '../Dialog'
 import { SubmitButton, focusProblem, useWriteGate } from '../Gated'
 import { Section, TargetNodes, useBrokenRules } from '../MigrateDialog'
 import { Chip } from '../NodeGuests'
+import { SigninHere } from '../PveSignin'
 import { useRunTask } from '../VmActions'
 import { btnNeutral, btnPrimary, focusRing, input, muted } from '../ui'
 
@@ -51,6 +54,8 @@ export default function CtMigrateDialog({ vm, fleet, initialTarget = '', onClose
       (e) => current && setCheck({ target, state: 'error', error: e }))
     return () => { current = false }
   }, [target, round, gate.allowed, vm.node, vm.vmid])
+  const unsigned = check?.state === 'error' && needsSignin(check.error)
+  useAfterSignin(check?.error, () => setRound((n) => n + 1))
 
   const pre = check?.state === 'done' ? check.pre : null
   const self = { sid: `ct:${vm.vmid}`, name: vm.name }
@@ -148,12 +153,13 @@ export default function CtMigrateDialog({ vm, fleet, initialTarget = '', onClose
         )}
 
         {target && gate.allowed && check && (
-          <div data-testid="migrate-check" data-state={check.state} aria-live="polite" className={`flex gap-3 rounded-xl p-3 text-sm ring-1 ${blocked || check.state === 'error' ? RED : PLAIN}`}>
+          <div data-testid="migrate-check" data-state={check.state} aria-live="polite" className={`flex gap-3 rounded-xl p-3 text-sm ring-1 ${blocked || (check.state === 'error' && !unsigned) ? RED : PLAIN}`}>
             {check.state === 'checking' && <Loader2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" />}
-            {(blocked || check.state === 'error') && <Ban aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />}
+            {(blocked || (check.state === 'error' && !unsigned)) && <Ban aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />}
             <div className="min-w-0 space-y-1">
               {check.state === 'checking' && <p>Checking whether {vm.name} can move to {target}…</p>}
               {check.state === 'error' && <p>{check.error?.code === 'not_managed' ? '' : 'The check could not run: '}{String(check.error.message ?? check.error)}</p>}
+              {unsigned && <SigninHere cid={currentCluster()} error={check.error} />}
               {blocked && (
                 <>
                   <p className="font-semibold">{vm.name} cannot move to {target}</p>

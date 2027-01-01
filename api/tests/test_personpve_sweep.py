@@ -15,7 +15,6 @@ from pathlib import Path
 
 
 
-from app import pve_ops
 from tests.test_personpve_changes import AT, lab  # noqa: F401
 
 HERE = Path(__file__).parent
@@ -29,6 +28,7 @@ OWN = {"POST /api/v1/network/watch/end": "own_gate",  # Overvisor's own waiting;
        "POST /api/v1/me/sshkeys": "own_gate", "DELETE /api/v1/me/sshkeys/{key_id}": "own_gate",  # kept by Overvisor
        "POST /api/v1/imports/{job_id}/stop": "own_gate",  # what has not begun does not begin
        "POST /api/v1/pve-signin": "signin_gate", "DELETE /api/v1/pve-signin": "signin_gate"}
+NEEDS_THE_TOKEN = re.compile(r" /api/v1/(firewall|network/sdn)/")
 SAMPLE = {"node": "node4", "vmid": "214", "pos": "0", "upid": "UPID:node4:00001234:00005678:6763F1A0:qmstart:214:overvisor-ops@pve!console:"}
 
 
@@ -52,25 +52,42 @@ def test_every_changing_route_asks_for_the_sign_in_first(lab):  # noqa: F811
     assert lab.lines() == [] == lab.p.changes == lab.p.token
 
 
-def run_again(mode: str, out: Path) -> list[dict]:
+def run_again(mode: str, out: Path, may_fail: tuple[str, ...] = ()) -> list[dict]:
     """The cases, in a process of their own, because the plugin changes the app's modules."""
     env = {**os.environ, "PERSONMODE": mode, "PERSONMODE_OUT": str(out)}
     env.pop("PYTEST_XDIST_WORKER", None)
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "tests.personmode", "-p", "no:xdist", "-p", "no:cacheprovider", *sorted(set(CASES.values()))], cwd=HERE.parent, env=env,
                        capture_output=True, text=True, timeout=300)
-    assert r.returncode == 0, r.stdout[-3000:]
+    out.with_suffix(".txt").write_text(r.stdout)
+    failed = set(re.findall(r"^FAILED (\S+)", r.stdout, re.M))
+    assert r.returncode in ((0, 1) if may_fail else (0,)) and failed <= set(may_fail) and "error" not in r.stdout.splitlines()[-1], r.stdout[-3000:]
     return [json.loads(x) for x in out.read_text().splitlines()]
 
 
 def test_no_changing_route_sends_with_the_token(tmp_path):
     sent = run_again("ticket", tmp_path / "sent")
     assert {x["how"] for x in sent} == {"ticket", "token"}
-    reads = [x["path"] for x in sent if x["how"] == "token" and x["method"] == "GET"]
-    assert all(any(p.fullmatch(path) for p in pve_ops.TOKEN_READS) for path in reads)
+    # its one read: what it may do itself, before a change of the cluster's firewall or of SDN, and in no other test
+    reads = [x for x in sent if x["how"] == "token" and x["method"] == "GET"]
+    assert {x["path"] for x in reads} == {"/access/permissions"}
+    assert {x["test"] for x in reads} <= {case for route, case in CASES.items() if NEEDS_THE_TOKEN.search(route)}
+    before = {y["path"] if y["how"] == "token" else "something else" for x, y in zip(sent[1:], sent) if (x["method"], x["path"]) == ("POST", "/cluster/sdn/lock")}
+    assert before == {"/access/permissions"}, "asked right before the lock is taken, each time"
+    assert any("fw0" in x["test"] for x in reads)
     assert {(x["method"], x["path"]) for x in sent if x["how"] == "token" and x["method"] != "GET"} <= {("DELETE", "/cluster/sdn/lock")}
     assert {x["route"] for x in sent if x["how"] == "token" and x["method"] != "GET"} <= {"TASK sdn_unlock"}
     reached = {x["route"] for x in sent if x["how"] == "ticket" and x["method"] != "GET"}
     assert set(CASES) - reached == set(), "their case does not reach Proxmox with a change"
+
+
+def test_without_any_token_all_works_but_what_needs_an_undo_or_the_lock(tmp_path):
+    needs = {route: case for route, case in CASES.items() if NEEDS_THE_TOKEN.search(route)}
+    sent = run_again("bare", tmp_path / "sent", tuple(needs.values()))
+    assert {x["how"] for x in sent} == {"ticket"}
+    reached = {x["route"] for x in sent if x["method"] != "GET"}
+    assert set(CASES) - reached == set(needs), "exactly these are refused before anything is sent"
+    said = (tmp_path / "sent.txt").read_text()
+    assert "needs Overvisor's own token for the undo, and this cluster has none" in said and "own token to release the lock on SDN, and this cluster has none" in said
 
 
 def marks(sent: list[dict]) -> dict[str, str]:

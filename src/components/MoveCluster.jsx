@@ -4,11 +4,13 @@
 import { CheckCircle2, HardDrive, Network } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { ops } from '../data'
+import { currentCluster } from '../lib/cluster'
 import { confirmMatches } from '../lib/confirm'
 import { formatBytes } from '../lib/format'
 import { outcomeUnknown } from '../lib/fwforms'
 import { invalidate } from '../lib/invalidate'
 import { emptyForm, goesTo, mapRows, moveBody, onlyNode, openChecks, planBody, planProblem, vmidProblem } from '../lib/moves'
+import { needsSignin, useAfterSignin } from '../lib/pveSignin'
 import { trackJob } from '../lib/taskStore'
 import { toast } from '../lib/toasts'
 import { useAsync } from '../lib/useAsync'
@@ -17,6 +19,7 @@ import { SlotFooter } from './FooterSlot'
 import { Spinner, SubmitButton, focusProblem, useWriteGate } from './Gated'
 import Menu from './Menu'
 import { Chip } from './NodeGuests'
+import { SigninHere } from './PveSignin'
 import { btnNeutral, btnPrimary, focusRing, input, muted } from './ui'
 
 const PLAN_WAIT_MS = 350  // a VM ID is typed digit by digit
@@ -41,9 +44,11 @@ function usePlan(vm, form, on) {
   }, [key, round, vm.node, vm.vmid])
   const same = got.plan?.target.cluster === form.cluster && got.plan?.target.node === form.node
   const current = !!key && got.key === key
+  const again = () => { setGot((g) => ({ ...g, key: null, error: null })); setRound((n) => n + 1) }
+  useAfterSignin(current ? got.error : null, again)
   return {
     plan: same ? got.plan : null, current: current && !got.error, checking: !!key && !current, error: current ? got.error : null,
-    again: () => { setGot((g) => ({ ...g, key: null, error: null })); setRound((n) => n + 1) },
+    again,
   }
 }
 
@@ -95,7 +100,7 @@ function Checks({ checks, checking, error, onAgain }) {
     <div data-testid="move-checks" data-state={checking ? 'checking' : error ? 'error' : open.length ? 'open' : 'passed'} className="space-y-2 text-sm">
       <div aria-live="polite">
         {checking && <p className="flex items-center gap-2"><Spinner />Checking…</p>}
-        {error && <p className="text-rose-800 dark:text-rose-300">{String(error.message ?? error)}</p>}
+        {error && <p className={needsSignin(error) ? '' : 'text-rose-800 dark:text-rose-300'}>{String(error.message ?? error)}</p>}
         {!checking && !error && open.length === 0 && <p className="flex items-center gap-2"><CheckCircle2 aria-hidden="true" className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />All checks passed</p>}
         {!checking && !error && open.length > 0 && (
           <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200 dark:divide-white/[0.06] dark:ring-white/[0.08]">
@@ -108,7 +113,7 @@ function Checks({ checks, checking, error, onAgain }) {
           </ul>
         )}
       </div>
-      {!checking && (error || open.length > 0) && <button type="button" className={btnNeutral} onClick={onAgain} data-testid="move-again">Check again</button>}
+      {!checking && needsSignin(error) ? <SigninHere cid={currentCluster()} error={error} /> : !checking && (error || open.length > 0) && <button type="button" className={btnNeutral} onClick={onAgain} data-testid="move-again">Check again</button>}
     </div>
   )
 }

@@ -48,7 +48,7 @@ from .pve_ops import SDN_ID, SDN_TOKEN, PersonRefused, PveWriteRefused, PveWrite
 from .sdnguard import row
 from .sdnmodel import Obj, Side
 from .state import StateError
-from .writes import WriteRefused
+from .writes import NEEDS_LOCK, WriteRefused
 
 log = logging.getLogger("overvisor.pve")
 
@@ -550,6 +550,8 @@ def register(app: FastAPI, k: Kit) -> Lock:
             if stays := await lock.left(rec):
                 note["lock_left"] = True
                 raise WriteRefused(409, "locked", f"Nothing was changed. {stays}", command=FREE, **lock_left(stays))
+            if why := await ctx.undo_problem("/sdn", "SDN.Allocate", NEEDS_LOCK):
+                raise WriteRefused(409, "no_own_token", why)
             token = await send(lambda: lock.take(rec, waits, look))
             released = False
             try:

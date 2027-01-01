@@ -92,9 +92,9 @@ function Aggregates({ o, hour }) {
         subWraps={a.configured === false}
         sub={alerts.sub ?? (a.hidden && a.count === 0 ? null : a.firing?.[0] ? `${a.firing[0].name}${a.firing.length > 1 ? ` +${a.firing.length - 1}` : ''}` : a.vuln ? `${a.vuln} vulnerability findings` : a.count === 0 ? 'Nothing firing' : null)} />
       <Agg icon={Archive} label="Backups" testid="agg-backups" to="/backups"
-        value={!b.known ? 'Unknown' : b.count === 0 ? 'None late' : `${b.count} not backed up`}
+        value={!b.known ? 'Unknown' : b.count === 0 ? (b.unknown ? `${b.unknown} not known` : 'None late') : `${b.count} not backed up`}
         tone={b.count > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}
-        sub={b.known ? (b.count ? b.stale.slice(0, 3).map((x) => x.name).join(', ') + (b.count > 3 ? '…' : '') : 'open for jobs and verification') : (b.why ?? 'No backup storage could be read')} />
+        sub={b.known ? (b.count ? b.stale.slice(0, 3).map((x) => x.name).join(', ') + (b.count > 3 ? '…' : '') + (b.unknown ? ` · ${b.unknown} not known` : '') : b.unknown ? `not read: ${(b.unread ?? []).map((u) => u.storage).join(', ')}` : 'open for jobs and verification') : (b.why ?? 'No backup storage could be read')} />
     </div>
   )
 }
@@ -397,7 +397,7 @@ export default function ClusterView() {
             { separator: true },
             { id: 'ha', label: 'Open HA', icon: ShieldCheck, testid: 'cluster-open-ha', onSelect: () => navigate('/ha') },
             { id: 'activity', label: 'Open Activity', icon: ActivityIcon, testid: 'cluster-open-activity', onSelect: () => navigate('/activity') },
-            { id: 'backups', label: 'Open Backups', icon: Database, testid: 'cluster-backups', sub: o.backups.known ? (o.backups.count ? `${o.backups.count} late or never backed up` : 'none late') : 'unknown: needs the ops token', onSelect: () => navigate('/backups') },
+            { id: 'backups', label: 'Open Backups', icon: Database, testid: 'cluster-backups', sub: o.backups.known ? (o.backups.count ? `${o.backups.count} late or never backed up` : o.backups.unknown ? `${o.backups.unknown} not known` : 'none late') : o.backups.unread?.length ? 'unknown: sign in to Proxmox' : 'unknown: needs the ops token', onSelect: () => navigate('/backups') },
           ]} />
         </span>
       </header>

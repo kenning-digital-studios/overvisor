@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from '../lib/router'
 import { IS_LIVE, ops } from '../data'
 import { guestWord } from '../lib/ct'
+import { currentCluster } from '../lib/cluster'
 import { alongOf, isCtBackup } from '../lib/ctActions'
 import { trackTask } from '../lib/taskStore'
 import { toast } from '../lib/toasts'
@@ -22,6 +23,7 @@ import Dialog from './Dialog'
 import { SlotFooter } from './FooterSlot'
 import { GatedButton, SubmitButton, focusProblem, useWriteGate } from './Gated'
 import Menu from './Menu'
+import { UnreadBackups } from './PveSignin'
 import { usePanel, usePanelUp } from './SidePanel'
 import { btnNeutral, btnPrimary, input, muted } from './ui'
 
@@ -345,7 +347,8 @@ export function VmBackups({ vm, fleet, onRestore = null, picking = false, ctWhy 
     <section aria-label="Backups" className="space-y-2" data-testid="vm-backups">
       {list.own && list.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{String(list.error.message ?? list.error)}</p>}
       {!data && !(list.own && list.error) && <p className={`text-sm ${muted}`} role="status">Loading…</p>}
-      {data && rows.length === 0 && !(ct && unread) && <p className={`text-sm ${muted}`} data-testid="backups-empty">No backups of this {ct ? 'container' : 'VM'} on the backup storages {vm.node} sees.</p>}
+      {data && rows.length === 0 && !(ct && unread) && !data.unread?.length && <p className={`text-sm ${muted}`} data-testid="backups-empty">No backups of this {ct ? 'container' : 'VM'} on the backup storages {vm.node} sees.</p>}
+      <UnreadBackups unread={data?.unread} cid={currentCluster()} />
       {data?.note && <p role="note" className="text-sm text-amber-800 dark:text-amber-300" data-testid="backups-note">{data.note}</p>}
       {data?.errors?.length > 0 && <p className={`text-sm ${muted}`}>Could not read: {data.errors.map((e) => e.storage).join(', ')}.</p>}
       {/* BKP-01: a backup made before the VM moved can be on a node this list does not read */}

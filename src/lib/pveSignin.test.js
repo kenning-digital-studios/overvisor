@@ -11,7 +11,8 @@ vi.mock('../data', () => ({
 }))
 const { createOpsClient } = await import('../data/ops')
 const { createFirewallWriter, createNetworkWriter, createSdnWriter } = await import('../data/pve')
-const { ASK_MS, MOST_MS, _resetSignin, clusterAsked, dismiss, signIn, signinFirst, useSigninState } = await import('./pveSignin')
+const { ASK_MS, MOST_MS, _resetSignin, clusterAsked, dismiss, signIn, read, signinFirst, useAfterSignin, useSigninState } = await import('./pveSignin')
+const { onInvalidate } = await import('./invalidate')
 const { renderHook, act } = await import('@testing-library/react')
 
 const EXAMPLE = JSON.parse(readFileSync('api/tests/personpve.changes.example.json', 'utf8'))
@@ -163,5 +164,32 @@ describe('the small window', () => {
     await start()
     act(() => dismiss())
     expect(state()).toMatchObject({ asked: null, flow: { phase: 'open' } })
+  })
+})
+
+describe('after a sign-in', () => {
+  const step = async (name) => { api.answer = given(name); await act(() => read('acme-lab')) }
+  it('the lists are read again, also after a sign-out; what the page finds at first changes nothing', async () => {
+    const again = vi.fn()
+    const off = onInvalidate(again)
+    await step('signed_in')
+    expect(again).toHaveBeenCalledTimes(0)
+    await step('not_signed_in')
+    expect(again).toHaveBeenCalledTimes(1)
+    await step('signed_in')
+    await step('signed_in')
+    expect(again).toHaveBeenCalledTimes(2)
+    off()
+  })
+  it('only what was refused for want of it runs again', async () => {
+    const refused = vi.fn(), other = vi.fn()
+    await step('not_signed_in')
+    const a = renderHook(() => useAfterSignin({ body: NO.body }, refused))
+    const b = renderHook(() => useAfterSignin(new Error('x'), other))
+    expect(refused).not.toHaveBeenCalled()
+    await step('signed_in')
+    expect(refused).toHaveBeenCalledTimes(1)
+    expect(other).not.toHaveBeenCalled()
+    a.unmount(); b.unmount()
   })
 })

@@ -71,6 +71,7 @@ class Kit:
     # UI-02b: backup volumes are listed only to the ops token (VM.Backup, Datastore.AllocateSpace); this cluster's, or
     # None (then backup freshness is unknown, with that reason: the read token would see no backups at all).
     ops: Any = None
+    lists: Any = None  # app/backuplists.py's BackupLists, where each person signs in to Proxmox: then no backup is listed with the ops token
     # N1-01 review L5: the balance sampler's period (settings.balance_sample_seconds; 0 = off). The view and the sampler
     # share one manager_status read per period.
     sample_s: float = 0.0
@@ -247,6 +248,7 @@ class BackupRead:
     why: str | None
     errors: list[dict]
     at: float | None = None  # when the oldest of these listings was read
+    unread: list[dict] | None = None  # what only a person's own sign-in can read, or did not show whole (app/backuplists.py); None: no such cluster
 
 
 def location_name(loc: dict, node: str | None) -> str:
@@ -336,29 +338,32 @@ def lateness(vmid: int, newest: float, runs: list[JobRun], now: float, whole: bo
 
 def backup_freshness(guests: list[dict], backups: list[dict], now: float, readable: bool, why: str | None = None,
                      runs: dict[int, list[JobRun]] | None = None, whole: bool = True,
-                     silent: Collection[str] = ()) -> dict:
+                     silent: Collection[str] = (), not_known: str | None = None) -> dict:
     """Which guests are late or have no backup at all (`lateness`). `runs`: per guest, the enabled jobs that select it. `whole`:
     every backup storage was read. `silent`: the nodes whose backup tasks could not be read. A backup dated in the future makes no guest fresh; `last` is the newest one all the same. A guest
-    without any backup is in `stale` with `last`, `due`, `late_job` and `late_why` None: "never", whatever its jobs did. `hours` is the fallback's figure."""
+    without any backup is in `stale` with `last`, `due`, `late_job` and `late_why` None: "never", whatever its jobs did. `hours` is the fallback's figure.
+    `not_known`: what to say instead of "late", where each person signs in to Proxmox and not everything was read: such guests are in `unknown`."""
     if not readable:
         return {"known": False, "stale": [], "count": None, "hours": BACKUP_FRESH_S // 3600,
                 "why": why or "No backup storage could be read"}
     last, dated = newest_backups(backups, now)
-    stale = []
+    stale, unknown = [], {}
     for g in guests:
         v = g["vmid"]
         if g.get("template"):
             continue
         late = lateness(v, dated.get(v, 0), (runs or {}).get(v, []), now, whole, g.get("node") not in silent) if v in last else NOT_SAID
-        if late is not None:
+        if late is not None and not_known:
+            unknown[v] = not_known
+        elif late is not None:
             stale.append({"vmid": v, "name": g.get("name"), "node": g.get("node"), "last": last.get(v), **late})
     stale.sort(key=lambda x: (x["last"] or 0, x["vmid"]))
-    return {"known": True, "stale": stale, "count": len(stale), "hours": BACKUP_FRESH_S // 3600}
+    return {"known": True, "stale": stale, "count": len(stale), "hours": BACKUP_FRESH_S // 3600, **({"unknown": unknown} if not_known else {})}
 
 
 def backup_tile(fresh: dict) -> dict:
     """The overview's `backups`: the Backups page's own judgement, without the reasons."""
-    return {**fresh, "stale": [{k: s[k] for k in ("vmid", "name", "node", "last")} for s in fresh["stale"]]}
+    return {**fresh, "stale": [{k: s[k] for k in ("vmid", "name", "node", "last")} for s in fresh["stale"]], **({"unknown": len(fresh["unknown"])} if "unread" in fresh else {})}
 
 
 def build_inputs(resources: list[dict], ha_resources: set[int], configs: dict[int, dict], shared: set[str],
@@ -544,6 +549,7 @@ def held_from(ha_resources: list[dict], resources: list[dict], nodes: list[bal.N
 # ---- routes ----
 
 def register(app: FastAPI, k: Kit):
+    from . import backuplists  # it uses what is here
     sem = asyncio.Semaphore(CONCURRENCY)
     history = bst.History()  # N1-01 §D: the HA manager's imbalance, sampled every HA round (in memory only)
     manager_ttl = 0.9 * k.sample_s if k.sample_s > 0 else 5.0
@@ -589,11 +595,12 @@ def register(app: FastAPI, k: Kit):
             return vmid, c or {}
         return dict(await asyncio.gather(*(cfg(g) for g in guests)))
 
-    async def backups(resources, storage_cfg) -> BackupRead:
+    async def backups(resources, storage_cfg, who=None) -> BackupRead:
         """Every guest's backups, read as UI-02b's backup listing reads them: with this cluster's ops token (read only,
         not audited), once per backup location (the storages of one PBS datastore and namespace are one location, so
         each snapshot is counted once), on one online node for shared and PBS storages, on every node for local ones.
-        BKP-01: the one read behind the Cluster tile and the Backups page. What could not be read is in `errors`."""
+        BKP-01: the one read behind the Cluster tile and the Backups page. What could not be read is in `errors`.
+        Where each person signs in to Proxmox app/backuplists.py reads them, for `who` (None: nobody, or somebody without a sign-in)."""
         if k.ops is None:
             return BackupRead([], False, NO_OPS_BACKUPS, [])
         names = [(str(r.get("node", "")), r.get("status") == "online") for r in resources if r.get("type") == "node"]
@@ -602,7 +609,7 @@ def register(app: FastAPI, k: Kit):
                and STORAGE_RE.fullmatch(st["storage"]) and not st.get("disable")
                and "backup" in str(st.get("content", "")).split(",")]
         by = {st["storage"]: st for st in sts}
-        rows, read_any, errors, seen, times = [], False, [], set(), []
+        rows, read_any, errors, seen, times, unread = [], False, [], set(), [], {}
 
         def allowed(st: dict, n: str) -> bool:
             return not st.get("nodes") or n in str(st["nodes"]).split(",")
@@ -610,7 +617,24 @@ def register(app: FastAPI, k: Kit):
         def on(st: dict) -> list[str]:
             return [n for n in online if allowed(st, n)]
 
+        async def listed(n: str, sid: str) -> tuple[list[dict] | None, float | None, str | None]:
+            """(the volumes, when they were read, the error). No volumes and no error: only a person's sign-in can read them, and there is none."""
+            if k.lists is None:
+                key = f"view:backups:{n}:{sid}"
+                got, err = await soft(key, TTL_BACKUPS, lambda: k.ops.backup_content(n, sid), [])
+                entry = k.cache.peek(key)
+                return got, entry.fetched_at if err is None and entry is not None else None, err and f"Could not be read through {n} ({err})"
+            try:
+                r, state = await k.lists.read(who, n, by[sid])
+            except PveError as e:
+                return None, None, f"Could not be read ({backuplists.of(e)})"
+            if state:
+                unread[sid] = backuplists.entry(sid, state)
+            return (r.value, r.fetched_at, None) if r is not None else (None, None, None)
+
         for loc in backup_locations(sts, k.site.backup_locations):
+            if k.lists is not None:  # the one that a backup server set up here is known by comes first
+                loc["storages"].sort(key=lambda sid: k.lists.server(by[sid]) is None)
             first = by[loc["storages"][0]]
             local = not (first.get("shared") or first.get("type") == "pbs")
             # a node and a storage of this location to read it through (a local storage: each node, its own volumes)
@@ -622,14 +646,13 @@ def register(app: FastAPI, k: Kit):
             elif not reads:
                 errors.append({"storage": first["storage"], "error": "No node that has it is online"})
             for n, sid in reads:
-                got, err = await soft(f"view:backups:{n}:{sid}", TTL_BACKUPS,
-                                      lambda n=n, sid=sid: k.ops.backup_content(n, sid), [])
-                if err is None:
+                got, at, error = await listed(n, sid)
+                if error:
+                    errors.append({"storage": sid, "error": error})
+                elif got is not None:
                     read_any = True
-                    if (entry := k.cache.peek(f"view:backups:{n}:{sid}")) is not None:
-                        times.append(entry.fetched_at)
-                else:
-                    errors.append({"storage": sid, "error": f"Could not be read through {n} ({err})"})
+                    if at is not None:
+                        times.append(at)
                 for b in shape_content(got):
                     volid = str(b.get("volid", ""))
                     if not volid.startswith(f"{sid}:"):
@@ -645,6 +668,9 @@ def register(app: FastAPI, k: Kit):
                     r = one_backup(b, loc)
                     rows.append({**r, "node": n if local else next(iter(on(by[r["storage"]])), n),
                                  "location": location_name(loc, n if local else None)})
+        if k.lists is not None:
+            why = "No backup storage was read: sign in to Proxmox" if unread and not errors and not read_any else None
+            return BackupRead(rows, read_any, why, errors, min(times, default=None), list(unread.values()))
         return BackupRead(rows, read_any, None, errors, min(times, default=None))
 
     async def build() -> dict:
@@ -727,11 +753,11 @@ def register(app: FastAPI, k: Kit):
                 "Writes not configured: the ops token is not installed"
         return out
 
-    async def overview_result(sees_all: bool) -> Result:
+    async def overview_result(sees_all: bool, person=None) -> Result:
         """The view, with `backups` out of the Backups page's cached answer: one judgement for the tile and the page (BKP-05)."""
         async def judged() -> tuple[dict, bool]:
             try:
-                r = await backups_page()
+                r = await backups_page(person)
             except Exception as e:  # the overview does not need these reads: whatever they answer, it stays
                 if not isinstance(e, PveError):
                     log.error("the backups' judgement stopped by an unexpected error: %s", type(e).__name__, exc_info=e)
@@ -765,7 +791,8 @@ def register(app: FastAPI, k: Kit):
 
     @app.get("/api/v1/cluster/overview")
     async def overview(request: Request):
-        r = await overview_result(k.alerts.ctx.roles.sees_all(k.alerts.kit.identity(request)))
+        who = k.alerts.kit.identity(request)
+        r = await overview_result(k.alerts.ctx.roles.sees_all(who), who)
         return {**k.envelope(r), "cluster": k.entry.public()}
 
     async def held_list(fresh: bool) -> list[dict]:
@@ -836,7 +863,7 @@ class Handle:
     overview: Callable | None = None  # (sees_all) -> the overview Result (cached as GET /cluster/overview)
     sample: Callable | None = None  # N1-01 §D: one imbalance sample (the sampler loop)
     history: Any = None  # N1-01 §D: balancestate.History
-    backups: Callable | None = None  # () -> the Backups page's Result of a backupview.Page
+    backups: Callable | None = None  # (person=None) -> the Backups page's Result of a backupview.Page
 
 
 def alerts_part(al: dict) -> dict:

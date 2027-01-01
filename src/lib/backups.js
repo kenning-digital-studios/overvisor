@@ -5,15 +5,17 @@
 // them (the API's backup_freshness: guests that are not templates and have no backup from the last `hours`).
 
 /**
+ * @typedef {{ storage: string, state: 'sign_in'|'part', text: string }} Unread a storage that was not read for this person, or not read whole
  * @typedef {{ ctime: number, size: number|null, verified: 'ok'|'failed'|null, encrypted: boolean|null, volid: string, location: string }} LastBackup
  * @typedef {{ vmid: number, name: string|null, node: string, type: string, template: boolean, count: number, late: boolean,
- *   last: LastBackup|null, jobs: string[], covered: boolean|null, late_why?: string|null, late_job?: string|null, due?: number|null }} GuestBackups
+ *   last: LastBackup|null, jobs: string[], covered: boolean|null, late_why?: string|null, late_job?: string|null, due?: number|null,
+ *   unknown?: string|null }} GuestBackups `unknown`: why nothing can be said about it; `last` is then only the newest that was found, and `late` says nothing
  * @typedef {{ vmid: number, name: string|null, count: number, last: LastBackup, node: string, storage: string }} DeletedBackups
  * @typedef {{ state: 'ok'|'warnings'|'failed'|'running'|'unknown', started: number|null, ended: number|null, upid: string|null, why: string|null }} JobRun
  * @typedef {{ id: string, comment: string|null, enabled: boolean, schedule: string|null, next_run: number|null, storage: string|null,
  *   mode: string|null, all: boolean, pool: string|null, node: string|null, exclude: number[], guests: number[], last: JobRun|null }} BackupJob
  * @typedef {{ known: boolean, why: string|null, hours: number, guests: GuestBackups[], deleted: DeletedBackups[], jobs: BackupJob[],
- *   jobs_known: boolean, jobs_why: string|null, errors: Array<{ storage: string, error: string }>, at?: number|null, stale?: boolean }} ClusterBackups
+ *   jobs_known: boolean, jobs_why: string|null, errors: Array<{ storage: string, error: string }>, unread?: Unread[], at?: number|null, stale?: boolean }} ClusterBackups
  */
 
 /** @typedef {'unknown'|'template'|'never'|'late'|'fresh'} Freshness */
@@ -22,9 +24,19 @@
 export function freshness(g, known) {
   if (!known) return 'unknown'
   if (g.template) return 'template'
+  if (g.unknown) return 'unknown'
   if (!g.last) return 'never'
   return g.late ? 'late' : 'fresh'
 }
+
+/** Something was not read, so what is not listed may still be there. @param {ClusterBackups} d */
+export const hasGaps = (d) => d.errors.length > 0 || !!d.unread?.length
+
+/** How many guests nothing can be said about, of those that the summary counts. @param {ClusterBackups} d */
+export const notKnown = (d) => (d.known ? d.guests.filter((g) => !g.template && freshness(g, true) === 'unknown').length : 0)
+
+/** Why nothing can be said about a guest, to follow words that say so already. @param {GuestBackups} g */
+export const unknownWhy = (g) => (g.unknown ? g.unknown.replace(/^not known: /, '') : null)
 
 /** The API's CLOCK_SLACK_S: a backup dated further ahead than this says nothing about its age. */
 const CLOCK_SLACK_S = 600

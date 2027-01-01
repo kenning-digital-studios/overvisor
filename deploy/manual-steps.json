@@ -138,7 +138,7 @@
       "id": "act01-ops-token",
       "work_order": "ACT-01",
       "introduced_in": "2026-12-13",
-      "description": "the write token file /etc/overvisor/pve/ops-token (10098:10098 0400; written by scripts/overvisor-token.sh ops or scripts/Set-OvervisorOpsToken.ps1)",
+      "description": "the write token file /etc/overvisor/pve/ops-token (10098:10098 0400; written by scripts/overvisor-token.sh ops or scripts/Set-OvervisorOpsToken.ps1), unless .env sets OVERVISOR_PVE_OPS_TOKEN to /dev/null (no cluster uses this file: none is changed, or people sign in to Proxmox themselves)",
       "docs": "§13.1",
       "check": "env_is OVERVISOR_PVE_OPS_TOKEN /dev/null || path_ok /etc/overvisor/pve/ops-token"
     },

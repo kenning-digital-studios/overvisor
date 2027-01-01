@@ -593,7 +593,7 @@ pveum acl list | grep overvisor || echo "ok: no permissions left"
 ```
 
 **Only after that `ok`** delete each token and then its user: deleting the user alone leaves the token's secret line on the node, in
-`/etc/pve/priv/token.cfg`. The roles `OvervisorOps`, `OvervisorCluster` and `OvervisorIsoAdmin` stay unless you delete them too. If changes were never on, there is no second user and there are no roles.
+`/etc/pve/priv/token.cfg`. The roles `OvervisorOps`, `OvervisorCluster` and `OvervisorIsoAdmin` (and `OvervisorUndo`, if you made it) stay unless you delete them too. If changes were never on, there is no second user and there are no roles.
 The last three lines are only for a cluster that VMs could be moved into.
 
 ```bash
@@ -616,7 +616,7 @@ Delete the application at the sign-in provider. Keep or delete `/etc/overvisor` 
 
 On a cluster that has this, a person also signs in to **Proxmox** as themselves, through your sign-in provider. **Every change on that cluster is then made
 with their own account**: Proxmox checks their rights and names them in its task log. The card **Proxmox account** shows their rights there. Clusters without
-it do not change. It can be undone. Overvisor's write token stays and keeps its rights: **do not cut them down yet** ([PVE-PRIVILEGES.md](PVE-PRIVILEGES.md)). It is made for Proxmox VE 9.3 and was tried with Entra ID; another provider has not been tried.
+it do not change. It can be undone. When it works, you can take the rights of Overvisor's shared write token away ("Take the shared token's rights away" below). It is made for Proxmox VE 9.3 and was tried with Entra ID; another provider has not been tried.
 
 **Before you start**
 
@@ -702,6 +702,8 @@ As root on one node of the cluster; all of it counts for the whole cluster.
 
    It prints each line it gives. Nothing printed means that there is no write identity on this cluster. Run the loop again whenever a run of
    `overvisor-token.sh ops` changed its permissions (a new storage, for example). The loop only adds: take away by hand what the write identity no longer has.
+   After you have taken the shared token's rights away (below), the loop has nothing to copy. Then give a new storage to the group by hand:
+   `pveum acl modify /storage/<name> --roles OvervisorOps --groups "$G" --propagate 1`, and the same with `OvervisorIsoAdmin` for a storage with ISO images or templates.
 
 **Check:** `pvesh get /access/domains/entra` shows the settings above, and `pveum acl list` shows the group beside `overvisor-ops@pve`, on the same paths.
 
@@ -758,6 +760,140 @@ Use a test guest that may be stopped.
 - Buttons are not yet hidden by Proxmox's rights. A button can be there and Proxmox can still refuse.
 - After an update to the version that does this, everybody is asked to sign in on clusters that already had the setting.
 - A move to another cluster needs a sign-in on this cluster only. What happens on the target is done with the target's incoming token.
+- Backups on a Proxmox Backup Server that is connected (`backup_servers`, [CONFIG.md](CONFIG.md)) are listed without a sign-in, if every guest
+  backup in that namespace belongs to the storage's own user. One backup of another owner is enough, and the storage needs the sign-in. So give each cluster its
+  own namespace, or change the owner of old backups. Backups anywhere else are listed
+  only for a person who is signed in, and only as far as Proxmox lets that person see them. A storage that was not read is named. "Needs attention" then
+  says "unknown" for the guests it cannot judge.
+
+### Take the shared token's rights away (Ask first: removes permissions, a token and a user)
+
+On a cluster with `person_signin` everything is done under the person's own name. The shared write token `overvisor-ops@pve!console` is then used for two
+things only: to take back a firewall change that locked a node out, and to release SDN's lock. Both happen without the person. So first find your case:
+
+| Your cluster's entry in `clusters.json` | What you do |
+|---|---|
+| you change no firewall from Overvisor, and it has no `sdn_config` | **A:** take all rights away and delete the token |
+| you change firewalls from Overvisor (`firewall_guard`), or it has `sdn_config` | **B:** keep the token with `Sys.Modify` on `/` (with `sdn_config` also `SDN.Allocate` on `/sdn`) and nothing else |
+
+**Read this before you choose B.** `Sys.Modify` on `/` is much more than the undo needs. A stolen token with it can also change cluster options and metric
+servers, and can destroy storage pools. [SECURITY.md](SECURITY.md) "What a stolen write token can do" has the list. With A there is nothing to steal.
+
+Do this for one cluster at a time. All `pveum` commands run as root on one node of that cluster.
+
+**1. Check the version and the way in.** Overvisor is the version of [UPGRADING.md](UPGRADING.md) "the shared token can go", or newer. Test `root@pam`
+("The way in when the provider is down" below). Sign in to Proxmox in Overvisor: the card **Proxmox account** shows **Full**, and a change works.
+
+**2. Check that your group has every right that the shared identity has.** Run "In Proxmox" point 3 again, then this. It must print nothing:
+
+```bash
+G='<group id>-entra'
+pveum acl list --output-format json | G="$G" perl -MJSON::PP -0777 -ne 'my @a = @{decode_json($_)};
+  my %g = map { ("$_->{path} $_->{roleid}", 1) } grep { $_->{type} eq "group" && $_->{ugid} eq $ENV{G} } @a;
+  for (@a) { print "the group lacks: $_->{path} $_->{roleid}\n"
+    if $_->{type} eq "user" && $_->{ugid} eq "overvisor-ops\@pve" && !$g{"$_->{path} $_->{roleid}"} }'
+```
+
+**3. Write the rights into a file.** This is your way back. The command does not overwrite a file that has lines already.
+
+```bash
+F=/root/overvisor-ops-rights.txt
+[ -s "$F" ] && echo "$F exists already: keep it" || pveum acl list --output-format json | perl -MJSON::PP -0777 -ne 'for (@{decode_json($_)}) {
+    print "$_->{path} $_->{roleid} $_->{propagate} $_->{type} $_->{ugid}\n" if $_->{ugid} =~ /^overvisor-ops\@pve(!|\z)/ }' > "$F"
+cat "$F"
+```
+
+You must see lines for the **user** `overvisor-ops@pve` and for the **token** `overvisor-ops@pve!console`. Copy the text to a safe place off the node too.
+
+**4. Only for B: give the small right first**, so that the undo is never without it.
+
+```bash
+pveum role add OvervisorUndo --privs Sys.Modify
+pveum acl modify / --roles OvervisorUndo --users overvisor-ops@pve --propagate 0
+pveum acl modify / --roles OvervisorUndo --tokens 'overvisor-ops@pve!console' --propagate 0
+```
+
+**5. Take the rights away, path by path, from the user and from the token.** Set `KEEP=OvervisorSdn` only for B with `sdn_config`; else leave it empty.
+First **wait** until Overvisor runs no check of a firewall change and holds no lock on SDN (the pages Firewall and SDN say so), and let nobody start such a
+change: without its rights the token could not take it back or release the lock.
+
+```bash
+F=/root/overvisor-ops-rights.txt
+KEEP=
+while read -r path role propagate type who; do
+  [ "$role" = "$KEEP" ] && continue
+  echo "take away: $path $role from $who"
+  pveum acl delete "$path" --roles "$role" "--${type}s" "$who" </dev/null
+done < "$F"
+```
+
+**6. Check.**
+
+```bash
+pveum user token permissions overvisor-ops@pve console
+pveum acl list | grep overvisor-ops || echo "ok: no rights left"
+```
+
+- **A:** the first command shows no path, and the second says `ok`.
+- **B:** the only rights are `Sys.Modify` on `/`, and with `sdn_config` `SDN.Allocate` on `/sdn`.
+
+Then look in Overvisor: start or stop a test guest, and open **Backups**. With B also make a small firewall change. If something is wrong, give the rights
+back (below). **B ends here.** Keep `ops_token_id` and `ops_token_file`.
+
+**7. Only for A: delete the token, then the user.** Only after the `ok` of step 6. Do **not** delete the roles: your group uses them.
+
+```bash
+pveum user token remove overvisor-ops@pve console
+pveum user delete overvisor-ops@pve
+```
+
+**8. Only for A: take the two keys out of `clusters.json`** (on the Docker host, with your cluster's id):
+
+```bash
+sudo cp /etc/overvisor/clusters.json /etc/overvisor/clusters.json.before
+sudo python3 - acme-lab <<'EOF'
+import json, sys
+file = "/etc/overvisor/clusters.json"
+all = json.load(open(file))
+for c in all:
+    if c["id"] == sys.argv[1]:
+        c.pop("ops_token_id", None)
+        c.pop("ops_token_file", None)
+json.dump(all, open(file, "w"), indent=2)
+EOF
+cd /opt/overvisor && docker compose up -d --force-recreate overvisor-api
+```
+
+The token's file under `/etc/overvisor/pve/` now holds a dead secret, and you can delete it. For `/etc/overvisor/pve/ops-token`, when no cluster uses it any
+more: first set `OVERVISOR_PVE_OPS_TOKEN=/dev/null` in `.env`, then run the `docker compose` line above again, then delete the file. Without that line Docker
+does not start the API.
+
+**Check:** `scripts/deploy.sh --check` reports nothing missing. In Overvisor a change works, and a firewall change is refused: it "needs Overvisor's own token
+for the undo".
+
+**Do not run `overvisor-token.sh ops` (or `Set-OvervisorOpsToken.ps1`) for this cluster again**: it gives all the rights back.
+
+#### Give the rights back
+
+- **After A, and the token is deleted:** make it anew with `overvisor-token.sh ops`, as in step 6 of this guide and with your usual options
+  (`--node-config`, `--sdn-config`). It creates the user, the token, its file and its rights, and prints the two lines for `clusters.json`: put them back.
+  Then run the loop below, which also brings back what you once gave by hand (an ESXi storage). Restart the API with the `docker compose` line above.
+- **Else** (the token is still there): run the loop below only.
+
+```bash
+F=/root/overvisor-ops-rights.txt
+while read -r path role propagate type who; do
+  pveum acl modify "$path" --roles "$role" "--${type}s" "$who" --propagate "$propagate" </dev/null
+done < "$F"
+```
+
+After B, also take the small role away again:
+
+```bash
+pveum acl delete / --roles OvervisorUndo --users overvisor-ops@pve
+pveum acl delete / --roles OvervisorUndo --tokens 'overvisor-ops@pve!console'
+pveum role delete OvervisorUndo
+```
 
 ### The way in when the provider is down (Person)
 
@@ -772,7 +908,8 @@ until its end.
 ### Undo
 
 1. Take `person_signin` and `person_signin_hours` out of `clusters.json` and run the `docker compose` line above. The card is gone, the sign-ins that the
-   API held are forgotten, and changes are made with Overvisor's own account again. That needs `overvisor-ops@pve` with its permissions.
+   API held are forgotten, and changes are made with Overvisor's own account again. That needs `overvisor-ops@pve` with its permissions: if you took them
+   away, do "Give the rights back" above **first**.
 2. As root on one node, the permissions first, then the users of the realm, the group and the realm:
 
    ```bash

@@ -84,7 +84,7 @@ export function passingWhy(d) {
   return e?.can !== false || !e.digest || !PASSING.includes(e.code) ? null : e.code === 'locked' ? 'Overvisor still holds Proxmox\'s lock on SDN' : e.why
 }
 /** Can SDN be applied from Proxmox only? That is so where changing it is not set up here, and not when something could not be read once. @param {any} d */
-export const appliedElsewhere = (d) => !d.edit || (d.edit.can !== true && ['off', 'writes_not_configured'].includes(d.edit.code))
+export const appliedElsewhere = (d) => !d.edit || (d.edit.can !== true && ['off', 'writes_not_configured', 'no_own_token'].includes(d.edit.code))
 
 // ---- the form ----
 

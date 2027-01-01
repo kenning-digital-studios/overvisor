@@ -114,7 +114,7 @@ describe('an object that the form cannot hold is read only, with the reason', ()
   })
   it('applied from Proxmox only: where changing SDN is not set up, and not after a read that failed', () => {
     const d = (edit) => ({ ...D, edit })
-    for (const e of [undefined, null, { can: false, code: 'off' }, { can: false, code: 'writes_not_configured' }]) expect(appliedElsewhere(d(e))).toBe(true)
+    for (const e of [undefined, null, { can: false, code: 'off' }, { can: false, code: 'writes_not_configured' }, { can: false, code: 'no_own_token' }]) expect(appliedElsewhere(d(e))).toBe(true)
     for (const e of [{ can: true, code: null }, ...['partial', 'node_offline', 'busy', 'locked', null, 'something_new'].map((code) => ({ can: false, code }))]) expect(appliedElsewhere(d(e))).toBe(false)
   })
   it('a new VNet or subnet can only be where it could be changed', () => {
@@ -211,7 +211,7 @@ describe('the answers', () => {
   })
   it('that the API can answer an error with, on the routes of SDN and of the watch', () => {
     const own = found(['sdnwrite.py', 'netreads.py', 'netwrite.py', 'netwatch.py'], /WriteRefused\(\s*\d+,\s*"([a-z_]+)"/g)
-    expect(['changed', 'locked', 'lock_unknown', 'state_failed', 'staged_differs', 'busy', 'not_waiting', 'confirm_mismatch', 'sdn_config_off', 'sdn_privilege', 'writes_not_configured'].filter((c) => !own.includes(c))).toEqual([])
+    expect(['changed', 'locked', 'lock_unknown', 'state_failed', 'staged_differs', 'busy', 'not_waiting', 'confirm_mismatch', 'sdn_config_off', 'sdn_privilege', 'writes_not_configured', 'no_own_token'].filter((c) => !own.includes(c))).toEqual([])
     const general = found(['main.py', 'writes.py'], /"error": "([a-z_]+)"/g)
     expect(['pve_refused', 'write_uncertain', 'audit_failed', 'cluster_unreachable', 'pve_error', 'pve_unauthorized', 'unauthenticated', 'forbidden', 'pve_signin', 'pve_forbidden'].filter((c) => !general.includes(c))).toEqual([])
     // `refused` has its rows, each with a word of its own; the others are of other routes: a container, an upload, the start of the API
@@ -235,7 +235,8 @@ describe('the answers', () => {
     const e = (code, status, body) => Object.assign(new Error('x'), { code, status, body: { detail: 'Held.', ...body } })
     expect(refusal(e('locked', 409, { command: 'pvesh delete /x' }))).toEqual([{ code: 'locked', text: 'Held.', command: 'pvesh delete /x' }])
     expect(refusal(e('sdn_privilege', 403, { detail: 'Run: scripts/x', command: 'scripts/x' }))).toEqual([{ code: 'sdn_privilege', text: 'Run: scripts/x' }])
-    expect(['locked', 'sdn_config_off', 'sdn_privilege'].map((c) => outcomeOf(e(c, 409)))).toEqual(['no', 'no', 'no'])
+    expect(['locked', 'sdn_config_off', 'sdn_privilege', 'no_own_token'].map((c) => outcomeOf(e(c, 409)))).toEqual(['no', 'no', 'no', 'no'])
+    expect([wordOf('no_own_token'), refusal(e('no_own_token', 409, {}))]).toEqual(['Overvisor\'s own token needed', [{ code: 'no_own_token', text: 'Held.' }]])
     expect(outcomeOf(e('lock_unknown', 504))).toBe('no') // nothing was changed: only the lock is not known
     expect(outcomeOf(e('write_uncertain', 504))).toBe('unknown')
   })

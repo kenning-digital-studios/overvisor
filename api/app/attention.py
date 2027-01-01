@@ -263,8 +263,11 @@ def _storage(cid: str, summary: dict, resources: list[dict], cfg: Any) -> Part:
 # ---- the slow sources ----
 
 def judge_backups(cid: str, data: dict, fresh: dict, now: float) -> Part:
-    """Out of the Backups page's answer (`data`) and its judgement (`fresh`)."""
-    if not fresh["known"]:
+    """Out of the Backups page's answer (`data`) and its judgement (`fresh`). Where each person signs in to Proxmox (`unread` is there) it was read without
+    anybody's sign-in, so only what is on the backup servers of site.json: a guest that is fine there is fine, whatever was not read."""
+    own, guests = "unread" in data, [g for g in data["guests"] if not g.get("template")]
+    skipped = list(dict.fromkeys(x["storage"] for x in (*data["unread"], *data["errors"]))) if own else []
+    if not fresh["known"] and not skipped and (guests or not own):
         return Part(unread=clean(fresh.get("why"), 400) or "The backups could not be read")
     items, late = [], fresh["stale"]
     failed = [g for g in data["guests"] if (g.get("last") or {}).get("verified") == "failed"]
@@ -279,7 +282,9 @@ def judge_backups(cid: str, data: dict, fresh: dict, now: float) -> Part:
     if failed:
         times = [t for g in failed if (t := past(g["last"].get("ctime"), now))]
         row("unverified", failed, "The verification of the newest backup failed" + (f" for {len(failed)} guests" if len(failed) > 1 else ""), min(times, default=None))
-    errors = [f"{e.get('storage')}: {e.get('error')}" for e in data["errors"]]
+    errors = [] if own else [f"{e.get('storage')}: {e.get('error')}" for e in data["errors"]]
+    if own and (n := len([g for g in guests if g.get("unknown") or not fresh["known"]])):
+        errors.append(f"{n} guest{' has' if n == 1 else 's have'} no current backup on what was read. Not read here: {some(skipped)}")
     if not data["jobs_known"]:
         errors.append(data.get("jobs_why") or "The backup jobs could not be read")
     return Part(items, reasons(errors))

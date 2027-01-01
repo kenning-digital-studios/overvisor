@@ -25,7 +25,8 @@
 - `access` is optional: `{"view": ["<group>", ...], "admin": ["<group>", ...]}`, who may see and who may change this cluster. Without it the two global groups
   decide. The global admin group is admin on every cluster (`Roles` below; "Roles per cluster" in api/README.md).
 - `person_signin` is optional: the name of an OpenID realm of this Proxmox cluster, through which each person signs in with their own account (app/personpve.py). The realm must
-  use the provider that Overvisor uses. `person_signin_hours` (1 to 12, default 8): how long such a sign-in lasts. Every change is then made with it (app/pve_ops.py).
+  use the provider that Overvisor uses. `person_signin_hours` (1 to 12, default 8): how long such a sign-in lasts. Every change is then made with it (app/pve_ops.py),
+  and the ops token may be left out: only the undo of a firewall change and the lock on SDN need it.
 - Unknown keys are refused (a typo must not silently drop a setting). Any error stops the process at start, like
   every other setting (app/config.py), and never prints a token.
 
@@ -296,7 +297,7 @@ def parse_registry(raw: str) -> list[ClusterEntry]:
         for key in ("node_config", "sdn_config"):
             if type(e.get(key, False)) is not bool:
                 raise ConfigError(f"clusters.json: {cid}: {key} must be true or false")
-            if e.get(key) and oid is None:
+            if e.get(key) and oid is None and "person_signin" not in e:  # there each change goes out with the person's own account
                 raise ConfigError(f"clusters.json: {cid}: {key} needs an ops token (ops_token_id and ops_token_file)")
         realm, hours = e.get("person_signin"), e.get("person_signin_hours", 8)
         if "person_signin" in e and (not isinstance(realm, str) or not REALM_RE.fullmatch(realm) or realm in ("pam", "pve")):

@@ -90,6 +90,26 @@ export function SigninQuestion() {
   return asked && <Question asked={asked} last={last} />
 }
 
+/** In place of what was not read for want of the sign-in: the button and how it goes. `error`: the refusal, which can name another cluster. */
+export function SigninHere({ cid, error = null }) {
+  const { list } = useClusters()
+  const at = error ? clusterAsked({ cid, body: error.body }, list) : cid
+  const { account, flow } = useSignin(at)
+  if (account?.signedIn) return null
+  return <span data-testid="signin-here" className="inline-flex flex-wrap items-center gap-2"><Buttons cid={at} flow={flow} small /><Says account={account} flow={flow} className="text-xs" /></span>
+}
+
+/** The backup storages that were not read for this person, or not whole: a line for each, and one button where the sign-in helps. @param {{ unread?: import('../lib/backups').Unread[]|null, cid: string }} p */
+export function UnreadBackups({ unread, cid }) {
+  if (!unread?.length) return null
+  return (
+    <div data-testid="backups-unread" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-800 ring-1 ring-inset ring-slate-300 dark:bg-white/5 dark:text-slate-200 dark:ring-white/15">
+      <ul className={`min-w-0 ${wrap}`}>{unread.map((u) => <li key={u.storage} data-state={u.state}>{u.text}</li>)}</ul>
+      {unread.some((u) => u.state === 'sign_in') && <SigninHere cid={cid} />}
+    </div>
+  )
+}
+
 /** At a job that waits for the sign-in of the person who looks at it. */
 export function JobSignin({ job, cid, className = '' }) {
   const waits = job.own && job.waits

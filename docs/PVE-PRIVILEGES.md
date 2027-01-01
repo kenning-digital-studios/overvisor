@@ -57,25 +57,38 @@ A role on a path grants all of its privileges there, so the token's effective li
 ## A person's own sign-in
 
 Optional ([INSTALL.md](INSTALL.md) "Each person's own sign-in to Proxmox"). **Overvisor's tokens need no new privilege**: the API begins and ends the
-sign-in without a token, and reads the person's rights (`GET /access/permissions`) and renews with the person's own ticket. The people get theirs through a
-group `<group id>-<realm>`, with the same roles on the same paths as `overvisor-ops@pve`, and nothing more.
+sign-in without a token, and reads the person's rights (`GET /access/permissions`) and renews with the person's own ticket. The write token asks for its own
+rights the same way before a change of the cluster's firewall or of SDN; that needs no privilege. The people get theirs through a
+group `<group id>-<realm>`, with the same roles on the same paths as `overvisor-ops@pve` has (or had, before you took them away), and nothing more.
 
 On such a cluster every change and console uses **the person's ticket**, not the write token. Where this file says that a change uses the "ops" token, the
 same privilege is then checked for the person.
 
+Everywhere below, a read or write of the "ops" token is made with the person's ticket on such a cluster, except for the two rows marked "token" here.
+
 ### What the write token still needs on such a cluster
 
-**Do not take the others away yet.** The token keeps every privilege in this file. Cutting it down is a later version; until then you also need them to go back.
-This table only says what it is still used for.
+| Call | Sent with | Privilege | ACL path |
+|---|---|---|---|
+| taking back a firewall change that locked a node out | **token** | Sys.Modify | `/` |
+| releasing SDN's lock (only with `sdn_config`) | **token** | SDN.Allocate | `/sdn` |
+| what backups hold, outside a connected backup server | the person's ticket | VM.Backup; Datastore.AllocateSpace | `/vms/{vmid}`; `/storage/<backup storage>` |
+| the configuration inside a backup, before a container is restored | the person's ticket | VM.Backup; Datastore.AllocateSpace | `/vms/{vmid}`; `/storage/<backup storage>` |
+| the check before a migration | the person's ticket | VM.Migrate | `/vms/{vmid}` |
+| can a node reach the other cluster (before a move) | the person's ticket | Sys.AccessNetwork | `/nodes/{node}` |
+| backups on a connected backup server | the backup server's read-only token | [PBS-PRIVILEGES.md](PBS-PRIVILEGES.md) | on that server |
+| `target-endpoint` of a move | the target's incoming token | its own roles ("Moving a VM to another cluster") | on the target |
 
-| Still sent with the write token | Privilege | ACL path |
-|---|---|---|
-| (a) taking back a firewall change that locked a node out | Sys.Modify | `/` |
-| (a) releasing SDN's lock (only with `OvervisorSdn`) | SDN.Allocate | `/sdn` |
-| (b) what backups hold | VM.Backup; Datastore.AllocateSpace | `/vms/{vmid}`; `/storage/<backup storage>` |
-| (b) the check before a migration | VM.Migrate | `/vms/{vmid}` |
-| (b) can a node reach the other cluster (before a move) | Sys.AccessNetwork | `/nodes/{node}` |
-| (c) `target-endpoint` of a move | not the write token: the target's incoming token, with its own roles ("Moving a VM to another cluster") | on the target |
+So the token needs **no** privilege where you change no firewall and no SDN, and can be deleted. Where you do, it needs only this, set up by hand
+([INSTALL.md](INSTALL.md) "Take the shared token's rights away"):
+
+| Role | Privileges | Path | Propagate | When |
+|---|---|---|---|---|
+| `OvervisorUndo` | Sys.Modify | `/` | no | firewall changes |
+| `OvervisorSdn` | SDN.Allocate | `/sdn` | yes | `sdn_config` |
+
+`Sys.Modify` on `/` also allows everything in "What `OvervisorCluster` on `/` also allows" below, apart from what needs Sys.Console. The token scripts give all
+their roles back when they are run again.
 
 ## ACT-01 routes
 
@@ -621,6 +634,9 @@ apidoc, those are, besides HA, maintenance mode and SMART:
 
 - Sys.Modify on `/`: `PUT /cluster/options` (datacenter options), `PUT /nodes/{node}/config` (node description, wake-on-LAN,
   ACME domains), `POST /cluster/backup` (backup jobs), `PUT /cluster/firewall/options`, vzdump `bwlimit`/`ionice`/`performance`.
+- Also Sys.Modify on `/`, whichever node the call names: metric servers, ACME plugins, node maintenance, **initialising disks and creating or destroying ZFS,
+  LVM and directory storage** (`/nodes/{node}/disks/…`), and **Ceph** services, OSDs, file systems and pools (`/nodes/{node}/ceph/…`, `/cluster/ceph/…`).
+  Notification targets need Mapping.Modify on `/mapping/notifications` too.
 - Not allowed, because they check `/nodes/{node}` or `/access`: node shell (`termproxy`, `vncshell`: Sys.Console on
   `/nodes/{node}`), node network, DNS, time, services and apt (Sys.Modify on `/nodes/{node}`: only with `OvervisorNode`, next section), roles, users and ACLs.
 
