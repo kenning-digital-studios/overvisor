@@ -4,7 +4,7 @@
 // standard-repos), each Proxmox warning on the entry it belongs to. Amber and rose are Proxmox's own judgement (a
 // warning or a file error it emitted). Compact; no tooltips; no explanatory text.
 import { moreText, repoRows } from '../lib/nodeRepos'
-import { muted } from './ui'
+import { focusRing, muted } from './ui'
 
 const COLUMNS = ['Origin', 'Types', 'URI', 'Suites', 'Components', 'Enabled', 'File', 'Warning']
 const dash = <span className={muted}>—</span>
@@ -25,7 +25,7 @@ export default function NodeRepos({ repositories }) {
   const rows = repoRows(repositories)
   if (!rows.length) return <p className={`text-sm ${muted}`}>No repositories configured.</p>
   return (
-    <div className="overflow-x-auto" data-scroll-region="x">
+    <div className={`overflow-x-auto ${focusRing}`} data-scroll-region="x" role="region" aria-label="Repositories table" tabIndex={0}>
       <table className="w-full text-left text-sm" data-testid="node-repos">
         <thead className={`text-xs uppercase ${muted}`}>
           <tr>{COLUMNS.map((c) => <th key={c} scope="col" className="whitespace-nowrap py-1 pr-3 font-medium last:pr-0">{c}</th>)}</tr>

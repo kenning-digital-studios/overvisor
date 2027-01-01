@@ -67,6 +67,11 @@ class Cache:
         for k in [k for k, e in self._entries.items() if e.expires <= self._clock()]:
             del self._entries[k]
 
+    def keep_newest(self, n: int, prefix: str) -> None:
+        """Of the keys with this prefix at most n stay; those that were stored first go."""
+        for k in [k for k in self._entries if k.startswith(prefix)][:-n]:
+            del self._entries[k]
+
     def peek(self, key: str) -> Entry | None:
         return self._entries.get(key)
 

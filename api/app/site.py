@@ -14,6 +14,7 @@ mounted read-only); deploy/examples/site.json is a complete example, docs/CONFIG
      "backup_locations": [{"name": "Offsite", "storages": ["pbs-a", "pbs-b"]}],        optional
      "backup_servers": [{"id": "pbs-a", "name": "Backup server A", …}],               optional (parse_backup_servers)
      "primary_ip": {"skip_interfaces": ["docker*"], "skip_ranges": ["172.17.0.0/16"]}, optional
+     "group_names": {"<group as in the token>": "Lab viewers"},                        optional, for display only
      "deploy": {"default_template": 901}}                                              optional
 
 `source_url` is where users of this deployment get the source of the version it runs: AGPL-3.0 section 13 requires a
@@ -45,7 +46,7 @@ LOCATION_RE = re.compile(r"^[^\x00-\x1f<>]{1,63}\Z")
 COLORS = ("red", "amber", "green", "violet", "blue", "neutral")
 URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._~/{}@:+%-]*)?\Z")
 KEYS = {"name", "source_url", "timezone", "tags", "sign_in", "origin", "alerts_url", "backup_locations", "backup_servers",
-        "primary_ip", "deploy"}
+        "primary_ip", "deploy", "group_names"}
 # BKP-02: a Proxmox Backup Server. The ids are PBS's own (SAFE_ID_REGEX, DATASTORE_SCHEMA in Proxmox's pbs-api-types).
 SERVER_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}\Z")
 PBS_ID = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
@@ -55,6 +56,8 @@ PBS_TOKEN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+![A-Za-z0-9._-]+\
 PBS_PORT = 8007
 SERVER_KEYS = {"id", "name", "endpoint", "tls_name", "cert", "token_id", "token_file", "addresses", "labels"}
 SERVER_OPTIONAL = {"addresses", "labels"}
+GUID_RE = re.compile(r"^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\Z")
+GROUP_NAMES = 200  # at most so many, and each so long
 SIGN_IN = ("tenant_id", "client_id", "view_group", "admin_group")
 # Interfaces and ranges that are never "the VM's address", whatever the site: container bridges, VPN tunnels, Docker's
 # default address pools. site.json's primary_ip replaces either list.
@@ -106,6 +109,11 @@ class Site:
     skip_interfaces: tuple[str, ...] = SKIP_INTERFACES
     skip_ranges: tuple[str, ...] = SKIP_RANGES
     default_template: int | None = None
+    group_names: dict[str, str] = field(default_factory=dict)
+
+    def group_name(self, group: str) -> str | None:
+        """What a group is called on a page, or None. Never for a decision: two groups can have one name."""
+        return self.group_names.get(_group_key(group))
 
     def source(self, version: str = "", ref: str = "") -> str:
         """source_url for the running build. A build without a commit stamp drops everything from {ref} on."""
@@ -122,6 +130,22 @@ class Site:
                          "colors": dict(t.colors)},
                 "primary_ip": {"skip_interfaces": list(self.skip_interfaces), "skip_ranges": list(self.skip_ranges)},
                 "deploy": {"default_template": self.default_template}}
+
+
+def _group_key(group: str) -> str:
+    return group.lower() if GUID_RE.fullmatch(group) else group  # capitals do not count in Entra's object ids
+
+
+def _group_names(v) -> dict[str, str]:
+    from .attention import clean  # it imports what imports this module
+    if not isinstance(v, dict) or len(v) > GROUP_NAMES:
+        raise SiteError(f"site.json: group_names must be an object with at most {GROUP_NAMES} groups")
+    out = {_group_key(group): clean(name, GROUP_NAMES) for group, name in v.items()}
+    if not all(out.values()) or not all(0 < len(group) <= GROUP_NAMES for group in out):
+        raise SiteError("site.json: group_names: each is a group, as the token names it, with a name in plain text")
+    if len(out) != len(v):
+        raise SiteError("site.json: group_names: one group is there twice")
+    return out
 
 
 def _object(v, what: str, allowed: set[str]) -> dict:
@@ -296,7 +320,8 @@ def parse_site(raw: str) -> Site:
     if tpl is not None and (not isinstance(tpl, int) or isinstance(tpl, bool) or not 100 <= tpl <= 999_999_999):
         raise SiteError("site.json: deploy.default_template must be a VM id or null")
     return Site(name=name, source_url=source_url, timezone=zone, tags=_tags(d["tags"]), sign_in=dict(sign_in), origin=origin, alerts_url=alerts,
-                backup_locations=tuple(locations), backup_servers=parse_backup_servers(d.get("backup_servers", [])), skip_interfaces=ifaces, skip_ranges=ranges, default_template=tpl)
+                backup_locations=tuple(locations), backup_servers=parse_backup_servers(d.get("backup_servers", [])), skip_interfaces=ifaces, skip_ranges=ranges, default_template=tpl,
+                group_names=_group_names(d.get("group_names", {})))
 
 
 def load_site(path: str) -> Site:

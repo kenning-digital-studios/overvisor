@@ -49,25 +49,26 @@ const tooltipProps = {
 /**
  * CPU, memory, disk and network from the RRD series. 24 h and 7 d are not in the example data (a live cluster has them).
  * UI-06: `subject` is what the series are for, "guest" (the VM page), "container" or "node" (the node page).
+ * `none`: what an empty chart says, where that is known.
  */
-export default function VmCharts({ rrd, compact = false, subject = 'guest' }) {
+export default function VmCharts({ rrd, compact = false, subject = 'guest', none }) {
   const dark = useIsDark()
   if (!rrd || !rrd.length) {
     if (compact) {
-      const fit = subject === 'container' ? { className: 'min-h-0' } : {}
+      const fit = { className: 'min-h-0' }
       return (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {['CPU', 'Memory', 'Disk I/O', 'Network'].map((t) => (
-            <ChartCard key={t} title={t} compact><NotInData {...fit} /></ChartCard>
+            <ChartCard key={t} title={t} compact><NotInData {...fit}>{none}</NotInData></ChartCard>
           ))}
-          <PressureLine subject={subject} line={null} chart={<ChartCard title="Pressure" compact><NotInData {...fit} /></ChartCard>} />
+          <PressureLine subject={subject} line={none ?? null} chart={<ChartCard title="Pressure" compact><NotInData {...fit}>{none}</NotInData></ChartCard>} />
         </div>
       )
     }
     return (
       <div className="grid gap-4 md:grid-cols-2">
         {['CPU', 'Memory', 'Disk I/O', 'Network', 'Pressure'].map((t) => (
-          <ChartCard key={t} title={t}><NotInData /></ChartCard>
+          <ChartCard key={t} title={t}><NotInData>{none}</NotInData></ChartCard>
         ))}
       </div>
     )

@@ -118,7 +118,7 @@ def test_every_call_in_pve_ops_goes_through_the_audited_wrapper():
 def test_personpve_calls_four_fixed_paths():
     """Each person's own sign-in: the only calls with a person's ticket. None of them changes a guest, a node or a setting."""
     src = (API / "app" / "personpve.py").read_text()
-    assert sorted(re.findall(r"client\.call\((\"\w+\", \w+)", src)) == ['"GET", PERMISSIONS', '"GET", PERMISSIONS', '"POST", AUTH_URL', '"POST", LOGIN', '"POST", TICKET'] and src.count("client.call(") == 5
+    assert sorted(re.findall(r"client\.call\((\"\w+\", \w+)", src)) == ['"GET", PERMISSIONS', '"GET", PERMISSIONS', '"GET", PERMISSIONS', '"POST", AUTH_URL', '"POST", LOGIN', '"POST", TICKET'] and src.count("client.call(") == 6
     from app import personpve
     assert (personpve.AUTH_URL, personpve.LOGIN, personpve.TICKET, personpve.PERMISSIONS) == ("/access/openid/auth-url", "/access/openid/login", "/access/ticket", "/access/permissions")
     assert "PveClient" not in src and "PveOpsClient" not in src and "read_token" not in src
@@ -219,7 +219,7 @@ def test_the_routes_are_exactly_the_fixed_list(settings):
         # OIDC-01: ends our session and the provider's
         "/api/v1/sign-out",
         # each person's own sign-in to Proxmox (app/personpve.py); the callback is a root route
-        "/api/v1/pve-signin", "/api/v1/pve-signin/callback",
+        "/api/v1/pve-signin", "/api/v1/pve-signin/may", "/api/v1/pve-signin/callback",
         # a fresh sign-in before risky changes (app/freshsignin.py), root routes
         "/api/v1/fresh-signin", "/api/v1/fresh-signin/callback",
         # TIER-01: "Held after failure" (tierguard's holds, from the HA comments)

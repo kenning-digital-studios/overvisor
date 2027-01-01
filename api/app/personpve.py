@@ -4,6 +4,7 @@
     GET    /api/v1/clusters/{cid}/pve-signin     is this person signed in there, as whom, until when, with which rights
     POST   /api/v1/clusters/{cid}/pve-signin     begins: the provider's address, for the browser to go to
     DELETE /api/v1/clusters/{cid}/pve-signin     forgets the ticket
+    GET    /api/v1/clusters/{cid}/pve-signin/may which privileges that person has on one guest, storage or node, or on the cluster
     GET    /api/v1/pve-signin/callback           (root) the provider sends the browser back here
 
 Proxmox's ticket and its CSRF token stay in this process's memory, by issuer, person and cluster: in no answer, log or audit line, error or file.
@@ -26,7 +27,7 @@ import ssl
 import time
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import httpx
@@ -36,6 +37,7 @@ from pydantic import BaseModel, ConfigDict
 
 from .audit import AuditError, AuditRecord, Auditor
 from .auth import Identity, Person, https_url
+from .cache import Cache, Result
 from .clusters import ClusterEntry, Roles
 from .config import Settings, tls_context
 from .pve import current_stats
@@ -54,6 +56,8 @@ BEGUN_SECONDS = 300
 BEGUN_EACH, BEGUN_ALL = 5, 200
 RENEW_AFTER = 3600
 TICKET_LIFE = 7200 - 60  # Proxmox's 2 hours, less a minute for clocks that differ
+MAY_SECONDS = 60  # what a person may do on one path is kept so long, for that sign-in
+MAY_KEPT = 200  # answers of one cluster, for all its persons
 RENEW_AGAIN = 60  # after a renewal that got no answer
 PROBLEM_SECONDS = 3600
 CHANGED = "The groups or the role of this account have changed since this was started, so nothing more was sent"
@@ -285,6 +289,7 @@ class SignIns:
         self._problems: dict[tuple[str, str, str], tuple[str, float]] = {}
         self._store = StateStore(settings.state_dir, wall)
         self.limit = RateLimit(settings.writes_per_minute, clock=clock)
+        self._allowed = Cache(stale_seconds=0, clock=clock, wall=wall)  # by cluster, sign-in and path
 
     def add(self, entry: ClusterEntry, auditor: Auditor) -> None:
         if entry.person_signin:
@@ -419,6 +424,27 @@ class SignIns:
         except NoAnswer:
             pass
         return None
+
+    async def allowed(self, a: Asking, path: str) -> Result | None:
+        """The privileges that this person has on one path, for the page's buttons; None: not known. Proxmox's value of a privilege says only whether it holds
+        below the path too, so one with 0 is there as well. Nothing is decided by this: Proxmox judges every change itself."""
+        async def read() -> list[str]:
+            t = await self.asked(a)
+            try:
+                data, _ = await self._places[a.cluster].client.call("GET", PERMISSIONS, {"path": path}, ticket=t.value)
+            except Refused as e:
+                raise (self.ended(t) if e.status == 401 else NoAnswer("refused")) from None
+            given = data.get(path, {}) if isinstance(data, dict) else None
+            if not isinstance(given, dict):
+                raise NoAnswer("the answer is not a list of rights")
+            return sorted(p for p, below in given.items() if below is not None)
+        self._allowed.drop_expired()
+        try:
+            return await self._allowed.get(f"{a.cluster} {a.signin} {path}", MAY_SECONDS, read)
+        except (NoAnswer, PersonRefused):
+            return None
+        finally:
+            self._allowed.keep_newest(MAY_KEPT, f"{a.cluster} ")
 
     def ended(self, t: Ticket) -> PersonRefused:
         """Proxmox answered 401 to it."""
@@ -653,8 +679,8 @@ class BeginBody(BaseModel):
     back: Any = None  # anything but a page of this cluster is its first page
 
 
-def register(app: FastAPI, signins: SignIns, entry: ClusterEntry, origin: str, wall: Callable[[], float]) -> None:
-    """The three routes of one cluster. Whoever has a role on it has them; app/main.py's ClusterRoute has seen to that."""
+def register(app: FastAPI, signins: SignIns, entry: ClusterEntry, origin: str, wall: Callable[[], float], path_of: Callable[[str], Awaitable[str]]) -> None:
+    """The routes of one cluster. `path_of`: the checked path in Proxmox's rights for what `may` is asked about. Whoever has a role on it has them; app/main.py's ClusterRoute has seen to that."""
 
     async def signin_gate(request: Request) -> Identity:
         who = request.state.identity
@@ -675,6 +701,13 @@ def register(app: FastAPI, signins: SignIns, entry: ClusterEntry, origin: str, w
     @app.get("/api/v1/pve-signin")
     async def pve_signin(request: Request):
         return await state(request.state.identity)
+
+    @app.get("/api/v1/pve-signin/may")
+    async def pve_signin_may(request: Request, on: str):
+        path = await path_of(on)
+        asking = await signins.asking(request.state.identity, entry.id) if entry.person_signin and path else None
+        got = await signins.allowed(asking, path) if asking is not None else None
+        return {"data": None if got is None else {"path": path, "privileges": got.value}, "fetched_at": wall() if got is None else got.fetched_at, "stale": False}
 
     @app.post("/api/v1/pve-signin")
     async def pve_signin_begin(body: BeginBody, who: Identity = Depends(signin_gate)):

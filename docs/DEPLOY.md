@@ -368,7 +368,7 @@ is in §21.1.
 | `--app-host user@…` or `local` | `-DockerHost` | the Docker host |
 | `--dry-run` | `-DryRun` | check and print, change nothing |
 | `--standalone` | `-Standalone` | the node is not in a cluster |
-| `--secret-store file` (default) or `onepassword` | `-SecretStore File`, `OnePassword` | also keep the secret in a 1Password vault (`--vault`, `-Vault`; needs `op`) |
+| `--secret-store file` (default) or `onepassword` | `-SecretStore File`, `OnePassword` | also keep the secret in a 1Password vault (`--vault`, `-Vault`; needs `op`). `overvisor-token.sh` calls `op` once in a first run and once in a later check; replacing a token takes two or three calls. A first run does not look for an older item: archive one with the same title first, else there are two and the next run stops |
 | `--base-dir`, `--app-dir` | `-BaseDir`, `-AppDir` | default `/etc/overvisor`, `/opt/overvisor` |
 | `--default-cluster`, `--default-cluster-uuid` | `-DefaultCluster`, `-DefaultClusterUuid` | only for the early layout: the cluster whose files are directly in `/etc/overvisor/pve` |
 

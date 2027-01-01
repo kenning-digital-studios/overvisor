@@ -7,8 +7,10 @@
 // The fresh sign-in to Overvisor before a risky change (freshsignin.example.json) goes to the same provider: /__mock/freshsignin?mode=fresh|acrs|unusable, and how it ends:
 // &fail=<one of callback.failures>, &refuse=<one of post>, &hold=1, &all=1: every change is risky.
 // &backups=not_read|nothing_read&then=part|whole: the answers about backups before and after the sign-in (personpve.backups.example.json); the checks before a move then need it too.
+// &may=few|all|none|failed|slow: what the account may do on one object (GET …/pve-signin/may, cln.example.json); `few` are the example's own privileges. `all` without it.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { NEEDS } from '../src/lib/may.js'
 
 export const HOSTILE = '<img src=x onerror="window.hit=1"> \u202Egnp.exe'
 const FAULTS = {
@@ -22,6 +24,19 @@ export function createPersonPve({ root, port, fetchedAt }) {
   const CHANGES = JSON.parse(readFileSync(join(root, 'api/tests/personpve.changes.example.json'), 'utf8'))
   const BACKUPS = JSON.parse(readFileSync(join(root, 'api/tests/personpve.backups.example.json'), 'utf8'))
   const FRESH = JSON.parse(readFileSync(join(root, 'api/tests/freshsignin.example.json'), 'utf8'))
+  const MAY = JSON.parse(readFileSync(join(root, 'api/tests/cln.example.json'), 'utf8')).may
+  const KINDS = { vms: 'guest', storage: 'storage', nodes: 'node', cluster: 'cluster' }
+  const ALL = [...new Set(Object.values(NEEDS).flatMap((t) => Object.values(t)).flatMap((n) => n ?? []).flatMap((p) => p.split('|')))]
+  /** What the account may do on one object, or how the API says that it is not known. */
+  function may(S, url) {
+    const p = st(S), on = url.searchParams.get('on') ?? ''
+    if (!/^(?:vms\/\d+|storage\/[\w.-]+|nodes\/[\w-]+|cluster)$/.test(on)) return { status: 400, body: MAY.wrong_form }
+    if (p.may === 'failed') return { status: 502, body: { error: 'pve_error' } }
+    if (!p.name.startsWith('signed_in')) return { status: 200, body: { ...MAY.not_signed_in, fetched_at: fetchedAt() } }
+    const example = MAY[KINDS[on.split('/')[0]]]
+    const privileges = p.may === 'few' ? example.data.privileges : p.may === 'none' ? [] : ALL
+    return { status: 200, body: { ...example, data: { path: on === 'cluster' ? '/' : `/${on}`, privileges }, fetched_at: fetchedAt() }, wait: p.may === 'slow' ? 60_000 : 0 }
+  }
   const under = new Map() // state -> { S, back }
   const st = (S) => (S.personPve ??= { name: 'off', until: 8 * 3600 })
 
@@ -128,6 +143,7 @@ export function createPersonPve({ root, port, fetchedAt }) {
       waits.chains[0].status = 'skipped'
       return { status: 200, body: { job: waits.id, skipped: 1 } }
     }
+    if (/^\/api\/v1\/clusters\/[a-z][a-z0-9-]{1,30}\/pve-signin\/may$/.test(url.pathname) && req.method === 'GET') return may(S, url)
     const cid = /^\/api\/v1\/clusters\/([a-z][a-z0-9-]{1,30})\/pve-signin$/.exec(url.pathname)?.[1]
     if (!cid) return undefined
     const p = st(S)
@@ -161,7 +177,7 @@ export function createPersonPve({ root, port, fetchedAt }) {
       S.jobs.set(job.id, job)
     }
     become(S, name, Number(query.get('until') ?? 8 * 3600))
-    return Object.assign(st(S), { wait: Number(query.get('wait') ?? 0), refuse: query.get('refuse'), scheme: query.get('scheme'), deny: query.has('deny'), hold: query.has('hold'), forbid: query.has('forbid'), changes: query.has('changes'), backups: query.get('backups'), then: query.get('then') ?? 'whole', job, tried: [] })
+    return Object.assign(st(S), { wait: Number(query.get('wait') ?? 0), refuse: query.get('refuse'), scheme: query.get('scheme'), deny: query.has('deny'), hold: query.has('hold'), forbid: query.has('forbid'), changes: query.has('changes'), backups: query.get('backups'), may: query.get('may') ?? 'all', then: query.get('then') ?? 'whole', job, tried: [] })
   }
   return { backups, freshHook, handle, hook, overview, provider, refused, stale }
 }

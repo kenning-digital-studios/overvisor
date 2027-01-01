@@ -153,6 +153,10 @@ class PbsReader:
         self._cache = Cache(clock=clock, wall=wall)
         self._failed: dict[str, tuple[float, PbsError]] = {}  # what failed -> not asked again before
 
+    def forget_snapshots(self) -> None:
+        """A backup was made: every list of snapshots from before is old, whatever its mark."""
+        self._cache.invalidate(lambda key: "/snapshots?" in key)
+
     async def read(self, path: str, understand: Callable[[Any], Any], *, ns: str = "", ttl: float = TTL, mark: str = "") -> Result:
         """The answer as `understand` makes it (which raises PbsError when it cannot), cached. `mark`: another mark is a new
         read even within `ttl`. Each mark has its own entry: one place can be a copy for one cluster and not for another."""

@@ -176,7 +176,7 @@ passes without a `/pool` ACL. Whether Proxmox then checks anything more to put t
 
 | Overvisor route | Proxmox call | Token | Privilege (apidoc / qemu-server) | Path |
 |---|---|---|---|---|
-| `POST /vms/{node}/{vmid}/convert-to-vm` | `PUT nodes/{node}/qemu/{vmid}/config` with `delete=template`, `tags` (or `delete=template,tags`) and `digest` | ops | any one VM.Config.* to enter; `template` and `tags` are in qemu-server's `$generaloptions`, so per key VM.Config.Options (in OvervisorOps) | `/vms/{vmid}` |
+| `POST /vms/{node}/{vmid}/convert-to-vm` | `PUT nodes/{node}/qemu/{vmid}/config` with `delete=template`, `tags` (or `delete=template,tags`) and `digest` | ops | VM.Allocate for `template`, and VM.Config.Options for `tags` when they change (qemu-server 9.2.26; both in OvervisorOps) | `/vms/{vmid}` |
 | `POST /vms/{node}/{vmid}/convert-to-vm/plan` and the write's re-scan before the PUT | `GET nodes/{n}/qemu/{id}/config` and `GET nodes/{n}/lxc/{id}/config`, each with and without `current=1`, for **every** guest in the cluster (linked-clone scan) | read | VM.Audit on `/vms/{id}` for each guest (PVEAuditor on `/`) |  |
 | `POST /vms/{node}/{vmid}/template` on a `template-build` VM | `POST …/qemu/{vmid}/template`, then (a job step, after the task ended OK) `PUT …/qemu/{vmid}/config` `tags` + `digest` | ops | VM.Allocate; then VM.Config.Options | `/vms/{vmid}` |
 | Tag as template (re-review RR3: a template left with `template-build`) | the existing `PUT /vms/{node}/{vmid}/options` route: `PUT …/qemu/{vmid}/config` `tags` + `digest` | ops | VM.Config.Options | `/vms/{vmid}` |

@@ -13,6 +13,7 @@
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { lacksTitle } from '../lib/may'
 import { InlineReason } from './Gated'
 import Tooltip, { ActionTip } from './Tooltip'
 import { btnNeutral, ease, focusRing, muted } from './ui'
@@ -191,9 +192,9 @@ export default function Menu({ label, entries, icon: Icon, testid, tip, iconOnly
     const second = it.reason ?? it.sub ?? null
     const describedBy = [second ? `${base}-why` : null, it.effect ? `${base}-fx` : null].filter(Boolean).join(' ') || undefined
     return (
-      <button key={it.id} ref={(x) => { refs.current[idx] = x }} type="button" role="menuitem" tabIndex={-1}
+      <button key={it.id} ref={(x) => { refs.current[idx] = x }} type="button" role="menuitem" tabIndex={idx === 0 ? 0 : -1 /* one of them, so that the keyboard can scroll a long list */}
         aria-disabled={it.reason ? true : undefined} aria-labelledby={`${base}-l${it.hint ? ` ${base}-h` : ''}`} aria-describedby={describedBy}
-        data-testid={it.testid} data-item={it.id} {...(it.data ?? {})}
+        title={lacksTitle(it.reason)} data-testid={it.testid} data-item={it.id} {...(it.data ?? {})}
         onClick={() => choose(it)} onMouseEnter={(e) => e.currentTarget.focus({ preventScroll: true })}
         className={`${itemCls} ${it.danger && !it.reason ? 'text-rose-800 dark:text-rose-300' : ''}`}>
         {ItemIcon ? <ItemIcon aria-hidden="true" className="h-4 w-4 shrink-0 self-start mt-0.5 opacity-80" /> : null}
@@ -242,7 +243,7 @@ export default function Menu({ label, entries, icon: Icon, testid, tip, iconOnly
     <span className="relative inline-flex shrink-0">
       {split && (
         <Tooltip content={<ActionTip label={split.label} effect={split.effect} />}>
-          <button type="button" aria-label={split.label} aria-disabled={split.reason ? true : undefined} aria-describedby={split.reason ? splitWhyId : undefined} data-action={split.action} data-testid={split.testid}
+          <button type="button" aria-label={split.label} aria-disabled={split.reason ? true : undefined} aria-describedby={split.reason ? splitWhyId : undefined} title={lacksTitle(split.reason)} data-action={split.action} data-testid={split.testid}
             onClick={() => { if (!split.reason) split.onClick() }}
             className={`${btnNeutral} rounded-r-none border-r-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 ${split.danger && !split.reason ? 'text-rose-800 dark:text-rose-300' : ''}`}>
             {SplitIcon && <SplitIcon aria-hidden="true" className="h-4 w-4" />}<span>{split.label}</span>

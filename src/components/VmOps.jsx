@@ -11,6 +11,8 @@ import { trackTask } from '../lib/taskStore'
 import { toast } from '../lib/toasts'
 import { invalidate } from '../lib/invalidate'
 import { useAsync } from '../lib/useAsync'
+import { useMay } from '../lib/useMay'
+import { lacks } from '../lib/may'
 import { useMe } from '../lib/session'
 import { formatBytes } from '../lib/format'
 import { formatTimestamp } from '../lib/time'
@@ -68,9 +70,10 @@ export function VmHa({ vm, fleet, ctWhy = null }) {
   const rules = rulesFor(fleet.haRules, sid)
   const [dialog, setDialog] = useState(null)
   const nodes = fleet.nodes.filter((n) => n.status === 'online' && n.node !== (svc?.node ?? vm.node)).map((n) => n.node)
-  const canChange = ctWhy
   const panel = usePanel()
   const gate = useWriteGate()
+  const may = useMay(gate.allowed ? 'cluster' : null)
+  const canChange = ctWhy ?? lacks(may, 'cluster', 'ha')
   // UI-03: one visible reason for the whole row of HA buttons (each points at it), not one under each
   const shared = !gate.allowed ? gate.reason : canChange
   return (

@@ -86,12 +86,12 @@ export function DeviceTable({ rows, pending, actions = true, stack = !actions, t
   )
 }
 
-export default function HardwareTable({ vm, config, template, pending, onPanel, addMenu }) {
+export default function HardwareTable({ vm, config, template, pending, onPanel, addMenu, lacking = () => null }) {
   const gate = useWriteGate()
   const rows = useMemo(() => (config ? tableRows(config) : []), [config])
   if (!config) return <p className={`text-sm ${muted}`}>The VM configuration could not be read.</p>
   const pendingKeys = Object.keys(pending ?? {})
-  const why = template ? 'Template: hardware is read-only' : gate.allowed ? null : gate.reason
+  const why = (row) => (template ? 'Template: hardware is read-only' : gate.allowed ? lacking(`hw:${row.kind}`) : gate.reason)
   return (
     <section aria-label="Hardware" className="space-y-2" data-testid="hardware-tab">
       <div className="flex flex-wrap items-center gap-2">
@@ -102,8 +102,8 @@ export default function HardwareTable({ vm, config, template, pending, onPanel, 
         id: row.id, key: keyOf(row), type: typeOf(row), summary: row.summary, label: row.label, raw: row.raw,
         pending: pendingOf(row, pending ?? {}), status: rowStatus(row, config, pendingKeys),
         entries: row.raw ? [] : [
-          ...(rowEditable(row) ? [{ id: 'edit', label: 'Edit…', testid: 'row-edit', reason: why, onSelect: () => onPanel('hw-edit', row.id) }] : []),
-          ...rowActionList(row).map(([kind, label, testid, danger]) => ({ id: kind, label, testid, danger, reason: why, onSelect: () => onPanel(`hw-${kind}`, row.id) })),
+          ...(rowEditable(row) ? [{ id: 'edit', label: 'Edit…', testid: 'row-edit', reason: why(row), onSelect: () => onPanel('hw-edit', row.id) }] : []),
+          ...rowActionList(row).map(([kind, label, testid, danger]) => ({ id: kind, label, testid, danger, reason: why(row), onSelect: () => onPanel(`hw-${kind}`, row.id) })),
         ],
         note: row.raw && (
           <span className={`block text-xs ${muted}`} data-testid="hw-raw-device">

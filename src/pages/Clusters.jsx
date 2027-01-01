@@ -144,7 +144,7 @@ export default function Clusters() {
       <ul className="grid gap-4 lg:grid-cols-2" data-testid="cluster-cards" {...props}>
         {steady.map((c) => <ClusterCard key={c.id} c={c} levels={list?.levels.get(c.id)} />)}
       </ul>
-      <AccessTable rows={data.data} />
+      <AccessTable rows={data.data} names={data.group_names} />
     </div>
   )
 }

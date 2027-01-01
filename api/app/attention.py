@@ -241,9 +241,13 @@ def _storage(cid: str, summary: dict, resources: list[dict], cfg: Any) -> Part:
     rows = [r for r in resources if r.get("type") == "storage"]
     whole = lambda r: r.get("status") == "available" and number(r.get("disk")) and number(r.get("maxdisk"))  # noqa: E731
     everywhere = lambda r: bool(r.get("shared")) or r.get("plugintype") == "pbs"  # noqa: E731
+    name = lambda r: f"{r['storage']}" + ("" if everywhere(r) else f" on {r.get('node')}")  # noqa: E731
+    sized = {r["storage"] for r in rows if everywhere(r) and number(r.get("maxdisk")) and r["maxdisk"]}
+    hidden = {name(r) for r in rows if r.get("status") == "available" and not r.get("maxdisk") and r["storage"] not in sized
+              and (r.get("plugintype") == "pbs" or "backup" in str(r.get("content", "")).split(","))}  # the account of the storage may not see how large it is
     read = {r["storage"] for r in rows if whole(r) and everywhere(r)}  # a shared one counts as read when one node gave its size
     online = {r["node"] for r in resources if r.get("type") == "node" and r.get("status") == "online"}  # another node has a row of its own
-    bad = {f"{r['storage']}" + ("" if everywhere(r) else f" on {r.get('node')}") for r in rows
+    bad = {name(r) for r in rows
            if not whole(r) and not (r["storage"] in read if everywhere(r) else r.get("node") not in online)}
     here, shared = {(r["storage"], r.get("node")) for r in rows}, {r["storage"] for r in rows if everywhere(r)}
     for st in cfg if isinstance(cfg, list) else []:
@@ -252,8 +256,11 @@ def _storage(cid: str, summary: dict, resources: list[dict], cfg: Any) -> Part:
             continue
         gone = [n for n in online if (not only or n in only.split(",")) and (sid, n) not in here]
         bad |= {sid} if gone and (st.get("shared") or st.get("type") == "pbs") else {f"{sid} on {n}" for n in gone}
-    sizeless = {str(r["storage"]) for r in rows if whole(r) and not r["maxdisk"]}
+    bad -= hidden
+    sizeless = {str(r["storage"]) for r in rows if whole(r) and not r["maxdisk"] and r["storage"] not in sized and name(r) not in hidden}
     unread = [f"Could not be read: {some(sorted(bad))}"] if bad else []
+    if hidden:
+        unread.append(f"Size not known: {some(sorted(hidden))}")
     if not isinstance(cfg, list) or not cfg:
         unread.append("The list of the storages that are set up could not be read")
     return Part(items, reasons(unread) if rows else "No storage is listed",

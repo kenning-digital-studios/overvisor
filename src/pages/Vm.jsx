@@ -53,6 +53,7 @@ import { haStateOf } from '../lib/fleet'
 import { formatBytes, formatDuration, formatPct, splitTags } from '../lib/format'
 import { STATE_LABEL } from '../lib/health'
 import { fmtMiB, pendingChanges } from '../lib/hw'
+import { lacks } from '../lib/may'
 import { seeTask } from '../lib/taskStore'
 import { movedChip } from '../lib/moves'
 import { ADMIN_GROUP_NAME, adminNeed, seesCluster } from '../lib/clusters'
@@ -60,6 +61,7 @@ import { ctTaskWords, runningSince } from '../lib/tasks'
 import { formatTimestamp } from '../lib/time'
 import { usePanelRoute } from '../lib/usePanelRoute'
 import { useAsync } from '../lib/useAsync'
+import { useMay } from '../lib/useMay'
 import { usePersistentState } from '../lib/usePersistentState'
 import { usePolling } from '../lib/usePolling'
 import { ACTIONS, actionStates, parseDisks } from '../lib/vm'
@@ -179,6 +181,9 @@ export default function Vm() {
   const [dialog, setDialog] = useState(null)
   const [migrateTarget, setMigrateTarget] = useState('')
   const gate = useWriteGate()
+  // What this person's Proxmox account lacks for an action (lib/may.js). Only said at the buttons: a form that is open stays, with what was typed.
+  const may = useMay(gate.allowed && guest ? `vms/${vmid}` : null)
+  const lacking = (id) => lacks(may, guest?.type === 'lxc' ? 'ct' : 'vm', id)
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   // The side panel is in the URL (src/lib/usePanelRoute.js): deep links open it, Back closes it.
@@ -326,7 +331,7 @@ export default function Vm() {
     if (a?.id === 'console') { openConsoleRef.current?.(); return }
     if (!isVm) { if (a) actRef.current?.(a.id); return }  // LXC-01: as its menu does it, with the same reasons
     const st = a && actionStates({ status: detail.data?.status?.status ?? guest.status, template: !!guest.template, config: detail.data?.config ?? null, node: guest.node })[a.id]
-    if (a && a.confirm && !st.disabled) setDialog(a.id)
+    if (a && a.confirm && !st.disabled && !lacking(a.id)) setDialog(a.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [want, ready, gate.allowed])
 
@@ -389,8 +394,8 @@ export default function Vm() {
   // button is gated.
   const whyNot = (a) => (ctInfo ? ctWhy(a.id) : states[a.id].reason)
     ?? (a.id === 'console' && !IS_LIVE ? 'Prototype data: there is no VM to connect to' : null)
-    ?? (a.confirm && a.confirm !== 'dialog' && !gate.allowed ? gate.reason : null)
-  const extraWhy = (a) => (a.id === 'start' && gone && movedQ.data?.there !== false ? gone.text : null) ?? (a.confirm && a.confirm !== 'dialog' && !gate.allowed ? gate.reason : null)
+    ?? (a.confirm && a.confirm !== 'dialog' && !gate.allowed ? gate.reason : null) ?? lacking(a.id)
+  const extraWhy = (a) => (a.id === 'start' && gone && movedQ.data?.there !== false ? gone.text : null) ?? (a.confirm && a.confirm !== 'dialog' && !gate.allowed ? gate.reason : null) ?? lacking(a.id)
   // UI-07 review S1: once open, the panel stays until the person closes it. If the VM stops meanwhile it keeps the
   // reason and Connect again (gated by Console's own `running`); the console's reasons only stop it opening.
   // Re-review R1: and only on the guest it was opened for (the reset above closes it when the guest changes).
@@ -435,7 +440,7 @@ export default function Vm() {
   // ---- the header's menus ---------------------------------------------------------------------------------------
   const acts = kind === 'ct' ? CT_ACTIONS : ACTIONS
   const allPower = powerItems({ status: vm.status, template, config, node: guest.node }, extraWhy)
-  const power = kind === 'ct' ? ctPower(allPower, (id) => ctWhy(id) ?? writeReason) : allPower
+  const power = kind === 'ct' ? ctPower(allPower, (id) => ctWhy(id) ?? writeReason ?? lacking(id)) : allPower
   const likely = likelyPower(vm.status)
   const likelyAction = acts.find((a) => a.id === likely)
   const powerEntry = (p) => ({ id: p.id, label: `${p.label}${p.typed ? '…' : ''}`, icon: ICONS[p.id], effect: p.effect, reason: p.reason, danger: p.danger, testid: `power-${p.id}`, data: { 'data-action': p.id }, onSelect: () => act(p.id) })
@@ -444,14 +449,14 @@ export default function Vm() {
   const ciDrive = hasCloudinitDrive(config)
   const ctHint = { cpu: () => config.cores && `${config.cores} core${Number(config.cores) === 1 ? '' : 's'}`, memory: () => fmtMiB(Number(config.memory ?? 512)) }
   const editEntries = kind === 'ct' ? CT_EDIT_ITEMS.filter((e) => !template || e.id === 'options').map((e) => ({
-    id: e.id, label: `${e.label}…`, testid: `edit-${e.id}`, reason: ctEditWhy(e.id), hint: (config && ctHint[e.id]?.()) || undefined, onSelect: () => openPanel(e.id),
+    id: e.id, label: `${e.label}…`, testid: `edit-${e.id}`, reason: ctEditWhy(e.id) ?? lacking(e.id), hint: (config && ctHint[e.id]?.()) || undefined, onSelect: () => openPanel(e.id),
   })) : EDIT_ITEMS
     .filter((e) => (template ? e.id === 'options' : true))
     .filter((e) => e.id !== 'cloudinit' || ciDrive)
     .filter((e) => e.id !== 'ha' || IS_LIVE)
     .map((e) => ({
       id: e.id, label: `${e.label}…`, testid: `edit-${e.id}`,
-      reason: !config && e.id !== 'ha' ? (detail.loading ? 'Loading the VM configuration…' : 'The VM configuration could not be read') : null,
+      reason: !config && e.id !== 'ha' ? (detail.loading ? 'Loading the VM configuration…' : 'The VM configuration could not be read') : lacking(e.id),
       hint: e.id === 'cpu' && config ? `${(Number(config.sockets ?? 1) * Number(config.cores ?? 1))} vCPU` : e.id === 'memory' && config ? `${Math.round(Number(String(config.memory ?? 512).replace(/^current=/, '').split(',')[0]) / 1024 * 10) / 10} GiB` : undefined,
       onSelect: () => openPanel(e.id),
     }))
@@ -459,17 +464,17 @@ export default function Vm() {
   const addReasons = kind === 'ct' ? Object.fromEntries(CT_ADD_ITEMS.map((a) => [a.id, ctAddWhy(a)])) : addHardwareReasons(config, { node: guest.node, template, mappingsPci: mappings.data ?? null, gate: gate.allowed ? null : gate.reason, loading: detail.loading })
   // The reason shows under a disabled item too ("EFI disk needs OVMF"), not only in its tooltip.
   const addItems = kind === 'ct' ? CT_ADD_ITEMS : ADD_ITEMS
-  const addEntries = addItems.map((a) => ({ id: a.id, label: `${a.label}…`, testid: `add-${a.id}`, reason: addReasons[a.id], sub: gate.allowed ? addReasons[a.id] ?? undefined : undefined, onSelect: () => openPanel(a.panel) }))
+  const addEntries = addItems.map((a) => ({ id: a.id, label: `${a.label}…`, testid: `add-${a.id}`, reason: addReasons[a.id] ?? lacking(a.panel), sub: gate.allowed ? addReasons[a.id] ?? undefined : undefined, onSelect: () => openPanel(a.panel) }))
   const snapReason = ctWhy('snapshot') ?? writeReason
   const newest = newestSnapshots(snapshots ?? [], 5)
   const snapEntries = [
-    { id: 'take', label: 'Take snapshot…', icon: Camera, testid: 'snap-take', reason: snapReason, effect: acts.find((a) => a.id === 'snapshot').effect, onSelect: () => openPanel('snapshot') },
+    { id: 'take', label: 'Take snapshot…', icon: Camera, testid: 'snap-take', reason: snapReason ?? lacking('snapshot'), effect: acts.find((a) => a.id === 'snapshot').effect, onSelect: () => openPanel('snapshot') },
     ...(newest.length ? [{ separator: true }] : []),
     ...newest.map((s) => ({
       group: `${s.name}${s.snaptime ? ` · ${formatTimestamp(s.snaptime)}` : ''}`, testid: `snap-group-${s.name}`,
       items: [
-        { id: `rb-${s.name}`, label: 'Roll back…', icon: RotateCcw, testid: 'snap-rollback', reason: snapReason, data: { 'data-snap': s.name }, onSelect: () => openPanel('rollback', { snap: s.name }) },
-        { id: `del-${s.name}`, label: 'Delete…', icon: Trash2, danger: true, testid: 'snap-delete', reason: snapReason, data: { 'data-snap': s.name }, onSelect: () => openPanel('snapshot-delete', { snap: s.name }) },
+        { id: `rb-${s.name}`, label: 'Roll back…', icon: RotateCcw, testid: 'snap-rollback', reason: snapReason ?? lacking('rollback'), data: { 'data-snap': s.name }, onSelect: () => openPanel('rollback', { snap: s.name }) },
+        { id: `del-${s.name}`, label: 'Delete…', icon: Trash2, danger: true, testid: 'snap-delete', reason: snapReason ?? lacking('snapshot-delete'), data: { 'data-snap': s.name }, onSelect: () => openPanel('snapshot-delete', { snap: s.name }) },
       ],
     })),
     { separator: true },
@@ -478,31 +483,31 @@ export default function Vm() {
   const backupReason = ctWhy('backup') ?? writeReason
   const restoreWhy = ctInfo ? ctRestoreBlocked(ctInfo) : null
   const backupEntries = [
-    { id: 'now', label: 'Back up now…', icon: Archive, testid: 'backup-now', reason: backupReason, effect: acts.find((a) => a.id === 'backup').effect, onSelect: () => openPanel('backup') },
+    { id: 'now', label: 'Back up now…', icon: Archive, testid: 'backup-now', reason: backupReason ?? lacking('backup'), effect: acts.find((a) => a.id === 'backup').effect, onSelect: () => openPanel('backup') },
     { id: 'restore', label: 'Restore…', icon: RotateCcw, testid: 'backup-restore-open', reason: !IS_LIVE ? 'Prototype data: the example data have no backup list' : restoreWhy, onSelect: () => openPanel('restore') },
     { separator: true },
     { id: 'all', label: 'All backups…', testid: 'backup-all', onSelect: () => navigate(`/guests/${vmid}/backups`) },
   ]
   const delWhy = (ctInfo ? ctWhy('delete') : deleteReason(vm, config)) ?? writeReason
-  const cloneWhy = ctWhy('clone') ?? writeReason
+  const cloneWhy = ctWhy('clone') ?? writeReason ?? lacking('clone')
   const ctConvertWhy = ctWhy('convert') ?? writeReason
   const toVmWhy = convertToVmReason(vm) ?? writeReason
   const cloneA = { id: 'clone', label: 'Clone…', effect: template ? 'Creates a container from this template.' : 'Copies the container to a new one.' }
   const moreOwn = kind === 'ct' ? [
     ...(template ? [] : [{ id: 'clone', label: 'Clone…', icon: Copy, testid: 'ct-clone', reason: cloneWhy, effect: cloneA.effect, onSelect: () => openPanel('clone') }]),
     ...(IS_LIVE && !template ? [{ id: 'ha', label: 'High availability…', icon: Settings2, testid: 'ct-ha', onSelect: () => openPanel('ha') }] : []),
-    ...(template ? [] : [{ id: 'convert', label: 'Convert to template…', icon: LayoutTemplate, testid: 'ct-convert', reason: ctConvertWhy, effect: 'One-way: the container becomes a template.', onSelect: () => openPanel('convert') }, { separator: true }]),
-    { id: 'delete', label: template ? 'Delete template…' : 'Delete container…', icon: Trash2, danger: true, testid: 'vm-delete', reason: delWhy, effect: `Destroys the ${template ? 'template' : 'container'} and its volumes.`, onSelect: () => openPanel('delete') },
+    ...(template ? [] : [{ id: 'convert', label: 'Convert to template…', icon: LayoutTemplate, testid: 'ct-convert', reason: ctConvertWhy ?? lacking('convert'), effect: 'One-way: the container becomes a template.', onSelect: () => openPanel('convert') }, { separator: true }]),
+    { id: 'delete', label: template ? 'Delete template…' : 'Delete container…', icon: Trash2, danger: true, testid: 'vm-delete', reason: delWhy ?? lacking('delete'), effect: `Destroys the ${template ? 'template' : 'container'} and its volumes.`, onSelect: () => openPanel('delete') },
   ] : template ? [
     // PROV-02: back to a VM, where its disks allow it (the panel asks the plan and says why not, inline).
-    { id: 'convert-vm', label: 'Convert to VM…', icon: MonitorUp, testid: 'vm-convert-vm', reason: toVmWhy, effect: 'Makes the template an ordinary VM again, when nothing depends on its disks.', onSelect: () => openPanel('convert-vm') },
+    { id: 'convert-vm', label: 'Convert to VM…', icon: MonitorUp, testid: 'vm-convert-vm', reason: toVmWhy ?? lacking('convert-vm'), effect: 'Makes the template an ordinary VM again, when nothing depends on its disks.', onSelect: () => openPanel('convert-vm') },
     { separator: true },
-    { id: 'delete', label: 'Delete template…', icon: Trash2, danger: true, testid: 'vm-delete', reason: delWhy, effect: 'Destroys the template and its disks.', onSelect: () => openPanel('delete') },
+    { id: 'delete', label: 'Delete template…', icon: Trash2, danger: true, testid: 'vm-delete', reason: delWhy ?? lacking('delete'), effect: 'Destroys the template and its disks.', onSelect: () => openPanel('delete') },
   ] : [
     // Clone: PROV-01 clones templates only (Deploy from template); it has no clone of a VM, so it is left out here.
-    { id: 'convert', label: 'Convert to template…', icon: LayoutTemplate, testid: 'vm-convert', reason: convertReason(vm, config) ?? writeReason, effect: 'One-way: the VM becomes a template.', onSelect: () => openPanel('convert') },
+    { id: 'convert', label: 'Convert to template…', icon: LayoutTemplate, testid: 'vm-convert', reason: convertReason(vm, config) ?? writeReason ?? lacking('convert'), effect: 'One-way: the VM becomes a template.', onSelect: () => openPanel('convert') },
     { separator: true },
-    { id: 'delete', label: 'Delete VM…', icon: Trash2, danger: true, testid: 'vm-delete', reason: delWhy, effect: 'Destroys the VM and its disks.', onSelect: () => openPanel('delete') },
+    { id: 'delete', label: 'Delete VM…', icon: Trash2, danger: true, testid: 'vm-delete', reason: delWhy ?? lacking('delete'), effect: 'Destroys the VM and its disks.', onSelect: () => openPanel('delete') },
   ]
 
   const consoleA = acts.find((a) => a.id === 'console')
@@ -588,9 +593,9 @@ export default function Vm() {
     <section aria-label="Snapshots" className="space-y-2" data-testid={testid}>
       <div className="flex items-center gap-2">
         <h2 className="mr-auto text-sm font-semibold">{snapshots ? `${snapshots.length} snapshot${snapshots.length === 1 ? '' : 's'}` : 'Snapshots'}</h2>
-        <ReasonButton className={btnNeutral} wrapClassName="items-end" reason={snapReason} tip={kind === 'ct' ? acts.find((a) => a.id === 'snapshot').effect : 'Saves the current disk state (and RAM, if chosen).'} onClick={() => openPanel('snapshot')} testid="snapshot-new"><Camera aria-hidden="true" className="h-4 w-4" />Take snapshot…</ReasonButton>
+        <ReasonButton className={btnNeutral} wrapClassName="items-end" reason={snapReason ?? lacking('snapshot')} tip={kind === 'ct' ? acts.find((a) => a.id === 'snapshot').effect : 'Saves the current disk state (and RAM, if chosen).'} onClick={() => openPanel('snapshot')} testid="snapshot-new"><Camera aria-hidden="true" className="h-4 w-4" />Take snapshot…</ReasonButton>
       </div>
-      {snapshots ? <SnapshotsTable kind={kind} reason={ctWhy('snapshot')} snapshots={[...snapshots].sort((x, y) => (y.snaptime ?? 0) - (x.snaptime ?? 0))} current={current} onPanel={(p, s) => openPanel(p, { snap: s })} /> : unread.snapshots ? <p className={`text-sm ${muted}`} data-testid="snapshots-unanswered">{unreadText('snapshots', kind, holder)}</p> : ctInfo ? <p className={`text-sm ${muted}`} data-testid="snapshots-unreadable">{ctInfo.state === 'loading' ? 'Loading…' : 'The snapshots could not be read.'}</p> : <p className={`text-sm ${muted}`}>{NOT_IN_DATA}</p>}
+      {snapshots ? <SnapshotsTable kind={kind} lacking={lacking} reason={ctWhy('snapshot')} snapshots={[...snapshots].sort((x, y) => (y.snaptime ?? 0) - (x.snaptime ?? 0))} current={current} onPanel={(p, s) => openPanel(p, { snap: s })} /> : unread.snapshots ? <p className={`text-sm ${muted}`} data-testid="snapshots-unanswered">{unreadText('snapshots', kind, holder)}</p> : ctInfo ? <p className={`text-sm ${muted}`} data-testid="snapshots-unreadable">{ctInfo.state === 'loading' ? 'Loading…' : 'The snapshots could not be read.'}</p> : <p className={`text-sm ${muted}`}>{NOT_IN_DATA}</p>}
     </section>
   )
 
@@ -695,7 +700,7 @@ export default function Vm() {
             </button>
           )}
         </div>
-        {template && kind === 'vm' ? <TemplateBanner vm={vm} config={config} onConvertToVm={() => openPanel('convert-vm')} extra={(
+        {template && kind === 'vm' ? <TemplateBanner vm={vm} config={config} onConvertToVm={() => openPanel('convert-vm')} convertWhy={lacking('convert-vm')} extra={(
           <>
             <Menu label="Edit Settings" icon={Settings2} entries={editEntries} testid="menu-edit" tip="Edit Settings: a template's options" width="w-56" />
             {moreMenu([])}
@@ -710,7 +715,7 @@ export default function Vm() {
         )}
         {gone?.remove && <Commands label="Delete the original: shell of" node={guest.node} cluster={data.cluster} lines={gone.remove} testid="vm-moved-remove" />}
         {ctInfo?.state === 'unreadable' && <CtUnreadable why={ctInfo.why} />}
-        {!template && kind === 'vm' && isTemplateBuild(tags) && <TemplateBuildBanner vm={vm} ostype={config?.ostype} onConvert={() => openPanel('convert')} />}
+        {!template && kind === 'vm' && isTemplateBuild(tags) && <TemplateBuildBanner vm={vm} ostype={config?.ostype} onConvert={() => openPanel('convert')} convertWhy={lacking('convert')} />}
         {inline && <PowerInline key={`${vmid}-${inline.id}`} action={inline} vm={vm} onDone={() => setDialog(null)} />}
       </header>
       <CtBlocks ct={ct} />
@@ -776,19 +781,19 @@ export default function Vm() {
                   : <>Data as of {formatTimestamp(asOf)}</>}
               </p>
             </div>
-            {rrd.loading && !rrd.data ? <Loading /> : <VmCharts rrd={rrd.data} compact subject={kind === 'ct' ? 'container' : 'guest'} />}
+            {rrd.loading && !rrd.data ? <Loading /> : <VmCharts rrd={rrd.data} compact subject={kind === 'ct' ? 'container' : 'guest'} none={IS_LIVE && !rrd.error ? 'No data yet' : undefined} />}
           </section>
         </div>
       )}
 
       {tab === 'resources' && <CtResources detail={ctInfo} status={status} pending={pending} pendingError={pendingWhy}
         edit={ctInfo.state !== 'ok' || ctBlocked(ctInfo) ? null : {
-          why: (row, k) => ctEditWhy(row ? `hw-${k}` : 'options') ?? writeReason ?? (row && kit.actionReason(row, k)), kit,
+          why: (row, k) => ctEditWhy(row ? `hw-${k}` : 'options') ?? writeReason ?? (row && kit.actionReason(row, k)) ?? lacking(row ? `hw:${row.kind}` : 'options'), kit,
           open: (row, k) => (row ? openPanel(`hw-${k}`, { row: row.id }) : openPanel('options')),
           add: !template && <Menu label="Add" icon={Plus} entries={addEntries} testid="tab-add-hardware" width="w-64" align="right" />,
         }} />}
       {tab === 'hardware' && (
-        <HardwareTable vm={vm} config={config} template={template} pending={pending}
+        <HardwareTable vm={vm} config={config} template={template} pending={pending} lacking={lacking}
           onPanel={(p, row) => openPanel(p, { row })}
           addMenu={!template && <Menu label="Add hardware" icon={Plus} entries={addEntries} testid="tab-add-hardware" width="w-72" onOpen={() => setWantMappings(true)} />} />
       )}
@@ -799,13 +804,13 @@ export default function Vm() {
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <h2 className="mr-auto text-sm font-semibold">Backups of {vm.name}</h2>
-            <ReasonButton className={btnNeutral} wrapClassName="items-end" reason={backupReason} tip="Runs a backup now, to a storage you choose." onClick={() => openPanel('backup')} testid="backup-new"><Archive aria-hidden="true" className="h-4 w-4" />Back up now…</ReasonButton>
+            <ReasonButton className={btnNeutral} wrapClassName="items-end" reason={backupReason ?? lacking('backup')} tip="Runs a backup now, to a storage you choose." onClick={() => openPanel('backup')} testid="backup-new"><Archive aria-hidden="true" className="h-4 w-4" />Back up now…</ReasonButton>
           </div>
           <VmBackups key={vmid} vm={vm} fleet={data} ctWhy={restoreWhy} />
         </div>
       ) : <NotInData>The example data have no backup list.</NotInData>)}
 
-      {tab === 'firewall' && <GuestFirewall vm={vm} />}
+      {tab === 'firewall' && <GuestFirewall vm={vm} lack={lacking('firewall')} />}
 
       {tab === 'activity' && <VmActivity key={vmid} vmid={vmid} word={word} />}
 

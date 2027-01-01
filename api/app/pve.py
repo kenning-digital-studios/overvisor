@@ -47,6 +47,9 @@ DRY_RUN_PATH = "/cluster/sdn/dry-run"
 # content or of a foreign VM in it: a damaged file or an ESXi host that is off is a 500.
 NODE_READ_PATH = re.compile(r"^/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/(?:apt/update|apt/versions|tasks"
                             r"|storage/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]/(?:content|import-metadata))\Z")
+# The chart of a guest or node. Its 500 is about that one chart: Proxmox has no file for it yet when the guest is some seconds old.
+RRD_PATH = re.compile(r"^/nodes/[^/]+/(?:(?:qemu|lxc)/[0-9]+/)?rrddata\Z")
+NO_RRD_FILE = re.compile(r"\bRRD error: .*\bno such file\b", re.I)
 # The file or VM that import-metadata describes: app/imports.py takes it from Proxmox's own list. The one parameter `volume`, for this path only.
 IMPORT_PATH = re.compile(r"^/nodes/[^/]+/storage/[^/]+/import-metadata\Z")
 IMPORT_VOLUME = re.compile(r"^(?!.*\.\.)[^,\x00-\x1f\x7f-\x9f\u2028\u2029]{1,1024}\Z")
@@ -240,7 +243,10 @@ class PveClient:
             if about_node and resp.status_code >= 590:
                 cut_off = resp.status_code
                 continue
-            if resp.status_code >= 500 and not (about_node and resp.status_code in (500, 501)):
+            chart = resp.status_code == 500 and RRD_PATH.fullmatch(path)
+            if chart and NO_RRD_FILE.search(f"{resp.reason_phrase} {resp.text[:2000]}"):
+                return {"data": []}
+            if resp.status_code >= 500 and not (chart or about_node and resp.status_code in (500, 501)):
                 self._mark_bad(endpoint, f"HTTP {resp.status_code}")
                 continue
             if resp.status_code in (401, 403):

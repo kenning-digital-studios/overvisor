@@ -8,6 +8,7 @@ to it on the way in and back on the way out). No real host, no real sudo.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -33,18 +34,19 @@ def opt(w, n): return w[w.index(n) + 1] if n in w else None
 with open(W + "/calls.jsonl", "a") as f: f.write(json.dumps([me] + args) + "\n")
 if me == "op":
     if args[:2] == ["vault", "get"]: out({"id": "v"})
+    item = lambda v: {"id": "i", "fields": [{"id": "username", "value": "u"}, {"id": "credential", "label": "credential", "value": v}]}
+    if S["fail"] == "op prompt": sys.exit("[ERROR] authorization prompt dismissed, please try again")
     if args[:2] == ["item", "get"]:
-        if args[2] not in S["op"]: sys.exit("not an item")
-        if "--reveal" in args:
-            assert args[3:] == ["--vault", "Infra", "--fields", "label=credential", "--reveal"]
-            out(S["op"][args[2]])
-        out({"id": "i"})
+        if args[2] not in S["op"]: sys.exit('[ERROR] "%s" isn\'t an item in the "Infra" vault. Specify the item with its UUID, name, or domain.' % args[2])
+        assert args[3:5] == ["--vault", "Infra"] and args[5:] in [["--format", "json", "--reveal"]], args
+        v = S["op"][args[2]]
+        out(v if "--fields" in args else item(v if "--reveal" in args else "[use 'op item get i --reveal' to reveal]"))
     if args[:2] == ["item", "create"]:
         if S["fail"] == "op create": sys.exit("not signed in")
         assert args[-1] == "-"
         i = json.load(sys.stdin)
         S["op"][i["title"]] = next(f["value"] for f in i["fields"] if f["id"] == "credential")
-        out({"id": "i"})
+        out(item(S["op"][i["title"]]))
     if args[:2] == ["item", "delete"]: S["op"].pop(args[2]); out("")
     sys.exit("fake op: " + " ".join(args))
 assert args[:4] == ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"] and len(args) == 6, args
@@ -477,3 +479,66 @@ def test_incoming_on_the_default_cluster_makes_no_directory(world):
     assert (world.base / "pve/incoming-token").read_text() == SECRET and not (world.base / "pve/lab2").exists()
     assert '"incoming_token_file": "/run/secrets/pve/incoming-token"' in out
     assert "--default-cluster lab2" in world.run("ops", ok=False)   # still refused, not reminted
+
+
+def test_a_run_asks_1password_once(world):
+    o = ("--secret-store", "onepassword", "--vault", "Infra")
+    ops = lambda: [c[1:3] for c in world.calls() if c[0] == "op"]  # noqa: E731
+    world.run("ops", "--dry-run", *o)
+    assert ops() == []
+    world.run("ops", *o)
+    assert ops() == [["item", "create"]]
+    assert "Nothing to change." in world.run("ops", *o) and ops() == [["item", "get"]]
+    world.set(op={})
+    world.run("ops", *o)
+    assert ops() == [["item", "get"], ["item", "create"]] and list(world.state["op"].values()) == [SECRET]
+
+
+def test_a_dismissed_1password_prompt_never_remints(world):
+    o = ("--secret-store", "onepassword", "--vault", "Infra")
+    world.run("ops", *o)
+    world.set(fail="op prompt")
+    out = world.run("ops", *o, ok=False)
+    assert "prompt dismissed" in out and "the token was not touched" in out and world.changed() == []
+    assert world.state["tokens"]["overvisor-ops@pve"] == {"console": 1}
+
+
+def _fake_op(world, old, new):
+    op = world.tmp / "bin/op"
+    text = op.read_text()
+    assert text.count(old) == 1
+    op.write_text(text.replace(old, new))
+
+
+OP_STORE = ("--secret-store", "onepassword", "--vault", "Infra")
+OP_ITEM = "overvisor-pve-ops-token-lab2"
+
+
+def test_a_first_run_says_that_an_older_1password_item_has_to_be_archived_first(world):
+    """It asks 1Password once, so it cannot know of one; 1Password takes a second item with the same title. Said before the token is made."""
+    world.set(op={OP_ITEM: "00000000-0000-0000-0000-000000000000"})
+    said = f"whether Infra has an item {OP_ITEM} already. If one is left from an earlier installation, archive it first"
+    assert said in world.run("ops", "--dry-run", *OP_STORE) and world.changed() == []
+    out = world.run("ops", *OP_STORE)
+    assert out.index(said) < out.index("storing item") and [c[1:3] for c in world.calls() if c[0] == "op"] == [["item", "create"]]
+    assert said not in world.run("ops", *OP_STORE)
+    assert "archive one with the same title first" in (ROOT / "docs/DEPLOY.md").read_text()
+
+
+def test_the_new_1password_item_is_checked_also_when_create_conceals_without_reveal(world):
+    _fake_op(world, 'out(item(S["op"][i["title"]]))', 'out(item(S["op"][i["title"]] if "--reveal" in args else "[concealed]"))')
+    assert "holds the token (sha256 matches)" in world.run("ops", *OP_STORE).partition("storing item")[2]
+    assert world.state["op"] == {OP_ITEM: SECRET} and world.state["tokens"]["overvisor-ops@pve"] == {"console": 1}
+
+
+def test_a_1password_answer_without_the_secret_keeps_the_token_and_another_secret_does_not(world):
+    shown = 'out(item(S["op"][i["title"]]))'
+    _fake_op(world, shown, 'out(item("[concealed]"))')
+    out = world.run("ops", *OP_STORE)
+    assert "could not be compared" in out and hashlib.sha256(SECRET.encode()).hexdigest() in out and f"op item get '{OP_ITEM}' --vault 'Infra'" in out
+    assert "sha256 matches" not in out.partition("storing item")[2] and SECRET not in out
+    assert world.state["tokens"]["overvisor-ops@pve"] == {"console": 1}
+    _fake_op(world, 'out(item("[concealed]"))', 'out(item("11111111-1111-1111-1111-111111111111"))')
+    world.set(op={})  # so the next run makes a new token
+    out = world.run("ops", *OP_STORE, ok=False)
+    assert "sha256 differs" in out and world.state["tokens"]["overvisor-ops@pve"] == {}

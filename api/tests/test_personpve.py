@@ -41,6 +41,7 @@ class FakePve:
         self.disabled: set[str] = set()
         self.perms: dict[str, dict] = {p: dict.fromkeys(EVERY, 1) for p in ALL}
         self.entries = ["/", "/vms"]  # the paths of Proxmox's list of rights
+        self.resources = [{"type": "qemu", "vmid": 104, "node": "node1"}, {"type": "lxc", "vmid": 105, "node": "node1"}, {"type": "storage", "storage": "nas", "node": "node1"}]
         self.own: dict | None = {"/": {"Sys.Modify": 1}, "/sdn": {"SDN.Allocate": 1}}  # what Overvisor's own token may do; None: it was deleted
         self.calls: list[tuple[str, str, str, dict, httpx.Headers]] = []
         self.broken: dict[tuple[str, str], object] = {}  # (host or "", path) -> httpx.Response | exception | seconds
@@ -79,6 +80,8 @@ class FakePve:
             return httpx.Response(200, json={"data": data}, headers={"Set-Cookie": "PVEAuthCookie=leftover; path=/"})
         if path == "/cluster/status":
             return ok([{"type": "cluster", "name": self.cid, "cluster-id": self.cid}, {"type": "node", "name": "node1", "online": 1}])
+        if path == "/cluster/resources":
+            return ok(self.resources)
         if path == "/access/acl" and "authorization" in request.headers:
             return httpx.Response(200, json={"data": [{"path": p, "roleid": "PVEAdmin", "type": "group", "ugid": "x-entra", "propagate": 1} for p in self.entries]})
         if path == "/access/permissions" and request.headers.get("authorization") == f"PVEAPIToken={OPS_TOKEN_ID}={OPS_SECRET}":  # Overvisor's own token asks about itself

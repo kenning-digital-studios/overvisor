@@ -20,10 +20,12 @@ import { IS_LIVE, ops } from '../data'
 import { formatBytes, formatDuration, formatPct } from '../lib/format'
 import { invalidate } from '../lib/invalidate'
 import { disksHint, listState, notAvailableText, partError, rrdPoints } from '../lib/nodeDetail'
+import { lacks } from '../lib/may'
 import { maintenanceBlocks, maintenanceSummary, notHaRunning } from '../lib/nodeGuests'
 import { formatTimestamp } from '../lib/time'
 import { toast } from '../lib/toasts'
 import { useAsync } from '../lib/useAsync'
+import { useMay } from '../lib/useMay'
 import { usePolling } from '../lib/usePolling'
 import { lrmOf } from './Nodes'
 
@@ -62,6 +64,8 @@ export default function Node() {
     setDialog(null)
   }
   const gate = useWriteGate()
+  const mayNode = useMay(gate.allowed ? `nodes/${node}` : null)
+  const mayCluster = useMay(gate.allowed ? 'cluster' : null)
   const detail = useAsync(() => (IS_LIVE ? ops.nodeDetail(node) : Promise.resolve(null)), [node])
   const rrd = usePolling(() => (IS_LIVE ? ops.nodeRrd(node, timeframe) : Promise.resolve(null)), [node, timeframe], IS_LIVE ? 60_000 : null)
   const lrm = fleet.data ? lrmOf(fleet.data.haStatus, node) : { maintenance: false }
@@ -120,13 +124,13 @@ export default function Node() {
           {/* UI-02: one Node ▾ menu. The items keep their testids; the reasons (offline, example data, viewer) are the same. */}
           <Menu label="Node" icon={Server} testid="menu-node" width="w-72" tip="Node: maintenance mode, reboot, shut down" entries={[
             { id: 'maint', label: maintenance ? 'End maintenance…' : 'Maintenance mode…', icon: Wrench, testid: 'maintenance-toggle',
-              reason: nodeWhy(IS_LIVE ? null : 'Prototype data: there is no cluster to change'),
+              reason: nodeWhy(IS_LIVE ? null : 'Prototype data: there is no cluster to change') ?? lacks(mayCluster, 'cluster', 'maintenance'),
               effect: maintenance ? 'Ends maintenance mode: HA may move guests back (failback).' : 'HA moves its guests to other nodes and keeps new ones away.',
               onSelect: () => setDialog(maintenance ? 'maint-off' : 'maint-on') },
             { separator: true },
-            { id: 'reboot', label: 'Reboot node…', icon: RotateCw, testid: 'node-reboot', reason: nodeWhy(IS_LIVE ? null : 'Prototype data'),
+            { id: 'reboot', label: 'Reboot node…', icon: RotateCw, testid: 'node-reboot', reason: nodeWhy(IS_LIVE ? null : 'Prototype data') ?? lacks(mayNode, 'node', 'reboot'),
               effect: 'Reboots the host; its running guests go down with it unless they were moved.', onSelect: () => setDialog('reboot') },
-            { id: 'shutdown', label: 'Shut down node…', icon: Power, testid: 'node-shutdown', danger: true, reason: nodeWhy(IS_LIVE ? null : 'Prototype data'),
+            { id: 'shutdown', label: 'Shut down node…', icon: Power, testid: 'node-shutdown', danger: true, reason: nodeWhy(IS_LIVE ? null : 'Prototype data') ?? lacks(mayNode, 'node', 'shutdown'),
               effect: 'Powers the host off; someone has to turn it on again.', onSelect: () => setDialog('shutdown') },
           ]} />
         </div>
@@ -167,7 +171,7 @@ export default function Node() {
                 ))}
               </div>
             </div>
-            {rrd.loading && !rrd.data ? <Loading /> : rrd.error ? <PageError error={rrd.error} /> : rrdUnreadable ? <PageError error={rrdUnreadable} /> : <VmCharts rrd={points} compact subject="node" />}
+            {rrd.loading && !rrd.data ? <Loading /> : rrd.error ? <PageError error={rrd.error} /> : rrdUnreadable ? <PageError error={rrdUnreadable} /> : <VmCharts rrd={points} compact subject="node" none="No data yet" />}
           </section>
 
           <Section title={hasCt ? 'Virtual machines and containers' : 'Virtual machines'} testid="node-ha" aside={<Link to="/ha" className="text-sm underline-offset-2 hover:underline">HA page</Link>}>
@@ -178,7 +182,7 @@ export default function Node() {
             {listState(d?.disks, detail.loading) === 'error' ? <NotAvailable error={partError(d.disks)} hint={disksHint(partError(d.disks))} />
               : listState(d?.disks, detail.loading) === 'loading' ? <Loading />
               : listState(d?.disks, detail.loading) === 'missing' ? <NotAvailable /> : (
-              <div className="overflow-x-auto" data-scroll-region="x">
+              <div className={`overflow-x-auto ${focusRing}`} data-scroll-region="x" role="region" aria-label="Disks table" tabIndex={0}>
                 <table className="w-full text-left text-sm">
                   <thead className={`text-xs uppercase ${muted}`}><tr><th className="py-1 pr-3">Device</th><th className="pr-3">Model</th><th className="pr-3">Type</th><th className="pr-3">Size</th><th className="pr-3">SMART</th><th className="pr-3">Wear</th><th>Used for</th></tr></thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
@@ -225,7 +229,7 @@ export default function Node() {
             {listState(d?.network, detail.loading) === 'error' ? <NotAvailable error={partError(d.network)} />
               : listState(d?.network, detail.loading) === 'loading' ? <Loading />
               : listState(d?.network, detail.loading) === 'missing' ? <NotAvailable /> : (
-              <div className="overflow-x-auto" data-scroll-region="x">
+              <div className={`overflow-x-auto ${focusRing}`} data-scroll-region="x" role="region" aria-label="Network table" tabIndex={0}>
                 <table className="w-full text-left text-sm">
                   <thead className={`text-xs uppercase ${muted}`}><tr><th className="py-1 pr-3">Interface</th><th className="pr-3">Type</th><th className="pr-3">Active</th><th className="pr-3">Address</th><th className="pr-3">Ports / slaves</th><th>Comment</th></tr></thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">

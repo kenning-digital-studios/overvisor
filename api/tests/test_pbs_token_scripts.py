@@ -44,15 +44,19 @@ def out(x): print(x if isinstance(x, str) else json.dumps(x)); save(); sys.exit(
 with open(W + "/calls.jsonl", "a") as f: f.write(json.dumps([me] + args) + "\n")
 if me == "op":
     if args[:2] == ["vault", "get"]: out({"id": "v"})
+    item = lambda v: {"id": "i", "fields": [{"id": "username", "value": "u"}, {"id": "credential", "label": "credential", "value": v}]}
+    if S["fail"] == "op prompt": sys.exit("[ERROR] authorization prompt dismissed, please try again")
     if args[:2] == ["item", "get"]:
-        if args[2] not in S["op"]: sys.exit("not an item")
-        out(S["op"][args[2]] if "--reveal" in args else {"id": "i"})
+        if args[2] not in S["op"]: sys.exit('[ERROR] "%s" isn\'t an item in the "Infra" vault. Specify the item with its UUID, name, or domain.' % args[2])
+        assert args[3:5] == ["--vault", "Infra"] and args[5:] in [["--format", "json", "--reveal"], ["--format", "json"], ["--fields", "label=credential", "--reveal"]], args
+        v = S["op"][args[2]]
+        out(v if "--fields" in args else item(v if "--reveal" in args else "[use 'op item get i --reveal' to reveal]"))
     if args[:2] == ["item", "create"]:
         if S["fail"] == "op create": sys.exit("not signed in")
         i = json.load(sys.stdin)
         S["op"][i["title"]] = next(f["value"] for f in i["fields"] if f["id"] == "credential")
         S["op_notes"] = json.dumps([f for f in i["fields"] if f["id"] != "credential"])
-        out({"id": "i"})
+        out(item(S["op"][i["title"]]))
     if args[:2] == ["item", "delete"]: S["op"].pop(args[2]); out("")
     sys.exit("fake op: " + " ".join(args))
 assert args[:4] == ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"] and len(args) == 6, args

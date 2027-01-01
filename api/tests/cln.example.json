@@ -1,0 +1,233 @@
+{
+ "may": {
+  "off": {
+   "data": null,
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "not_signed_in": {
+   "data": null,
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "no_answer": {
+   "data": null,
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "guest": {
+   "data": {
+    "path": "/vms/104",
+    "privileges": [
+     "VM.Audit",
+     "VM.Backup",
+     "VM.Clone",
+     "VM.Config.CDROM",
+     "VM.Config.CPU",
+     "VM.Console",
+     "VM.Snapshot"
+    ]
+   },
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "storage": {
+   "data": {
+    "path": "/storage/nas",
+    "privileges": [
+     "Datastore.AllocateSpace",
+     "Datastore.Audit"
+    ]
+   },
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "node": {
+   "data": {
+    "path": "/nodes/node1",
+    "privileges": [
+     "Sys.Audit",
+     "Sys.PowerMgmt"
+    ]
+   },
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "cluster": {
+   "data": {
+    "path": "/",
+    "privileges": [
+     "Sys.Audit"
+    ]
+   },
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "nothing_allowed": {
+   "data": {
+    "path": "/vms/105",
+    "privileges": []
+   },
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "wrong_form": {
+   "error": "bad_request",
+   "detail": "on is vms/<id>, storage/<id>, nodes/<name> or cluster"
+  }
+ },
+ "clusters": {
+  "named": {
+   "data": [
+    {
+     "id": "acme-lab",
+     "name": "acme-lab",
+     "site": "Head office",
+     "role": "admin",
+     "access": null,
+     "default": true,
+     "state": "ok",
+     "reachable": false,
+     "writes": true,
+     "error": "unreachable"
+    },
+    {
+     "id": "lab2",
+     "name": "lab2",
+     "site": "Head office",
+     "role": "admin",
+     "access": {
+      "view": [
+       "11111111-2222-4333-8444-555555555555"
+      ],
+      "admin": [
+       "66666666-7777-4888-8999-aaaaaaaaaaaa"
+      ]
+     },
+     "default": false,
+     "state": "ok",
+     "reachable": false,
+     "writes": true,
+     "error": "unreachable"
+    }
+   ],
+   "default": "acme-lab",
+   "attention": [
+    "acme-lab",
+    "lab2"
+   ],
+   "order": [
+    "acme-lab",
+    "lab2"
+   ],
+   "fetched_at": 1798797600.0,
+   "stale": false,
+   "group_names": {
+    "11111111-2222-4333-8444-555555555555": "Lab viewers"
+   }
+  },
+  "without_names": {
+   "data": [
+    {
+     "id": "acme-lab",
+     "name": "acme-lab",
+     "site": "Head office",
+     "role": "admin",
+     "access": null,
+     "default": true,
+     "state": "ok",
+     "reachable": false,
+     "writes": true,
+     "error": "unreachable"
+    },
+    {
+     "id": "lab2",
+     "name": "lab2",
+     "site": "Head office",
+     "role": "admin",
+     "access": {
+      "view": [
+       "11111111-2222-4333-8444-555555555555"
+      ],
+      "admin": [
+       "66666666-7777-4888-8999-aaaaaaaaaaaa"
+      ]
+     },
+     "default": false,
+     "state": "ok",
+     "reachable": false,
+     "writes": true,
+     "error": "unreachable"
+    }
+   ],
+   "default": "acme-lab",
+   "attention": [
+    "acme-lab",
+    "lab2"
+   ],
+   "order": [
+    "acme-lab",
+    "lab2"
+   ],
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "not_global_admin": {
+   "data": [
+    {
+     "id": "acme-lab",
+     "name": "acme-lab",
+     "site": "Head office",
+     "role": "admin",
+     "default": true,
+     "state": "ok",
+     "reachable": false,
+     "writes": true,
+     "error": "unreachable"
+    },
+    {
+     "id": "lab2",
+     "name": "lab2",
+     "site": "Head office",
+     "role": "admin",
+     "default": false,
+     "state": "ok",
+     "reachable": false,
+     "writes": true,
+     "error": "unreachable"
+    }
+   ],
+   "default": "acme-lab",
+   "attention": [
+    "acme-lab",
+    "lab2"
+   ],
+   "order": [
+    "acme-lab",
+    "lab2"
+   ],
+   "fetched_at": 1798797600.0,
+   "stale": false
+  }
+ },
+ "chart": {
+  "no_data_yet": {
+   "data": [],
+   "fetched_at": 1798797600.0,
+   "stale": false
+  },
+  "with_data": {
+   "data": [
+    {
+     "time": 1798797480,
+     "cpu": 0.02,
+     "maxcpu": 2,
+     "mem": 536870912,
+     "maxmem": 2147483648
+    }
+   ],
+   "fetched_at": 1798797600.0,
+   "stale": false
+  }
+ }
+}

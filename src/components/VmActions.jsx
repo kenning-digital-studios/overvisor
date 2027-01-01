@@ -180,9 +180,9 @@ export function BackupInline({ vm, storageConfig, notes = [], onDone, panel = fa
 
 /**
  * UI-02: the Snapshots tab. A dense table, newest first; each row's ⋯ menu has Roll back… (the typed name, in the side
- * panel) and Delete… (the side panel). `onPanel(panel, snap)` opens them.
+ * panel) and Delete… (the side panel). `onPanel(panel, snap)` opens them; `lacking(panel)`: what the person's Proxmox account lacks for it.
  */
-export function SnapshotsTable({ snapshots, current, reason = null, onPanel, kind = 'vm' }) {
+export function SnapshotsTable({ snapshots, current, reason = null, onPanel, kind = 'vm', lacking = () => null }) {
   const gate = useWriteGate()
   const why = reason ?? (gate.allowed ? null : gate.reason)
   if (!snapshots.length) return <p className={`text-sm ${muted}`} data-testid="snapshots-empty">No snapshots.</p>
@@ -202,8 +202,8 @@ export function SnapshotsTable({ snapshots, current, reason = null, onPanel, kin
               <td className="max-w-[28rem] truncate px-2 py-1.5" title={s.description ?? ''}>{s.description}</td>
               <td className="px-2 py-1 text-right">
                 <Menu label={`Snapshot ${s.name}: actions`} iconOnly align="right" width="w-44" testid="snapshot-menu" entries={[
-                  { id: 'rollback', label: 'Roll back…', testid: 'snapshot-rollback', reason: why, effect: `Returns the ${kind === 'ct' ? 'container' : 'VM'} to this snapshot. Changes since then are lost.`, onSelect: () => onPanel('rollback', s.name) },
-                  { id: 'delete', label: 'Delete…', testid: 'snapshot-delete', reason: why, danger: true, effect: `Removes the snapshot. The ${kind === 'ct' ? 'container' : 'VM'}'s current state is not touched.`, onSelect: () => onPanel('snapshot-delete', s.name) },
+                  { id: 'rollback', label: 'Roll back…', testid: 'snapshot-rollback', reason: why ?? lacking('rollback'), effect: `Returns the ${kind === 'ct' ? 'container' : 'VM'} to this snapshot. Changes since then are lost.`, onSelect: () => onPanel('rollback', s.name) },
+                  { id: 'delete', label: 'Delete…', testid: 'snapshot-delete', reason: why ?? lacking('snapshot-delete'), danger: true, effect: `Removes the snapshot. The ${kind === 'ct' ? 'container' : 'VM'}'s current state is not touched.`, onSelect: () => onPanel('snapshot-delete', s.name) },
                 ]} />
               </td>
             </tr>

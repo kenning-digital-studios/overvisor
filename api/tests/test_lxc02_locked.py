@@ -29,19 +29,22 @@ def pve(admin):
 
 @pytest.fixture
 def hangs(upstream, pve):
-    """hangs(311): Proxmox leaves the two reads of this container open, or the ones in `reads`. No request of the test may take as long as that."""
+    """hangs(311): Proxmox leaves the two reads of this container open, or the ones in `reads`. No request may wait until
+    one of them is answered. The test itself may take longer: on a busy host many quick requests do."""
+    waited = []
+
     def start(vmid, *reads):
         def hook(request):
             if request.url.path.endswith(tuple(f"/lxc/{vmid}/{x}" for x in reads or ("status/current", "interfaces"))):
                 async def late():
                     await asyncio.sleep(HANG)
+                    waited.append(request.url.path)
                     return httpx.Response(200, json={"data": {"status": "running"}})
                 return late()
             return None
         upstream.hook = hook
-    began = time.monotonic()
     yield start
-    assert time.monotonic() - began < HANG
+    assert waited == []
 
 
 def asked(upstream, vmid=311):

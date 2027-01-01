@@ -52,9 +52,9 @@ test('a VM page on live data: header, charts, snapshots, day and week charts', a
   await page.goto('/guests/236')
   await expect(page.getByTestId('vm-header')).toContainText('VMID 236')
   await expect(page.locator('body')).not.toContainText('prototype data')
-  // The mock has no day series: the charts say Unknown, not an error.
+  // The mock has no day series: the charts say that there is no data yet, not an error.
   await page.getByRole('radio', { name: /24 h|Day/i }).click()
-  await expect(page.getByText('Unknown').first()).toBeVisible()
+  await expect(page.getByText('No data yet').first()).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 

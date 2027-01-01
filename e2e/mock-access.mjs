@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Roles per cluster, as the API answers them (api/README.md, "Roles per cluster"): what comes before every other route of the mock, and what
 // is put into the answers after it. Off until /__mock/access?roles=acme-lab:admin,lab2:viewer[&global=1] says who this session is where; a
-// cluster that is not named is one without a role, and roles= is a person without any. global=1: admin everywhere, who gets the groups' names.
+// cluster that is not named is one without a role, and roles= is a person without any. global=1: admin everywhere, who gets the groups, and with &names=1 the names that site.json gives them.
 const UNKNOWN = { status: 404, body: { error: 'not_found', detail: 'unknown cluster' } }
 export const GROUPS = {
   'acme-lab': null,
   lab2: { view: ['lab2-viewers', '00000000-0000-0000-0000-0000000000b7'], admin: ['lab2-admins'] },
   edge: { view: [], admin: ['edge-admins'] },
 }
+export const GROUP_NAMES = { '00000000-0000-0000-0000-0000000000b7': 'Lab night shift', 'lab2-admins': 'Lab admins' }
 const ORDER = ['acme-lab', 'lab2', 'edge']
 
 export function createAccess({ ME }) {
@@ -40,7 +41,7 @@ export function createAccess({ ME }) {
     if (url.pathname === '/api/v1/clusters') {
       const has = (id) => !!S.access[id]
       const data = body.data.filter((c) => has(c.id)).map((c) => ({ ...c, role: S.access[c.id], default: c.id === seen[0], ...(c.summary && seen.length < ORDER.length ? { alerts_hidden: true } : {}), ...(S.globalAdmin ? { access: GROUPS[c.id] } : {}) }))
-      return { ...body, data, default: seen[0], order: body.order.filter(has), attention: body.attention.filter(has) }
+      return { ...body, ...(S.globalAdmin && S.groupNames ? { group_names: GROUP_NAMES } : {}), data, default: seen[0], order: body.order.filter(has), attention: body.attention.filter(has) }
     }
     if (/\/me$/.test(url.pathname) && seen.length) return { ...body, user: ME.admin.user, name: ME.admin.name, roles: ME[S.access[cid]].roles }
     const hidden = seen.length < ORDER.length
@@ -58,6 +59,7 @@ export function createAccess({ ME }) {
   function hook(S, query) {
     S.access = Object.fromEntries((query.get('roles') ?? '').split(',').filter(Boolean).map((r) => r.split(':')))
     S.globalAdmin = query.get('global') === '1'
+    S.groupNames = query.get('names') === '1'
     S.calls.length = 0
     return { access: S.access, global: S.globalAdmin }
   }

@@ -526,10 +526,6 @@ preflight() {
   done <<< "$out"
   [ -n "$IDENTITY" ] || die "cannot tell which cluster $PVE_HOST belongs to. Nothing was changed."
   echo "  Proxmox cluster-id: $IDENTITY"
-  if [ "$STORE" = onepassword ]; then
-    op vault get "$VAULT" --format json >/dev/null || die "op vault get $VAULT failed"
-    echo "  1Password: vault $VAULT reachable"
-  fi
 }
 
 # ---- Proxmox: roles, user, ACLs ---------------------------------------------------------------------------------------
@@ -683,14 +679,46 @@ print(":".join(h[i:i + 2] for i in range(0, 64, 2)))' "$CA_PEM" 2>/dev/null)" ||
 }
 
 # ---- the token --------------------------------------------------------------------------------------------------------
-op_hash() {  # sha256 of the item's credential, "" when there is no item
-  local v
-  op item get "$ITEM" --vault "$VAULT" --format json >/dev/null 2>&1 || return 0
-  # The item is there but its secret is not readable (an op before 2.30 has no --reveal): never "missing", which would
-  # remint a token that is in use.
-  v="$(op item get "$ITEM" --vault "$VAULT" --fields label=credential --reveal 2>/dev/null)" && [[ $v =~ ^[0-9a-fA-F-]{36}$ ]] \
-    || die "1Password: item $ITEM exists, but op does not show a token secret in its credential field. Check the item, and that op is 2.30 or later (item get --reveal); if the item is no use, archive it and run again."
-  printf '%s' "$v" | sha
+# Every op call can bring up 1Password's approval prompt, so a run makes one: it reads the item, or it creates it. Only
+# replacing a token whose item exists takes more.
+op_json_hash() {  # item JSON on stdin: sha256 of its credential, nothing when op does not show a token secret
+  python3 -I -c 'import hashlib, json, re, sys
+try:
+    t = sys.stdin.read()
+    d = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]
+    v = next(str(f.get("value", "")) for f in d["fields"] if "credential" in (f.get("id"), f.get("label")))
+except Exception:
+    v = ""
+if re.fullmatch("[0-9a-fA-F-]{36}", v): print(hashlib.sha256(v.encode()).hexdigest())'
+}
+OP_ITEM=0 OP_HASH=""
+op_unread() {  # a first run does not read: that would be a second prompt
+  echo "  1Password is not asked whether $VAULT has an item $ITEM already. If one is left from an earlier installation, archive it first: a second one with this title would stop the next run."
+}
+op_read() {  # sets OP_ITEM and OP_HASH; not for a subshell
+  local out
+  echo "  1Password: reading item $ITEM (approve the prompt if one appears)"
+  if ! out="$(op item get "$ITEM" --vault "$VAULT" --format json --reveal 2>&1)"; then
+    # only this answer means "missing": a dismissed prompt or a wrong vault must never remint a token that is in use
+    [[ $out =~ isn.t\ an\ item ]] || die "1Password: op item get failed, the token was not touched: $out"
+    return 0
+  fi
+  OP_ITEM=1
+  OP_HASH="$(printf '%s' "$out" | op_json_hash)"
+  [ -n "$OP_HASH" ] || die "1Password: item $ITEM exists, but op does not show a token secret in its credential field. Check the item, and that op is 2.30 or later (item get --reveal); if the item is no use, archive it and run again."
+}
+op_store() {  # op_store <sha256>: the secret on stdin; replaces the item that op_read found
+  local out have
+  echo "  1Password: storing item $ITEM (approve the prompt if one appears)"
+  [ $OP_ITEM = 0 ] || op item delete "$ITEM" --vault "$VAULT" --archive </dev/null >/dev/null || die "op item delete --archive failed"
+  out="$(write_op_item)" || die "op item create failed"
+  have="$(printf '%s' "$out" | op_json_hash)"
+  if [ -z "$have" ]; then
+    warn "1Password stored the item $VAULT/$ITEM, but its answer does not show the secret, so the two could not be compared. The token stays. Check by hand that this prints $1: op item get '$ITEM' --vault '$VAULT' --fields label=credential --reveal | tr -d '\n' | sha256sum"
+    return 0
+  fi
+  [ "$have" = "$1" ] || die "the 1Password item does not hold the token (sha256 differs)"
+  echo "  ok: 1Password $VAULT/$ITEM holds the token (sha256 matches)"
 }
 write_op_item() {  # the secret on stdin
   local url="https://${PVE_HOST#*@}:8006" what="Proxmox $KIND token for cluster $CLUSTER_ID" revoke="pveum user token remove"
@@ -705,7 +733,7 @@ print(json.dumps({"title": title, "category": "API_CREDENTIAL", "fields": [
     {"id": "notesPlain", "type": "STRING", "purpose": "NOTES", "label": "notesPlain", "value": notes}]}))' \
     "$ITEM" "$TOKEN_ID" "$url" \
     "overvisor's $what, minted $(date +%F) by overvisor-token.sh. On the docker host at $TOKEN_FILE. Revoke: ssh $PVE_HOST $revoke $PVE_USER $TOKEN_NAME" \
-    | op item create --vault "$VAULT" --format json - >/dev/null
+    | op item create --vault "$VAULT" --format json --reveal -
 }
 
 MINTED=0 REMOVED_OLD=0 ASKED_OLD=0
@@ -722,7 +750,7 @@ undo_mint() {  # EXIT trap while a token is being made: the script stopped half 
   exit $rc
 }
 
-mint() {  # mint <token exists> <file exists> <item exists>
+mint() {  # mint <token exists> <file exists>
   local json secret want
   trap undo_mint EXIT
   trap 'exit 130' INT TERM HUP
@@ -738,19 +766,14 @@ print(s)' "$TOKEN_ID")" || die "Proxmox returned an unexpected token"
   want="$(printf '%s' "$secret" | sha)"
   printf '%s' "$secret" | write_file "$([ "$2" = 1 ] && echo install || echo install-new)" "$TOKEN_FILE" 10098 10098 0400 "$want" || die "could not write $TOKEN_FILE"
   echo "  ok: $TOKEN_FILE on the docker host holds the token (sha256 matches), 10098:10098 0400"
-  if [ "$STORE" = onepassword ]; then
-    [ "$3" = 0 ] || op item delete "$ITEM" --vault "$VAULT" --archive >/dev/null || die "op item delete --archive failed"
-    printf '%s' "$secret" | write_op_item || die "op item create failed"
-    [ "$(op_hash)" = "$want" ] || die "the 1Password item does not hold the token (sha256 differs)"
-    echo "  ok: 1Password $VAULT/$ITEM holds the token (sha256 matches)"
-  fi
+  if [ "$STORE" = onepassword ]; then op_store "$want" < <(printf '%s' "$secret"); fi
   secret=""
   trap - EXIT INT TERM HUP
 }
 
 TOKEN_EXISTS=0
 set_token() {
-  local tokens state=missing file="" fhash="" ohash="" reason="" item=0 verb=mint
+  local tokens state=missing file="" fhash="" reason="" verb=mint
   echo "5. Token"
   if [ $USER_EXISTS = 1 ]; then
     tokens="$(pve pveum user token list "$PVE_USER" --output-format json)" || die "pveum user token list failed"
@@ -758,15 +781,13 @@ set_token() {
   fi
   if [ $DIR_EXISTS = 1 ]; then file="$(inspect_file "$TOKEN_FILE")" || exit 1; fi
   fhash="${file##* }"
-  if [ "$STORE" = onepassword ]; then
-    ohash="$(op_hash)" || exit 1
-    if op item get "$ITEM" --vault "$VAULT" --format json >/dev/null 2>&1; then item=1; fi
-  fi
+  # no token and no file: a first run, nothing to compare
+  if [ "$STORE" = onepassword ]; then if [ "$state$file" != missing ]; then op_read; else op_unread; fi; fi
   if [ "$state" = missing ]; then reason="the token does not exist"
   elif [ "$state" = noprivsep ]; then reason="the token exists without privilege separation"
   elif [ -z "$file" ]; then reason="the token exists but $TOKEN_FILE is missing (its secret cannot be read back)"
-  elif [ "$STORE" = onepassword ] && [ -z "$ohash" ]; then reason="the token exists but the 1Password item is missing (its secret cannot be read back)"
-  elif [ "$STORE" = onepassword ] && [ "$ohash" != "$fhash" ]; then reason="$TOKEN_FILE and the 1Password item hold different secrets"; fi
+  elif [ "$STORE" = onepassword ] && [ -z "$OP_HASH" ]; then reason="the token exists but the 1Password item is missing (its secret cannot be read back)"
+  elif [ "$STORE" = onepassword ] && [ "$OP_HASH" != "$fhash" ]; then reason="$TOKEN_FILE and the 1Password item hold different secrets"; fi
   if [ -z "$reason" ]; then
     TOKEN_EXISTS=1
     if [ "$STORE" = onepassword ]; then echo "  ok: token exists, privsep 1; $TOKEN_FILE and the 1Password item hold the same secret (sha256)"
@@ -775,7 +796,7 @@ set_token() {
     return
   fi
   [ "$state" = missing ] || verb=remint
-  step "$verb token $TOKEN_ID (privsep 1): $reason" mint "$([ "$state" = missing ] && echo 0 || echo 1)" "$([ -n "$file" ] && echo 1 || echo 0)" "$item"
+  step "$verb token $TOKEN_ID (privsep 1): $reason" mint "$([ "$state" = missing ] && echo 0 || echo 1)" "$([ -n "$file" ] && echo 1 || echo 0)"
   [ $DRY_RUN = 1 ] || TOKEN_EXISTS=1
 }
 
@@ -987,7 +1008,7 @@ if not removing and c["subject"] != c["issuer"]:
 print(pem, end="")
 '
 
-PBS_ACLS="" PBS_USER=0 PBS_TOKEN=0 CERT_PEM="" CERT_HAVE="" CERT_WANT="" TLS_NAME="" CERT_NOTE="" DIRS_MISSING=() DIRS_CLOSED=() TOKEN_HAVE="" TOKEN_ITEM=0
+PBS_ACLS="" PBS_USER=0 PBS_TOKEN=0 CERT_PEM="" CERT_HAVE="" CERT_WANT="" TLS_NAME="" CERT_NOTE="" DIRS_MISSING=() DIRS_CLOSED=() TOKEN_HAVE=""
 
 pbs_acl_lines() {  # pbs_acl_lines <user or token>: its "path role propagate" lines
   js 'for x in d:
@@ -1051,10 +1072,6 @@ pbs_preflight() {
     [ $REMOVE = 0 ] || rest=" If that run refuses the new certificate too (expired, for example), make sure that $PBS_HOST is the right server, delete the saved certificate on the docker host (sudo rm $CERT_FILE) and run --remove again."
     die "$CERT_FILE on the docker host holds another certificate than $PBS_HOST. Nothing was changed. If the certificate was renewed, run this script once without --rotate or --remove first; otherwise check --pbs-host.$rest"
   fi
-  if [ "$STORE" = onepassword ]; then
-    op vault get "$VAULT" --format json >/dev/null || die "op vault get $VAULT failed"
-    echo "  1Password: vault $VAULT reachable"
-  fi
   out="$(pbm_json user list)" || exit 1
   PBS_USER="$(js 'print(int(any(u.get("userid") == a[0] for u in d)))' "$PVE_USER" <<< "$out")"
   if [ "$(js 'print(next((int(u.get("enable") is False or (u.get("expire") or 0) > 0) for u in d if u.get("userid") == a[0]), 0))' "$PVE_USER" <<< "$out")" = 1 ]; then
@@ -1086,12 +1103,8 @@ pbs_make_plan() {
 }
 
 pbs_check_token() {  # may this run go on with the token as it is? (before any change)
-  local ohash=""
   TOKEN_HAVE="$(inspect_file "$TOKEN_FILE")" || exit 1
-  if [ "$STORE" = onepassword ]; then
-    ohash="$(op_hash)" || exit 1
-    [ -z "$ohash" ] || TOKEN_ITEM=1
-  fi
+  if [ "$STORE" = onepassword ]; then if [ "$PBS_TOKEN$TOKEN_HAVE" != 0 ]; then op_read; else op_unread; fi; fi
   if [ "$PBS_TOKEN" = 0 ]; then
     [ -z "$TOKEN_HAVE" ] || die "$TOKEN_FILE exists on the docker host, but $PBS_HOST has no token $TOKEN_ID. Is it another backup server? Nothing was changed. Check --pbs-host; if the token was deleted there or the server was installed anew, remove $TOKEN_FILE and $CERT_FILE on the docker host and run again."
     return 0
@@ -1099,7 +1112,7 @@ pbs_check_token() {  # may this run go on with the token as it is? (before any c
   [ $ROTATE = 0 ] || return 0
   [ -n "$TOKEN_HAVE" ] || die "$TOKEN_ID exists on $PBS_HOST, but $TOKEN_FILE does not on the docker host, and a secret cannot be read back. Nothing was changed: another overvisor may use that token. If none does, run again with --rotate, which replaces it."
   if [ "$STORE" = onepassword ]; then
-    [ "$ohash" = "${TOKEN_HAVE##* }" ] || die "$TOKEN_ID exists on $PBS_HOST, but the 1Password item $ITEM is missing or holds another secret than $TOKEN_FILE. Nothing was changed. Run again with --rotate to replace the token in both."
+    [ "$OP_HASH" = "${TOKEN_HAVE##* }" ] || die "$TOKEN_ID exists on $PBS_HOST, but the 1Password item $ITEM is missing or holds another secret than $TOKEN_FILE. Nothing was changed. Run again with --rotate to replace the token in both."
   fi
 }
 
@@ -1179,12 +1192,7 @@ print(s)' "$TOKEN_ID")" || die "the backup server returned an unexpected token"
   want="$(printf '%s' "$secret" | sha)"
   printf '%s' "$secret" | write_file "$([ -n "$TOKEN_HAVE" ] && echo install || echo install-new)" "$TOKEN_FILE" 10098 10098 0400 "$want" || die "could not write $TOKEN_FILE"
   echo "  ok: $TOKEN_FILE on the docker host holds the token (sha256 matches), 10098:10098 0400"
-  if [ "$STORE" = onepassword ]; then
-    [ $TOKEN_ITEM = 0 ] || op item delete "$ITEM" --vault "$VAULT" --archive >/dev/null || die "op item delete --archive failed"
-    printf '%s' "$secret" | write_op_item || die "op item create failed"
-    [ "$(op_hash)" = "$want" ] || die "the 1Password item does not hold the token (sha256 differs)"
-    echo "  ok: 1Password $VAULT/$ITEM holds the token (sha256 matches)"
-  fi
+  if [ "$STORE" = onepassword ]; then op_store "$want" < <(printf '%s' "$secret"); fi
   secret=""
   trap - EXIT INT TERM HUP
 }

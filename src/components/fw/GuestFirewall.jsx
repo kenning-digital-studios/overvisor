@@ -33,8 +33,8 @@ function GroupsNamed({ names, rules, errors }) {
   ))
 }
 
-/** @param {{ vm: { vmid: number, name: string, node: string, status: string, kind?: string } }} p */
-export default function GuestFirewall({ vm }) {
+/** @param {{ vm: { vmid: number, name: string, node: string, status: string, kind?: string }, lack?: string|null }} p `lack`: what the person's Proxmox account lacks; an open dialog stays as it is */
+export default function GuestFirewall({ vm, lack = null }) {
   const { vmid, node, name } = vm
   const key = guestKey(vmid)
   const { saving, unknown } = useWrites(key)
@@ -55,10 +55,10 @@ export default function GuestFirewall({ vm }) {
 
   const after = unsure(unknown, d, target?.seen)
   const standing = blockedBy(d, gate)
-  const reasons = [...after.page, ...standing]
+  const reasons = [...after.page, ...standing, ...(lack ? [{ reason: lack, fix: null }] : [])]
   const off = reasons.length > 0
   const open = (t) => () => setTarget({ ...t, vmid, node, seen: d })
-  const { button, menu, ruleMenu, edit, addEntry } = controls({ off: off ? BLOCKED : null, open })
+  const { button, menu, ruleMenu, edit, addEntry } = controls({ off: off ? BLOCKED : null, open, why: lack ?? undefined })
   const bare = d.nics?.length > 0 && !d.nics.some((n) => n.firewall)
   return (
     <div className="space-y-6" data-testid="vm-firewall">

@@ -77,6 +77,8 @@ const storage_ = (s) => {
   return s
 }
 
+const MAY_RE = /^(?:vms\/[1-9]\d{2,8}|storage\/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]|nodes\/[A-Za-z0-9][A-Za-z0-9-]{0,62}|cluster)$/
+
 /**
  * @param {{ fetch?: typeof fetch, base?: string, cluster?: string, quiet?: boolean }} [opts]  fetch is looked up at call
  *   time unless given (tests pass one). CLU-01: the base is /api/v1/clusters/<cluster>, the given cluster's or else the
@@ -261,6 +263,15 @@ export function createPveAdapter(opts = {}) {
         if (e instanceof ApiError && e.kind === 'not_found') return null
         throw e
       }
+    },
+    // What this person's Proxmox account may do on one object; null: not known. Quiet, as the sign-in itself.
+    getMay: async (on) => {
+      if (!MAY_RE.test(on)) throw new TypeError(`invalid object ${JSON.stringify(on)}`)
+      const body = await get(`/pve-signin/may?on=${on}`, true)
+      const d = body.data
+      if (d === null || body.stale) return null
+      if (d?.path !== (on === 'cluster' ? '/' : `/${on}`) || !Array.isArray(d.privileges)) throw new ApiError('invalid', { path: '/pve-signin/may' })
+      return { path: d.path, privileges: d.privileges }
     },
     getMeta: async () => {
       const meta = await get('/meta')

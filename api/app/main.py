@@ -751,7 +751,7 @@ def create_app(
     freshsignin.register_root(app, fresh)
     # CLU-01: the registry and a live summary of every cluster (app/clusterview.py).
     clusterview.register_root(app, runtimes, default_id, roles=roles, wall=wall, note_identity=note_identity, clock=clock,
-                              identity=identity, spawn=spawn)
+                              identity=identity, spawn=spawn, group_name=settings.site.group_name)
 
     app.router.routes.append(ClusterRoute(runtimes, default_id, roles=roles, verifier=verifier, identity=identity, clock=clock))
     return app
@@ -1143,7 +1143,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     wctx = writes.WriteContext(
         settings=settings, client=client, ops=ops, ops_reason=ops_reason, cache=cache, auditor=auditor,
         check_node=check_node, check_vmid=check_vmid, wall=wall, clock=clock, upid_users=auditor.users_by_upid(),
-        cluster_id=entry.id, ct_states=ct_states, roles=roles, fresh=fresh, signins=signins if entry.person_signin and ops is not None else None, realm=entry.person_signin or "", jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
+        cluster_id=entry.id, backup_servers=backup_servers, ct_states=ct_states, roles=roles, fresh=fresh, signins=signins if entry.person_signin and ops is not None else None, realm=entry.person_signin or "", jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
     if wctx.signins is not None:
         ops.signins = signins  # from here on every change of a person is sent with their own ticket
         wctx.lists = backuplists.BackupLists(entry.id, signins, ops, client, backup_servers, clock, wall)
@@ -1197,7 +1197,24 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
         cid=entry.id, client=client, helpers=helpers, settings=settings,
         clock=clock, cache=cache))
     signins.add(entry, auditor)
-    personpve.register(app, signins, entry, settings.origin, wall)
+
+    async def rights_path(on: str) -> str | None:
+        """Proxmox's path; None for a guest or storage that the cluster's list does not have."""
+        async def listed(key: str, value: Any) -> str | None:
+            return f"/{kind}/{value}" if any(r.get(key) == value for r in (await resources()).value or []) else None
+        kind, _, name = on.partition("/")
+        if on == "cluster":
+            return "/"
+        if kind == "vms":
+            return await listed("vmid", check_vmid(name))
+        if kind == "storage":
+            return await listed("storage", check_storage(name))
+        if kind == "nodes":
+            if not known_nodes:
+                await read_nodes()
+            return f"/nodes/{check_node(name)}"
+        raise BadRequest("on is vms/<id>, storage/<id>, nodes/<name> or cluster")
+    personpve.register(app, signins, entry, settings.origin, wall, rights_path)
     app.state.cache = cache
     app.state.client = client
     app.state.ops = ops

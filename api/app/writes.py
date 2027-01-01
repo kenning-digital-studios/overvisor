@@ -350,6 +350,7 @@ class WriteContext:
     clock: Callable[[], float]
     upid_users: dict[str, str] = field(default_factory=dict)
     done_upids: set[str] = field(default_factory=set)
+    backup_servers: list = field(default_factory=list)  # pbs.PbsReader: their lists are old too when a backup has ended
     download_to: dict[str, str] = field(default_factory=dict)  # LXC-01: the storage of each download started here since the start, until its end was seen
     downloads_starting: set[tuple[str, str]] = field(default_factory=set)  # LXC-01: (node, template) of each request that is starting an appliance's download now
     cluster_id: str = ""  # CLU-01: the registry id; app/main.py always passes it
@@ -829,9 +830,11 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             ctx.done_upids.add(upid)
             vmid = t.get("id")
             if t.get("type") == "vzdump":  # BKP-01: a new backup: the guest's list, the Backups page and the cluster tile
-                ctx.cache.invalidate(lambda k: k.startswith(("backups:", "view:backups")) or k == "view:overview")
+                ctx.cache.invalidate(lambda k: k.startswith(("backups:", "view:backups", "view:vzdumps:")) or k == "view:overview")
                 if ctx.lists is not None:
                     ctx.lists.forget()
+                for server in ctx.backup_servers:
+                    server.forget_snapshots()
             if t.get("type") == "download":  # LXC-01: a new file. The task does not name its storage: not one of ours, then any storage may have it.
                 # On every node: a shared storage is read through any of them.
                 to = ctx.download_to.pop(upid, None)
@@ -845,6 +848,9 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         if not now - 7 * 86400 <= since <= now + 60:
             raise WriteRefused(400, "bad_request", "since must be within the last 7 days (epoch seconds)")
         r = await ctx.cache.get("tasks", TASKS_TTL, lambda: ctx.client.get("/cluster/tasks"))
+        for t in r.value or []:  # a backup of ours whose end nobody saw on its own (the page was closed); a list has the result as its `status`
+            if isinstance(t, dict) and t.get("type") == "vzdump" and t.get("endtime") and ctx.by_overvisor(t.get("user"), t.get("upid")):
+                note_done({**t, "status": "stopped"})
         rows = [shape(t) for t in r.value or [] if isinstance(t, dict) and (t.get("starttime") or 0) >= since]
         rows.sort(key=lambda t: (not t["overvisor"], -(t.get("starttime") or 0)))
         return {"data": rows, "fetched_at": r.fetched_at, "stale": r.stale}

@@ -16,7 +16,7 @@ import { toast } from '../../lib/toasts'
 import { GatedButton } from '../Gated'
 import { btnNeutral, btnPrimary } from '../ui'
 
-export function TemplateBanner({ vm, config, extra = null, onConvertToVm = null }) {
+export function TemplateBanner({ vm, config, extra = null, onConvertToVm = null, convertWhy = null }) {
   const navigate = useNavigate()
   const ci = !!config && Object.values(config).some((v) => /cloudinit/.test(String(v)) && /media=cdrom/.test(String(v)))
   // Review L3: on a storage with base images (LVM-thin, ZFS, Ceph, qcow2 files) Convert to VM is always refused:
@@ -34,7 +34,7 @@ export function TemplateBanner({ vm, config, extra = null, onConvertToVm = null 
         <Copy aria-hidden="true" className="h-4 w-4" />Deploy from template
       </GatedButton>
       {onConvertToVm && (
-        <GatedButton className={btnNeutral} testid="template-convert-vm" label={`Convert ${vm.name} to a VM`}
+        <GatedButton className={btnNeutral} testid="template-convert-vm" label={`Convert ${vm.name} to a VM`} reason={convertWhy}
           tip="Makes it an ordinary VM again, where its disks allow it." onClick={onConvertToVm}>
           <MonitorUp aria-hidden="true" className="h-4 w-4" />Convert to VM…
         </GatedButton>
@@ -90,13 +90,13 @@ export const buildSteps = (ostype) => [
 
 export const isTemplateBuild = (tags) => (tags ?? []).some((t) => String(t).toLowerCase() === BUILD_TAG)
 
-export function TemplateBuildBanner({ vm, ostype, onConvert }) {
+export function TemplateBuildBanner({ vm, ostype, onConvert, convertWhy = null }) {
   return (
     <section aria-label="Template build" className="space-y-2 rounded-lg bg-violet-50 px-3 py-2 ring-1 ring-violet-200 dark:bg-violet-500/10 dark:ring-violet-400/30" data-testid="template-build-banner">
       <div className="flex flex-wrap items-center gap-2">
         <LayoutTemplate aria-hidden="true" className="h-5 w-5 shrink-0 text-violet-800 dark:text-violet-300" />
         <p className="min-w-0 flex-1 text-sm text-violet-900 dark:text-violet-200"><span className="font-semibold text-violet-950 dark:text-violet-100">Template build</span>: {vm.name} is an ordinary VM until it is converted. Next:</p>
-        <GatedButton className={btnNeutral} testid="build-convert" label={`Convert ${vm.name} to a template`} tip="Opens Convert to template." onClick={onConvert}>
+        <GatedButton className={btnNeutral} testid="build-convert" label={`Convert ${vm.name} to a template`} reason={convertWhy} tip="Opens Convert to template." onClick={onConvert}>
           <LayoutTemplate aria-hidden="true" className="h-4 w-4" />Convert to template…
         </GatedButton>
       </div>

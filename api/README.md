@@ -86,6 +86,7 @@ The groups are named as the sign-in names them: Entra's object ids (capitals do 
                 {"id": "lab2", "name": "lab2", "role": "admin", "access": {"view": ["lab2-viewers"], "admin": []}, "default": false, …}],
        "default": "acme-lab", "order": ["acme-lab", "lab2"], "attention": […], …}
 
+  With [`group_names`](../docs/CONFIG.md#group_names) in `site.json` the answer also has `group_names`, `{"<group>": "Name"}`, for the groups in these `access` that have a name. For display only: `access` keeps the groups as they are.
 - **`GET /api/v1/site`**: `default_cluster` is the first cluster that this person sees. (A person who sees none gets the 403 above; should it ever be answered, it is `null`.)
 - **Moving a VM**: the target must be a cluster on which the person is **admin**. `move/targets` lists only those. `move/plan` and `move` answer for any other one, a viewer's too, what they answer
   for a cluster that is not in clusters.json: 400 `bad_request`, `"cluster: another cluster of clusters.json"`. The check runs again right before the write. `moved` has `there` and `remove` only with a role on the target,
@@ -108,12 +109,15 @@ The groups are named as the sign-in names them: Entra's object ids (capitals do 
 | Route | What |
 |---|---|
 | `GET /clusters/{cid}/pve-signin` | `mode`, `realm`, `signed_in`, `as`, `since`, `until`, `problem`, `rights` (by area: `all`, `some`, `none`, and what is `missing`). Asks Proxmox only with the person's own ticket |
+| `GET /clusters/{cid}/pve-signin/may?on=` | which privileges the person has on one path: `vms/<id>`, `storage/<id>`, `nodes/<name>` or `cluster`; anything else is 400. `data`: `{"path": "/vms/104", "privileges": [names]}`, or `null` when it is not known (no sign-in, no or an unusable answer). Kept 60 s for that sign-in |
 | `POST /clusters/{cid}/pve-signin` `{"back": "/c/<cid>/…"}` | begins, answers `{"go": "<the provider's address>"}`. 409 `off`, `no_user_name`; 429; 502 `other_provider`, `pve_refused`; 503 `cluster_unreachable`, `too_many_signins` |
 | `DELETE /clusters/{cid}/pve-signin` | forgets the ticket, answers as `GET` |
 | `GET /pve-signin/callback` (root) | ends the sign-in on the node that began it; always 303, to the kept `back`, or to `/` when it is nothing that this person began. What went wrong is the `problem` of the next `GET` |
 
-Every role on the cluster may use them. `tests/personpve.example.json` has an answer for each state.
+Every role on the cluster may use them. `tests/personpve.example.json` has an answer for each state, and `tests/cln.example.json` those of `may`.
 
+- **`may` is a help for the page's buttons, never the guard.** Proxmox judges every change itself. Proxmox gives each privilege with 1 or 0, which says whether it
+  holds below the path too: both count as there.
 - **The provider** must be Overvisor's own (with Entra: the same tenant). The user in Proxmox's answer must be exactly `<preferred_username>@<realm>`, or the ticket is dropped.
   While another person (issuer and id) holds a ticket for that user on that cluster, the sign-in is refused.
 - **The ticket** is in memory only, by issuer, person and cluster. A restart forgets it. It goes at sign-out, `DELETE`, other groups or roles in the ID token, a 401, `until`, and other settings of
@@ -150,7 +154,7 @@ there is one cluster, named by `OVERVISOR_CLUSTER_ID`, built from the `PVE_*` va
 | `GET /api/v1/attention` | What needs attention over all clusters that the person sees (below). Any signed-in user | that of `/clusters`; backups and updates: read in the background, at most every 5 min |
 | `GET /api/v1/clusters/{cid}/cluster/overview` | The cluster view: quorum, versions (`mixed`), CRS mode and options, HA master, aggregates (nodes, CPU weighted by cores, memory, storage: shared once, local per node, PBS separately; guests running/stopped/templates/HA/HA errors), alerts, late backups (the Backups page's own count, below), the nodes table, and the balance state below | 30 s |
 | `GET /api/v1/clusters/{cid}/cluster/rrd?timeframe=hour\|day\|week` | Every online node's `rrddata`, combined per time bucket: `{cluster: [{time, cpu (weighted by cores), cpu_used, cores, mem, memused, memtotal, nodes}], nodes: {<node>: [{time, cpu, mem, load, …}]}}` | 60 s (hour), 300 s |
-| `GET /api/v1/clusters/{cid}/cluster/backup-copies` | Where every guest's backups are, from Proxmox Backup Server: the places, the state of each copy, the server's jobs. Any signed-in user | jobs 30 s, lists of snapshots 120 s |
+| `GET /api/v1/clusters/{cid}/cluster/backup-copies` | Where every guest's backups are, from Proxmox Backup Server: the places, the state of each copy, the server's jobs. Any signed-in user | jobs 30 s, lists of snapshots 120 s, or until a backup task of Overvisor has ended |
 | `GET /api/v1/clusters/{cid}/cluster/backups` | The Backups page: every guest's backups, the backup jobs with their last run, backups of deleted guests (below). Any signed-in user | 30 s; the backup listing 300 s, shared with the overview |
 
 **What needs attention** (`app/attention.py`; root, like `/clusters`; an example of the whole answer is `tests/attention.example.json`):
@@ -170,7 +174,7 @@ there is one cluster, named by `OVERVISOR_CLUSTER_ID`, built from the `PVE_*` va
 - `where.count` is the number of alerts, guests, nodes or jobs behind the row, and `name` the first five names. `text` says all that is needed and is one line of plain text, cut and without control characters, but it can hold
   names from Proxmox and Alertmanager: show it as text only. `since` only where a source gives a time.
 - **`checked`** has every cluster of the list with the six sources `cluster`, `alerts`, `storage`, `backups`, `updates` and `jobs`. `unknown`: it, or a part of it, could not be read; `why` says what, and rows that were found are there all the
-  same. `old`: the last answer of a cluster that is slow or does not answer now (`at` is when it was read), or backups and updates older than 15 min. `off`: not set up. **"Nothing needs attention" is true only when all are `ok` or `off`.** An `ok` can have a `why` too: a storage without a size, or
+  same. `old`: the last answer of a cluster that is slow or does not answer now (`at` is when it was read), or backups and updates older than 15 min. `off`: not set up. **"Nothing needs attention" is true only when all are `ok` or `off`.** A backup storage without a size is `unknown`, "Size not known: …": Proxmox hides it when the storage's account may not see it. An `ok` can have a `why` too: another storage without a size, or
   that alerts without a target are not shown to this person (said to everyone who does not see all clusters, whether there are any or not).
 - **Speed.** `cluster`, `alerts` and `storage` come out of the summary of `/clusters`, with its waiting times. `backups` and `updates` never hold the answer up: a request starts their read when the last one began 5 min ago or more, one read for all
   viewers, each cluster on its own, only when somebody with a role there asks. Within a cluster one is read after the other. One that has not ended after 60 s is `unknown`, "No answer", until it does; no other read of that cluster begins
@@ -280,7 +284,7 @@ Every answer is `{"data": …, "fetched_at": <epoch s>, "stale": <bool>}`. `/met
 | `GET /api/v1/storage/config` | `/storage` | 15 s |
 | `GET /api/v1/nodes/{node}/storage` | `/nodes/{node}/storage` | 15 s |
 | `GET /api/v1/vms/{node}/{vmid}` | `{qemu\|lxc}/{vmid}/config`, `status/current` and `snapshot` → `{config, status, snapshots}`; a container's answer also has `ct` ("Containers" below) | 10 s |
-| `GET /api/v1/vms/{node}/{vmid}/rrd?timeframe=hour\|day\|week` | `…/rrddata?timeframe=…&cf=AVERAGE` | 30 s (hour), 300 s (day, week) |
+| `GET /api/v1/vms/{node}/{vmid}/rrd?timeframe=hour\|day\|week` | `…/rrddata?timeframe=…&cf=AVERAGE`. `[]` while Proxmox has no data yet (its 500 "No such file"). No 500 of a chart marks the endpoint bad | 30 s (hour), 300 s (day, week) |
 | `GET /api/v1/live` | `/cluster/resources`, plus `status/current` and hour `rrddata` for every running guest, and `/nodes/{n}/status` and hour `rrddata` for every online node; shaped like `fixtures/acme-lab/metrics.json` | 30 s |
 | `GET /api/v1/remotes` | none: `[]` until PDM | |
 | `GET /api/v1/meta` | `/version` (60 s); `{version, ref, source_url, endpoint_in_use, pve_version, fetched_at, stale}`. `fetched_at` is the age of `/cluster/resources` | |

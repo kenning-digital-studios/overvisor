@@ -4,6 +4,7 @@
 // looked like a click that did nothing). A tooltip may still say what an enabled action does; it never carries a reason.
 import { Loader2 } from 'lucide-react'
 import { forwardRef, useId } from 'react'
+import { lacksTitle } from '../lib/may'
 import { writeGate, useMe } from '../lib/session'
 import Tooltip from './Tooltip'
 
@@ -80,7 +81,7 @@ export function ReasonButton({ tip, reason = null, reasonTone = 'muted', reasonA
   const id = useId()
   const describedBy = reason ? (reasonAt ?? `${id}-why`) : undefined
   const button = (
-    <button type="button" aria-label={label} aria-disabled={reason ? true : undefined} aria-busy={busy || undefined} aria-describedby={describedBy} data-testid={testid}
+    <button type="button" aria-label={label} aria-disabled={reason ? true : undefined} aria-busy={busy || undefined} aria-describedby={describedBy} title={lacksTitle(reason)} data-testid={testid}
       onClick={(e) => { if (reason) onBlockedClick?.(e); else onClick?.(e) }} className={`${className} aria-disabled:cursor-not-allowed aria-disabled:opacity-60`} {...rest}>
       {busy && <Spinner />}
       {children}

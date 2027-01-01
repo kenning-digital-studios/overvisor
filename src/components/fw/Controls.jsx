@@ -27,17 +27,17 @@ export function Blocked({ reasons, id = BLOCKED }) {
 
 /**
  * @param {{ off: string|null, open: (t: any) => () => void }} p off: the id of the element that says why nothing can be changed, null when it can; open: opens the dialog for a target.
- * `at` of a single control: the same for one object only.
+ * why: what the controls say themselves then, a right that is missing. `at` of a single control: the same for one object only.
  */
-export function controls({ off, open }) {
+export function controls({ off, open, why = 'Read only' }) {
   /** `part`: the list the button adds to; null when it could not be read. */
   const button = (label, t, { id, testid = id, part = true, add = true, at = null }) => (
-    <ReasonButton id={id} className={btnNeutral} testid={testid} onClick={open(t)} reason={off || at ? 'Read only' : part ? null : 'The list could not be read.'} reasonAt={off ?? at}>
+    <ReasonButton id={id} className={btnNeutral} testid={testid} onClick={open(t)} reason={off || at ? why : part ? null : 'The list could not be read.'} reasonAt={off ?? at}>
       {add && <Plus aria-hidden="true" className="h-4 w-4" />}{label}
     </ReasonButton>
   )
   const menu = (label, entries, at = null) => (off || at
-    ? <ReasonButton label={label} testid="fw-menu" reason="Read only" reasonAt={off ?? at} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-600 dark:text-slate-300"><MoreHorizontal aria-hidden="true" className="h-4 w-4" /></ReasonButton>
+    ? <ReasonButton label={label} testid="fw-menu" reason={why} reasonAt={off ?? at} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-600 dark:text-slate-300"><MoreHorizontal aria-hidden="true" className="h-4 w-4" /></ReasonButton>
     : <Menu label={label} iconOnly entries={entries} testid="fw-menu" width="w-52" />)
   /** rules: the list the rule is in; t: { group } for a rule of a security group, { cluster } for one of the cluster; fixed: why this one cannot be edited or turned on and off. */
   const ruleMenu = (r, i, { rules, t = {}, label = `Rule ${r.pos}: actions`, edit = null, fixed = null, at = null }) => {

@@ -616,7 +616,8 @@ for (const scheme of ['light', 'dark']) {
       await setTheme(page, scheme)
       await page.goto('/guests/314')
       const overview = page.getByTestId('vm-overview')
-      await expect(overview.getByText('Unknown', { exact: true })).toHaveCount(6) // four charts, CPU and memory health
+      await expect(overview.getByText('Unknown', { exact: true })).toHaveCount(2) // CPU and memory health
+      await expect(overview.getByText('No data yet', { exact: true })).toHaveCount(5) // four charts and the line of pressure
       await page.getByTestId('pressure-toggle').click()
       const out = await overview.evaluate((el) => {
         const box = (e) => e.getBoundingClientRect()

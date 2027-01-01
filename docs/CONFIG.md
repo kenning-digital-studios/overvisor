@@ -146,11 +146,22 @@ Unknown keys are refused, so a typing mistake cannot pass unnoticed.
 | `backup_servers` | | your Proxmox Backup Servers, to show where the copies of the backups are. See below. Default: none |
 | `primary_ip.skip_interfaces` | | guest interfaces that never hold "the" address, like `docker*`. Replaces the built-in list |
 | `primary_ip.skip_ranges` | | the same for IPv4 networks |
+| `group_names` | | names for the groups in [`access`](#access), for display only. See below. Default: none, a page shows the group as the token names it |
 | `deploy.default_template` | | VM id that "Deploy from template" starts with |
 | `alerts_url` | | as `OVERVISOR_ALERTS_URL` |
 | `sign_in`, `origin` | | the sign-in ids and `https://<public host>`. **Leave them out with the supplied compose file**: it takes them from `.env`. If both are set they must be equal, or the API does not start |
 
 The three tags are required because a wrong guess would be silent: write `null` if you have no such tag.
+
+### `group_names`
+
+```json
+"group_names": {"00000000-0000-0000-0000-000000000002": "Lab viewers"}
+```
+
+With Entra the groups of `access` are object ids. A name given here is shown in their place in the table **Access**, with the id as its title. **It is never compared and gives
+no role**, and only global admins get it. At most 200 groups, and 200 characters for each name; control characters are taken out. Two groups can have the same name.
+A change counts after `docker compose up -d --force-recreate overvisor-api`. An older version does not start with this key.
 
 ### `backup_servers`
 

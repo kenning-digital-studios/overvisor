@@ -894,7 +894,7 @@ def attention(c: dict) -> tuple:
 
 
 def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles, note_identity, clock=None, identity=None,
-                  spawn=None):
+                  spawn=None, group_name: Callable = lambda group: None):
     clock = clock or time.monotonic
     spawn = spawn or asyncio.ensure_future
 
@@ -1000,7 +1000,9 @@ def register_root(app: FastAPI, runtimes: dict, default_id: str, *, wall, roles,
     async def clusters(request: Request):
         seen, one = listing(request.state.person)
         rows = [row for row, _ in await asyncio.gather(*(one(cid) for cid in runtimes if cid in seen))]
-        return {"data": rows, "default": next(iter(seen), None), "attention": [r["id"] for r in sorted(rows, key=attention)], "order": list(seen), "fetched_at": wall(), "stale": False}
+        shown = {g for r in rows for groups in (r.get("access") or {}).values() for g in groups}
+        names = {g: name for g in sorted(shown) if (name := group_name(g))}
+        return {"data": rows, **({"group_names": names} if names else {}), "default": next(iter(seen), None), "attention": [r["id"] for r in sorted(rows, key=attention)], "order": list(seen), "fetched_at": wall(), "stale": False}
 
     from . import attention as att  # it uses what is here
     att.register_root(app, runtimes, listing=listing, order=attention, roles=roles, clock=clock, wall=wall, spawn=spawn)

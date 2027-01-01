@@ -8,6 +8,7 @@ import { ops } from '../data'
 import { currentCluster } from '../lib/cluster'
 import { formatBytes } from '../lib/format'
 import { BATCH_MAX, canImport, hostOf, kindLabel, kindOf, rowName } from '../lib/imports'
+import { lacks } from '../lib/may'
 import { signinFirst, useAfterSignin } from '../lib/pveSignin'
 import { useLocation } from '../lib/router'
 import { useMe } from '../lib/session'
@@ -15,6 +16,7 @@ import { trackTask } from '../lib/taskStore'
 import { formatTimestamp } from '../lib/time'
 import { toast } from '../lib/toasts'
 import { useAsync } from '../lib/useAsync'
+import { useMay } from '../lib/useMay'
 import ConfirmDialog from './ConfirmDialog'
 import Dialog from './Dialog'
 import ImportDetails from './ImportDetails'
@@ -79,32 +81,48 @@ function HostLine({ host, list }) {
 
 const takes = (s, kind) => String(s?.content ?? '').split(',').includes(kind)
 
-/** `tab`: the kind in the page's address; `onTab` writes it there. */
-export default function StorageContent({ fleet, initialQuery = '', tab = null, onTab }) {
+/** `tab`: the kind in the page's address; `onTab` writes it there. `at`: the storage and node that the address names, '' for none. */
+export default function StorageContent({ fleet, initialQuery = '', at: address = { storage: '', node: '' }, tab = null, onTab }) {
   const holders = useMemo(() => fleet.storageConfig.filter((s) => !s.disable && /(^|,)(iso|vztmpl|backup|import)(,|$)/.test(String(s.content ?? ''))), [fleet.storageConfig])
-  const online = fleet.nodes.filter((n) => n.status === 'online').map((n) => n.node)
-  const [storage, setStorage] = useState(() => (holders.find((s) => tab && takes(s, tab)) ?? holders.find((s) => String(s.content).includes('iso')))?.storage ?? holders[0]?.storage ?? '')
-  const st = holders.find((s) => s.storage === storage)
+  const at = { ...address, node: fleet.nodes.some((n) => n.node === address.node) ? address.node : '' } // one that is gone names nothing
+  // the node that the address names also when it is offline: its contents cannot be read then, which is said, rather than another's shown
+  const online = fleet.nodes.filter((n) => n.status === 'online' || n.node === at.node).map((n) => n.node)
+  const first = () => {
+    const there = holders.filter((s) => !at.node || nodesFor(s).includes(at.node))
+    return (there.find((s) => s.storage === at.storage) ?? there.find((s) => tab && takes(s, tab)) ?? there.find((s) => String(s.content).includes('iso')) ?? there[0] ?? holders[0])?.storage ?? ''
+  }
   const nodesFor = (s) => (s?.nodes ? String(s.nodes).split(',').filter((n) => online.includes(n)) : online)
-  const [node, setNode] = useState(() => nodesFor(st)[0] ?? online[0] ?? '')
+  const nodeOf = (s) => (nodesFor(s).includes(at.node) ? at.node : nodesFor(s)[0] ?? '')
+  const [storage, setStorage] = useState(first)
+  const st = holders.find((s) => s.storage === storage)
+  const [node, setNode] = useState(() => nodeOf(st))
   const kindsHere = KINDS.filter((k) => takes(st, k.id))
   const [kind, setKind] = useState(() => (KINDS.some((k) => k.id === tab) ? tab : 'iso'))
   const [ticked, setTicked] = useState(() => new Set())  // the VMs of an ESXi host to import together, by volid
   const [q, setQ] = useState(initialQuery)
   const [dialog, setDialog] = useState(null)
   const gate = useWriteGate()
-  useEffect(() => { if (!nodesFor(st).includes(node)) setNode(nodesFor(st)[0] ?? '') /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [storage])
+  const may = useMay(gate.allowed && storage ? `storage/${storage}` : null)
+  const addWhy = lacks(may, 'storage', 'upload'), deleteWhy = lacks(may, 'storage', 'delete')
+  useEffect(() => {
+    if (!at.node && !at.storage) return
+    const s = first()
+    setStorage(s)
+    setNode(nodeOf(holders.find((x) => x.storage === s)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at.storage, at.node])
+  useEffect(() => { if (!nodesFor(st).includes(node)) setNode(nodeOf(st)) /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [storage])
   useEffect(() => { if (kindsHere.length && !kindsHere.some((k) => k.id === kind)) setKind(kindsHere[0].id) /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [storage])
   useEffect(() => setQ(initialQuery), [initialQuery])
   const list = useAsync(() => (storage && node && kindsHere.some((k) => k.id === kind) ? ops.content(node, storage, kind) : Promise.resolve([])), [node, storage, kind])
   const section = useRef(null)
   const { key: visit, hash } = useLocation()
   useEffect(() => { if (hash === '#storage-content') section.current?.scrollIntoView({ block: 'start' }) }, [visit, hash])
-  // The address asks for the Import tab (New → Import VM, a reload): the first storage that has something to import, else the first that takes it.
+  // The address asks for the Import tab (New → Import VM, a reload) and names no node or storage: the first storage that has something to import, else the first that takes it.
   const asked = useRef(null)  // the look for that storage; null once somebody chose one
   const firstVisit = useRef(visit)
   useEffect(() => {
-    if (tab !== 'import' || (hash !== '#storage-content' && visit !== firstVisit.current)) return undefined
+    if (tab !== 'import' || at.node || at.storage || (hash !== '#storage-content' && visit !== firstVisit.current)) return undefined
     const all = holders.filter((s) => takes(s, 'import'))
     if (!all.length) return undefined
     const look = {}
@@ -162,8 +180,8 @@ export default function StorageContent({ fleet, initialQuery = '', tab = null, o
         </div>
         {(files || (importing && gate.allowed && !host)) && (
           <span className="ml-auto flex gap-2">
-            <GatedButton className={btnPrimary} testid="content-upload" reasonAt={gate.allowed ? null : 'content-gate'} onClick={() => setDialog({ kind: 'upload' })} label="Upload"><Upload aria-hidden="true" className="h-4 w-4" />Upload</GatedButton>
-            <GatedButton className={btnNeutral} testid="content-download" reasonAt={gate.allowed ? null : 'content-gate'} onClick={() => setDialog({ kind: 'download' })} label="Download from URL"
+            <GatedButton className={btnPrimary} testid="content-upload" reason={addWhy} reasonAt={gate.allowed ? 'content-add-why' : 'content-gate'} onClick={() => setDialog({ kind: 'upload' })} label="Upload"><Upload aria-hidden="true" className="h-4 w-4" />Upload</GatedButton>
+            <GatedButton className={btnNeutral} testid="content-download" reason={addWhy} reasonAt={gate.allowed ? 'content-add-why' : 'content-gate'} onClick={() => setDialog({ kind: 'download' })} label="Download from URL"
               tip={`The node downloads the file itself (https, with a checksum${kind === 'vztmpl' ? '' : ', which is required'}).`}><CloudDownload aria-hidden="true" className="h-4 w-4" />From URL</GatedButton>
           </span>
         )}
@@ -180,6 +198,8 @@ export default function StorageContent({ fleet, initialQuery = '', tab = null, o
       )}
       {/* UI-03: one visible note for every row's buttons (each points at it), not a reason per row */}
       {!gate.allowed && <p id="content-gate" className={`text-sm ${muted}`} data-testid="content-gate">You can look, not change: {gate.reason}.</p>}
+      {(files || (importing && !host)) && addWhy && <p id="content-add-why" className={`text-sm ${muted}`} data-testid="content-add-why">Upload, From URL: {addWhy}</p>}
+      {(files || (importing && !host)) && deleteWhy && <p id="content-delete-why" className={`text-sm ${muted}`} data-testid="content-delete-why">Delete: {deleteWhy}</p>}
       {list.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{String(list.error.message ?? list.error)}</p>}
       <UnreadBackups unread={unread} cid={currentCluster()} />
       <div className="relative overflow-x-auto" data-scroll-region="x">
@@ -213,12 +233,12 @@ export default function StorageContent({ fleet, initialQuery = '', tab = null, o
                       <>
                         <button type="button" className={`${btnNeutral} max-sm:!px-2`} aria-label={`Import ${rowName(r)}`} onClick={() => setDialog({ kind: 'import', row: r })} data-testid="import-start">Import</button>
                         {/* a VM on an ESXi host is not Overvisor's to delete */}
-                        {!host && <button type="button" className={`${btnNeutral} !px-2`} aria-label={`Delete ${rowName(r)}`} onClick={() => setDialog({ kind: 'delete', row: r })} data-testid="content-delete"><Trash2 aria-hidden="true" className="h-4 w-4" /></button>}
+                        {!host && <ReasonButton className={`${btnNeutral} !px-2`} label={`Delete ${rowName(r)}`} reason={deleteWhy} reasonAt="content-delete-why" onClick={() => setDialog({ kind: 'delete', row: r })} testid="content-delete"><Trash2 aria-hidden="true" className="h-4 w-4" /></ReasonButton>}
                       </>
                     )}
                     </span>
                   ) : files ? (
-                    <GatedButton className={`${btnNeutral} px-2`} testid="content-delete" reasonAt={gate.allowed ? null : 'content-gate'} onClick={() => setDialog({ kind: 'delete', row: r })} label={`Delete ${nameOf(r.volid)}`}><Trash2 aria-hidden="true" className="h-4 w-4" /></GatedButton>
+                    <GatedButton className={`${btnNeutral} px-2`} testid="content-delete" reason={deleteWhy} reasonAt={gate.allowed ? 'content-delete-why' : 'content-gate'} onClick={() => setDialog({ kind: 'delete', row: r })} label={`Delete ${nameOf(r.volid)}`}><Trash2 aria-hidden="true" className="h-4 w-4" /></GatedButton>
                   ) : (
                     <GatedButton className={btnNeutral} testid="content-restore" reasonAt={gate.allowed ? null : 'content-gate'}
                       onClick={() => setDialog({ kind: 'restore', row: r })} label={`Restore ${nameOf(r.volid)}`}>Restore</GatedButton>

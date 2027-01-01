@@ -123,6 +123,8 @@ Forgetting a ticket does not cancel it in Proxmox: a ticket is good for 2 hours 
   state only once, within 5 minutes.
 - **Proxmox's own logs** name the person; the address is Overvisor's, not theirs. A change that is no task is only in `/var/log/pveproxy/access.log`.
   Overvisor's audit log is the full one, and its lines of such a change also have `pve_user`.
+- **A disabled button is a help, not a guard.** The page asks which privileges the person has on a guest, storage or node, with that person's own ticket, and the API keeps the
+  answer for at most a minute, for that sign-in alone. When it is not known, the button stays enabled.
 - **Proxmox decides what a person may do**, after Overvisor's own role check. A person who loses rights in the middle of a job gets a failed step.
 - **An open console** stays open when the ticket ends. It ends no later than it did before.
 - **`root@pam` is the way in when the provider is down** and is outside all of this. Protect it with a second factor.

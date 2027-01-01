@@ -10,6 +10,21 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2027.01.01-4`: small corrections
+
+Nothing to do. No Proxmox privilege, token, `.env` line or reverse proxy setting has to change.
+
+- On a cluster with `person_signin`, a button for something that your Proxmox account may not do is disabled, and says which privilege is missing.
+- **"Needs attention" can newly say "unknown" for storage**: a backup storage whose size Proxmox hides is now named there ("Size not known"). Nothing is broken:
+  Proxmox Backup Server gives no size to a user who has rights on one namespace only.
+- A guest that is some seconds old shows "No data yet" in place of an error, and a new backup shows as soon as its task has ended.
+- `overvisor-token.sh` with 1Password asks for one approval in an ordinary run.
+
+**Optional:** names for the groups in the table **Access**, `group_names` in `site.json` ([CONFIG.md](CONFIG.md#group_names)).
+
+**Going back:** an older version does not start with `group_names` in `site.json`. `scripts/deploy.sh --rollback` names the key and stops before it changes anything. Take
+it out (only the names are lost), then run it again.
+
 ## `2027.01.01-3`: tests only
 
 Nothing to do.

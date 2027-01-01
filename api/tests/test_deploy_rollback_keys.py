@@ -195,3 +195,11 @@ def test_without_a_clusters_file_there_is_nothing_to_look_at(rig):
     env = rig.opt / ".env"
     env.write_text(env.read_text().replace(f"OVERVISOR_CLUSTERS_FILE={registry}", "OVERVISOR_CLUSTERS_FILE=/dev/null"))
     goes_back(rig)
+
+
+def test_the_names_of_groups_stop_it_for_a_version_that_does_not_know_them(rig):
+    _, site = deployed(rig)
+    site.write_text(json.dumps({"name": "x", "group_names": {"g1": "Night shift"}}))
+    assert "Night shift" not in stops(rig, str(site), 'the key "group_names"').out
+    site.write_text(json.dumps({"name": "x"}))
+    goes_back(rig)
