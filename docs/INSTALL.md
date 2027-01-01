@@ -925,6 +925,241 @@ until its end.
 
 3. Delete the `Proxmox` application at the provider.
 
+## A fresh sign-in before risky changes (optional)
+
+With this, Overvisor asks a person to sign in again before a risky change, if their last sign-in at the provider is more than 10 minutes old. Somebody
+with a stolen session, or at a screen that was left open, then cannot delete or restore anything, or change networks and firewalls.
+It works with Entra ID and with other OpenID Connect providers. It counts for all clusters. It is off until you turn it on, and it needs no right in Proxmox.
+
+**Overvisor asks before** deleting a VM, container, disk, snapshot or file on a storage; restoring a guest and rolling back to a snapshot; moving a VM to another
+cluster; every change of a firewall, of a node's network and of SDN; and, for a guest's network card, adding or removing it, throwing away its pending change,
+or changing its firewall switch, bridge, VLAN tag or trunks. It never asks when you keep or take back a change that is being watched.
+[SECURITY.md](SECURITY.md) "A fresh sign-in before risky changes" says what this protects from and what not.
+
+There are two kinds. **Start with `fresh`.**
+
+| `OVERVISOR_STEP_UP` | What the provider is asked for | Needs |
+|---|---|---|
+| `fresh` | a new sign-in, as the provider does it | any provider that puts `auth_time` into the ID token |
+| `acrs` | a sign-in that fulfils a rule of yours in Entra, for example a passkey | Entra ID P1: "Passkeys with Entra ID P1" below |
+
+### 1. At the provider (Person)
+
+Change the application that people sign in to **Overvisor** with (step 3), not the one for Proxmox. Two things:
+
+1. Add a **second redirect address** and keep the first: `https://<OV_HOST>/api/v1/fresh-signin/callback`.
+2. The **ID token** must have the claim **`auth_time`**: the time when the person last signed in. Without it every risky change is refused.
+
+**Entra ID:**
+
+1. **App registrations** → Overvisor's app → **Authentication** → under **Web** add the address.
+2. **Token configuration** → **Add optional claim** → token type **ID** → `auth_time` → **Add**
+   ([how](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims), [list of the claims](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)).
+   The groups claim of step 3a must still be there afterwards.
+
+**Or point 2 with Microsoft Graph PowerShell.** It reads the claims first and sends them back with the new one added, because sending only the new one could
+drop the groups claim, and then nobody has a role:
+
+```powershell
+Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
+Connect-MgGraph -TenantId '<tenant id>' -Scopes 'Application.ReadWrite.All'
+$uri = "v1.0/applications(appId='<client id of Overvisor>')"
+$claims = (Invoke-MgGraphRequest GET $uri).optionalClaims
+if (-not $claims) { $claims = @{ idToken = @(); accessToken = @(); saml2Token = @() } }
+$claims.idToken = @($claims.idToken | Where-Object { $_ -and $_.name -ne 'auth_time' }) + @{ name = 'auth_time'; essential = $false }
+Invoke-MgGraphRequest PATCH $uri -ContentType 'application/json' -Body (@{ optionalClaims = $claims } | ConvertTo-Json -Depth 10)
+(Invoke-MgGraphRequest GET $uri).optionalClaims.idToken.name      # auth_time, and groups if it was there
+```
+
+([update an application](https://learn.microsoft.com/en-us/graph/api/application-update), [the shape of optional claims](https://learn.microsoft.com/en-us/graph/api/resources/optionalclaims))
+
+**Another provider:** add the address to the client. The OpenID Connect standard [demands `auth_time`](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) in the ID token
+when the application asks for a maximum age, and Overvisor does. Whether your provider keeps to it, the test in point 3 shows.
+
+- **Keycloak**: the address goes into **Valid redirect URIs**. Since version 25 the client scope `basic` brings `auth_time`, and a client gets this scope by default
+  ([upgrading guide](https://www.keycloak.org/docs/latest/upgrading/index.html#new-default-client-scope-basic)). Look at the client's **Client scopes**: `basic` must be there as
+  *Default*. Its [administration guide](https://www.keycloak.org/docs/latest/server_admin/) says that `prompt=login` always makes people sign in again.
+- **Authentik**: the address goes into the provider's redirect addresses, as *Strict*. Its [page on the OAuth2 provider](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/) does not say whether
+  `auth_time` is in the ID token. The [notes of 2026.11](https://docs.goauthentik.io/releases/2026.11/) list a fix for a maximum age of 0, which did not force a new sign-in before. So use 2026.11 or later, and test.
+
+### 2. In Overvisor (agent can do this)
+
+The API now needs the client secret of step 7 too. Give it a copy that only the API's user can read. The secret is not shown:
+
+```bash
+sudo install -o 10098 -g 10098 -m 0400 /etc/overvisor/oauth2/client_secret /etc/overvisor/signin-client-secret
+```
+
+Add to `/opt/overvisor/.env`:
+
+```
+OVERVISOR_STEP_UP=fresh
+OVERVISOR_STEP_UP_SECRET_FILE=/etc/overvisor/signin-client-secret
+```
+
+Then `cd /opt/overvisor && docker compose up -d`.
+
+**When you renew the client secret**, do step 7 again, then the `install` line, then `docker compose up -d --force-recreate oauth2-proxy overvisor-api`. Step 7 signs everybody out.
+
+### 3. Try it (Person)
+
+Use a test guest with a snapshot that you can lose.
+
+1. Open `https://<OV_HOST>/api/v1/fresh-signin`. It says `"mode":"fresh"`. With `"unusable"`, `problem` names the setting that is wrong; until it is right, all risky changes are refused.
+2. Delete the snapshot. Overvisor says "Sign in again to go on". Nothing has been deleted.
+3. Sign in, in the small window. **The provider must really ask you for something**: a password, a key or a code. The window closes.
+4. Press the button in the dialog again. Now the snapshot is deleted.
+5. Do the same in another browser. It asks there too: a fresh sign-in counts only in the browser where it was made.
+
+On a cluster with `person_signin`, the question for the Proxmox sign-in can follow. These are two different sign-ins.
+
+| What the page says | What to do |
+|---|---|
+| the provider does not say when you signed in | `auth_time` is missing in the **ID** token: point 1 |
+| your last sign-in is more than 10 minutes old | the provider let you through without asking. Sign in again. If that never helps, this provider cannot be used for it |
+| the provider signed in another person | sign in with the account that you use in Overvisor |
+| the provider refused to finish the sign-in | often a wrong or expired secret in the API's copy: point 2. `docker logs overvisor-api` says more |
+| an error on the provider's own page about the address | the second redirect address is missing or written differently |
+| the window does not open | the browser blocks it: allow windows for this address, or use the way that the page offers |
+
+### When the provider is down, and how to switch it off
+
+Without the provider there is no fresh sign-in, so no risky change. Who is still signed in to Overvisor can do everything else until their session ends.
+If you cannot wait, somebody with access to the Docker host sets `OVERVISOR_STEP_UP=off` in `/opt/overvisor/.env` and runs `docker compose up -d`.
+Turn it on again afterwards. Keep `root@pam` ready as well: Overvisor itself also needs the provider for every new sign-in.
+
+To switch it off for good, set `off`, take the other `OVERVISOR_STEP_UP…` lines out, run `docker compose up -d`, and then
+`sudo rm /etc/overvisor/signin-client-secret`. Take the second redirect address away at the provider.
+
+## Passkeys with Entra ID P1 (optional)
+
+**This part was written from Microsoft's documentation. It was not tried against a real tenant.** Go slowly, and test with one person first.
+
+Conditional Access needs [Entra ID P1](https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-strengths). With it you can demand a passkey, where a password and a code are not enough:
+
+- **Rule A**: for every sign-in to Overvisor and to Proxmox. With `OVERVISOR_STEP_UP=fresh` the fresh sign-in falls under it too. **For most people this is enough.**
+- **Rule B**: only before risky changes, through an *authentication context*. It needs `OVERVISOR_STEP_UP=acrs`.
+
+Microsoft's guide for developers [advises against an authentication context](https://learn.microsoft.com/en-us/entra/identity-platform/developer-guide-conditional-access-authentication-context) in an app that is itself the target of a Conditional
+Access policy. So do not begin with both. If you want rule B for Overvisor, leave Overvisor's app out of rule A and keep only the one for Proxmox in it.
+
+### Before you start (Person)
+
+1. **Emergency accounts.** Microsoft [recommends two or more](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access) that exist only in the cloud, each with its own passkey or certificate, and an alert on every use. Put them in one group and **leave this group out of
+   every rule here**. A mistake in a rule can lock out everybody else. Sign in with each of them now, and again every few months.
+2. **Everybody has a passkey**, better two, before a rule is turned on. Who has none cannot sign in any more.
+3. You have the role Conditional Access Administrator.
+
+For the commands below, PowerShell 7:
+
+```powershell
+Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
+Connect-MgGraph -TenantId '<tenant id>' -Scopes 'Policy.Read.All','Policy.ReadWrite.ConditionalAccess','AuthenticationContext.ReadWrite.All'
+$people    = '<object id of the group that may sign in to Overvisor>'
+$emergency = '<object id of the group of emergency accounts>'
+$strength  = '00000000-0000-0000-0000-000000000004'
+(Invoke-MgGraphRequest GET "v1.0/policies/authenticationStrengthPolicies/$strength").displayName      # must name phishing-resistant MFA
+```
+
+Everybody who uses the Proxmox application must be in the first group too. The number is the built-in strength in [Microsoft's list](https://learn.microsoft.com/en-us/graph/api/authenticationstrengthroot-list-policies); the last line checks it in your tenant.
+
+### Rule A: a passkey at every sign-in (Person)
+
+In the Entra admin center: **Conditional Access** → **Policies** → **New policy**.
+
+1. **Users**: include the group of people, **exclude the group of emergency accounts**.
+2. **Target resources**: select the apps of Overvisor and of Proxmox.
+3. **Grant**: **Require authentication strength** → **Phishing-resistant MFA strength**.
+4. **Enable policy**: **Report-only**. Then **Create**.
+
+Or:
+
+```powershell
+$rule = @{
+  displayName   = 'Overvisor and Proxmox: passkey'
+  state         = 'enabledForReportingButNotEnforced'      # report-only
+  conditions    = @{
+    clientAppTypes = @('all')
+    users          = @{ includeGroups = @($people); excludeGroups = @($emergency) }
+    applications   = @{ includeApplications = @('<client id of Overvisor>', '<client id of Proxmox>') }
+  }
+  grantControls = @{ operator = 'OR'; builtInControls = @(); authenticationStrength = @{ id = $strength } }
+}
+Invoke-MgGraphRequest POST 'v1.0/identity/conditionalAccess/policies' -ContentType 'application/json' -Body ($rule | ConvertTo-Json -Depth 10)
+```
+
+([create a policy](https://learn.microsoft.com/en-us/graph/api/conditionalaccessroot-post-policies), [the same as a PowerShell command](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.identity.signins/new-mgidentityconditionalaccesspolicy),
+[strengths](https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-strengths))
+
+### Rule B: a passkey before risky changes (Person)
+
+1. **Conditional Access** → **Authentication context** → **New authentication context**. Give it a name, choose a **free** ID and tick **Publish to apps**.
+   Choose one of `c1` to `c25`: the admin center [knows `c1` to `c99`](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-cloud-apps), but the [page on Graph](https://learn.microsoft.com/en-us/graph/api/conditionalaccessroot-post-authenticationcontextclassreferences) names only `c1` to `c25`. The examples use `c1`.
+2. **Policies** → **New policy**. Users as in rule A, with the emergency accounts excluded.
+3. **Target resources** → **Authentication context** → the one you made.
+4. **Grant**: **Require authentication strength** → **Phishing-resistant MFA strength**.
+5. **Session**: **Sign-in frequency** → **Every time**. Never use it without point 4: Microsoft [warns of sign-ins that go round in circles](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-session-lifetime) without MFA.
+   It does not ask again within 5 minutes of the last sign-in.
+6. **Enable policy**: **Report-only**. Then **Create**.
+
+Or, after the commands above. The second line lists the contexts that exist. **Stop if `c1` is one of them** and choose another: the third line would overwrite it.
+
+```powershell
+$contexts = 'v1.0/identity/conditionalAccess/authenticationContextClassReferences'
+(Invoke-MgGraphRequest GET $contexts).value | ForEach-Object { "$($_.id) $($_.displayName)" }
+Invoke-MgGraphRequest PATCH "$contexts/c1" -ContentType 'application/json' -Body (@{
+  displayName = 'Overvisor: risky changes'; description = 'Asked for by Overvisor before risky changes'; isAvailable = $true } | ConvertTo-Json)
+$rule = @{
+  displayName     = 'Overvisor: passkey before risky changes'
+  state           = 'enabledForReportingButNotEnforced'      # report-only
+  conditions      = @{
+    clientAppTypes = @('all')
+    users          = @{ includeGroups = @($people); excludeGroups = @($emergency) }
+    applications   = @{ includeAuthenticationContextClassReferences = @('c1') }
+  }
+  grantControls   = @{ operator = 'OR'; builtInControls = @(); authenticationStrength = @{ id = $strength } }
+  sessionControls = @{ signInFrequency = @{ isEnabled = $true; frequencyInterval = 'everyTime'; authenticationType = 'primaryAndSecondaryAuthentication' } }
+}
+Invoke-MgGraphRequest POST 'v1.0/identity/conditionalAccess/policies' -ContentType 'application/json' -Body ($rule | ConvertTo-Json -Depth 10)
+```
+
+([make or change a context](https://learn.microsoft.com/en-us/graph/api/authenticationcontextclassreference-update), [sign-in frequency in Graph](https://learn.microsoft.com/en-us/graph/api/resources/signinfrequencysessioncontrol))
+
+7. Overvisor's app needs the optional claim **`acrs`** in the **ID** token, besides `auth_time`: **Token configuration** → **Add optional claim** → **ID** → `acrs`.
+   Or the commands of "At the provider" above, with `acrs` in the two places where they say `auth_time`.
+
+### From report-only to on (Person)
+
+1. Leave the rules in [report-only](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-conditional-access-report-only) for a few days. In the **sign-in logs** open sign-ins to both apps and look at the tab **Report-only**. Each rule must be listed, and nobody who should get in may fail.
+   **A rule that is not listed does not protect.**
+2. Turn rule A on for one test person first (a group with only them under **Users**), then for everybody. Keep a second admin signed in meanwhile.
+3. Rule B: turn it on **before** you change Overvisor's setting. **Without a rule that is on, the context is worth nothing**: Microsoft's guide says that the claim
+   can then be issued all the same. Report-only is no protection either.
+4. Then in `/opt/overvisor/.env`, with the secret's file as above, and `docker compose up -d`:
+
+   ```
+   OVERVISOR_STEP_UP=acrs
+   OVERVISOR_STEP_UP_CONTEXT=c1
+   ```
+
+5. **Try it** as above. Then prove the rule: try with an account that is under the rule but signs in with a password and a code. It must be refused.
+
+**Emergency accounts** are outside rule B, so Entra does not ask them again. Overvisor still wants a sign-in from the last 10 minutes: open Overvisor in a new private window, sign in, and make the change at once.
+
+**To go back:** set `OVERVISOR_STEP_UP=fresh` or `off`, run `docker compose up -d`, and only then turn rule B off or delete it.
+
+### What Microsoft's pages do not say
+
+Look at these points in your test. If one does not hold, the risky change is refused, not let through.
+
+- **`acrs` in an ID token.** It is an optional claim, and the guide speaks of switching it on for the ID token. But every example asks for it in an *access* token
+  ([claims challenge](https://learn.microsoft.com/en-us/entra/identity-platform/claims-challenge)). Overvisor asks for it in the ID token.
+- **The maximum age (`max_age`).** The pages on [sign-in with OpenID Connect](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) and the [code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) do not name it. They do
+  name `prompt=login`, which makes people enter their credentials. Overvisor sends both with `fresh` and trusts neither: it checks `auth_time`.
+- **`auth_time`.** The list only says that it is when the person last signed in. It gives no format, and does not say that a silent sign-in leaves it alone.
+- **"Every time" with an authentication context.** The page on sessions names this pair only for PIM. The Graph page lists fewer uses of "every time" than that page does.
+- **The Graph fields.** Microsoft's example of a new policy shows neither the strength nor the context. The PowerShell page lists both fields; the v1.0 page on a policy's applications leaves the context out.
+
 ## Is it safe to run a step again?
 
 | Step | Again |
@@ -932,7 +1167,7 @@ until its end.
 | 2, 11 | yes, they change nothing |
 | 5 | yes, except `git clone`, which refuses a directory that is not empty |
 | 6 | yes: it changes nothing unless something has drifted |
-| 7 | it signs everyone out. Then `docker compose restart oauth2-proxy` |
+| 7 | it signs everyone out. Then `docker compose restart oauth2-proxy`. With a fresh sign-in turned on, the API has a copy of the client secret that must be renewed too: [DEPLOY.md](DEPLOY.md) §4 |
 | 8 | it overwrites `site.json`, `clusters.json`, `.env` and the list of addresses, and with them your own edits |
 | 9, 10 | yes |
 

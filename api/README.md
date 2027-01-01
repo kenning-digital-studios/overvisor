@@ -351,6 +351,28 @@ The state is `{"data": {"mode": "off"|"on", "realm", "signed_in", "as", "since",
 missing below names its path ("VM.Allocate on /vms/200"). An area's path that is not in Proxmox's list is asked for by itself (`?path=`). A sign-in and a sign-out each
 write their two audit lines. The ticket is in no answer, log or audit line.
 
+## A fresh sign-in before risky changes
+
+Optional, for the whole installation: `OVERVISOR_STEP_UP` = `off` (default), `fresh` or `acrs`. Setting it up: [docs/INSTALL.md](../docs/INSTALL.md); what it protects from: [docs/SECURITY.md](../docs/SECURITY.md).
+
+| Route (not under a cluster) | What |
+|---|---|
+| `GET /api/v1/fresh-signin` | `{mode, until, problem}`, for this person in this browser. `mode`: `off`, `fresh`, `acrs`, or `unusable` when the settings have a mistake. `until`: epoch seconds or null. `problem`: a sentence to show, or null |
+| `POST /api/v1/fresh-signin` `{"back": "/c/<cid>/signed-in"}`, with the headers of a write | begins, answers `{"go": "<the provider's address>"}`. 409 `off`; 403 `csrf`; 429 `rate_limited`; 503 `fresh_signin_unusable`, `provider_unreachable` |
+| `GET /api/v1/fresh-signin/callback` | ends it; always 303, to the kept `back`, or to `/` when nobody began it in this browser. Whether it worked, only the next `GET` says |
+
+`tests/freshsignin.example.json` has an answer for each case.
+
+- **The flow**: authorization code with PKCE S256, `state` and `nonce`, good once and for 5 minutes, one under way per person. `fresh` sends `prompt=login` and `max_age=0`; `acrs` asks for the context in the `claims` parameter, for the ID token.
+- **The ID token** passes the checks of every request, then: `nonce`, the same issuer and person as the session, `auth_time` (a whole number, at most 60 s ahead and 10 minutes old), and with `acrs` exactly the context that is set.
+- **Good until** `auth_time` + 10 minutes. The browser has a random value in a `__Host-` cookie (`SameSite=Strict`), the API its hash, in memory. A second, short cookie (`SameSite=Lax`) ties the callback to the browser that began.
+- **A risky change without it**: 409 `{"error": "fresh_signin", "code": "fresh_signin", "detail"}`, before 409 `pve_signin`, the audit line, any request to Proxmox and an upload's body. With a mistake in the settings: 503 `fresh_signin_unusable`. Checks, plans and dry runs do not ask.
+  A job asks once, at its start.
+- **Every changing route is on one of two lists**, risky or not. A new one must be put on one of them, or a test fails.
+- **Network cards**: `PUT …/hardware`, `PUT …/resources` and both `…/pending/revert` are on the second list, but ask by their body: a `net[n]` that is added, deleted or reverted, or whose `firewall`, `bridge`, `tag` or `trunks`
+  differ from the config. So they ask after 409 `pve_signin` and may read the config first; still before the audit line and any change. A config that cannot be read, or has another `digest` than the body: asked.
+- **Audit**: an attempt line before the code is exchanged, and its result; `fresh_at` on the lines of a risky change.
+
 ## Containers (LXC-01)
 
 The actions are under "Container actions" below. `GET /vms/{node}/{vmid}` answers for one with `{config, status, snapshots, ct}`:
@@ -1465,6 +1487,8 @@ Status codes:
 | 405 | | A method other than GET, POST, PUT or DELETE (the app nginx answers it first). |
 | 409 | `moved`, `confirm_mismatch`, `protected`, `migrate_blocked` | Write guard rails. |
 | 403 | `pve_forbidden` | With `person_signin`: Proxmox refused the person's account. |
+| 409 | `fresh_signin` | With `OVERVISOR_STEP_UP`: a risky change without a sign-in from the last 10 minutes. |
+| 503 | `fresh_signin_unusable` | The same, when its settings have a mistake. |
 | 409 | `pve_signin` | A change on a cluster with `person_signin` without a good ticket. |
 | 409 | `busy` | This container template is being downloaded on that node already. |
 | 409 | `not_managed`, `wrong_state`, `state_unknown`, `template`, `restart_required`, `ha_ignored`, `container_rule`, `full_required`, `snapshot_required`, `id_taken`, `id_is_vm`, `other_guest`, `container_backup`, `conflict`, `slot_in_use`, `idmap`, `has_snapshots`, `not_pending` | The same for containers ("Container actions"). |
@@ -1497,6 +1521,7 @@ Status codes:
 | `OVERVISOR_ADMIN_GROUP` | (required, or the list) | The same for overvisor-admins. Must differ from the view group. |
 | `OVERVISOR_SIGNIN_EMAILS_FILE` | none | `oidc` only: the list of addresses (in `.env`: `OVERVISOR_SIGNIN_EMAILS_DIR`, its directory). |
 | `OVERVISOR_ORIGIN` | (required) | `https://` and the console's host name: the only `Origin` a write may come from. |
+| `OVERVISOR_STEP_UP`, `OVERVISOR_STEP_UP_CONTEXT` | `off`, none | A fresh sign-in before risky changes; the context (`c1` to `c99`) only with `acrs`. A mistake does not stop the start: risky changes are refused. The secret is read from `/run/secrets/signin_client_secret`. |
 | `PVE_OPS_TOKEN_ID` | `overvisor-ops@pve!console` | The write token. Must differ from `PVE_TOKEN_ID`. |
 | `PVE_OPS_TOKEN_FILE` | `/run/secrets/pve_ops_token` | Its secret. Missing or unreadable at start: the API starts, writes answer 503, `/me` says `writes: false`. Read again before every write. |
 | `OVERVISOR_AUDIT_DIR` | `/var/lib/overvisor-api/audit` | Where the audit files go. |
@@ -1507,7 +1532,7 @@ Status codes:
 | `OVERVISOR_SITE` | none | CLU-01: the site shown for the cluster built from the environment. |
 | `OVERVISOR_ALERTS_URL` | `alerts_url` in `site.json`, else alerts off | OPS-01: Alertmanager `…/api/v2/alerts`; http(s), no credentials, no query. Fetched with a plain GET, no token. Set but empty: alerts off. |
 
-A bad or missing value stops the process at start, with a message that names the variable or file but never the
+Except for `OVERVISOR_STEP_UP…`, a bad or missing value stops the process at start, with a message that names the variable or file but never the
 secret.
 
 ## Behaviour

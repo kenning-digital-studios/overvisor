@@ -668,7 +668,7 @@ function api(req, res, url, body) {
   }
   if (!['GET', 'POST', 'PUT', 'DELETE'].includes(req.method)) return send(405, { detail: 'Method Not Allowed' })
   if (access) return send(access.status, access.body)
-  const first = S.role === 'admin' && personPve.refused(S, req, url)
+  const first = S.role === 'admin' && (personPve.stale(S, req, url, body) ?? personPve.refused(S, req, url))
   if (first) return send(first.status, first.body)
   const change = fw02.handle(S, req, url, body)
   if (change) return send(change.status, change.body)
@@ -816,6 +816,7 @@ const server = createServer((req, res) => {
     return json({ ok: true })
   }
   if (url.pathname === '/__mock/personpve') return json(personPve.hook(sessionOf(req), url.searchParams))
+  if (url.pathname === '/__mock/freshsignin') return json(personPve.freshHook(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/provider') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(personPve.provider(url.searchParams)) }
   if (url.pathname === '/__mock/imp01') return json(imp01.hook(sessionOf(req), url.searchParams))
   if (url.pathname === '/__mock/mig02') return json(mig02.hook(sessionOf(req), url.searchParams))

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The person's sign-in to Proxmox where a cluster's changes need it: what the API says of it, the small window it opens in, and the question after a
 // refused change. One store for the bar, the question and a waiting job, so all of them show the same.
+// The fresh sign-in to Overvisor before a risky change goes the same way: it is kept here as FRESH, in the place of a cluster.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { getPveSignin, opsFor } from '../data'
+import { getFreshSignin, getPveSignin, opsFor } from '../data'
 import { noteRefusal, onSigninNeeded } from '../data/ops'
-import { onClusterLost } from './cluster'
+import { currentCluster, onClusterLost } from './cluster'
 import { invalidate } from './invalidate'
 import { accountOf, signinAddress } from './personPve'
 import { startPolling } from './polling'
@@ -14,7 +15,11 @@ const IDLE_MS = 60_000
 /** The API ends a sign-in under way after this time. */
 export const MOST_MS = 5 * 60_000
 const SIZE = 'popup,width=520,height=720'
-export const donePath = (cid) => `/c/${cid}/signed-in`
+/** No cluster can have this name. */
+export const FRESH = '*'
+export const donePath = (cid) => (cid === FRESH ? `/c/${currentCluster()}/signed-in/fresh` : `/c/${cid}/signed-in`)
+/** Begins a sign-in: the provider's address. @param {string} cid @param {string} back */
+const begin = async (cid, back) => signinAddress((await (cid === FRESH ? opsFor(currentCluster()).freshSignIn(back) : opsFor(cid).pveSignIn(back)))?.go)
 
 /**
  * `answers`: by cluster, as getPveSignin gives them. `asked`: the change that was refused, { cid, body }. `flow`: the sign-in under way, { cid, phase, error }:
@@ -62,13 +67,13 @@ function closeWindow() {
 /** Reads the state now. An answer that was asked for before the one on screen is dropped. @param {string} cid */
 export async function read(cid) {
   const mine = ++reads
-  const answer = await getPveSignin(cid)
+  const answer = await (cid === FRESH ? getFreshSignin() : getPveSignin(cid))
   if (mine < (shown.get(cid) ?? 0)) return
   shown.set(cid, mine)
   const was = signedIn(cid), first = !Object.hasOwn(state.answers, cid)
   set({ answers: { ...state.answers, [cid]: answer } })
   const now = signedIn(cid)
-  if (was !== now) turned(!first)
+  if (was !== now) turned(!first && cid !== FRESH) // what Proxmox shows is the same after a fresh one
   if (!now) return
   if (state.flow?.cid === cid) { // its window closes itself (src/pages/SignedIn.jsx)
     closeWindow()
@@ -106,7 +111,7 @@ export async function signIn(cid) {
   try {
     w.opener = null // as "noopener", which would not tell whether a window was opened
     set({ flow: { cid, phase: 'opening', error: null } })
-    const to = signinAddress((await opsFor(cid).pveSignIn(donePath(cid)))?.go)
+    const to = await begin(cid, donePath(cid))
     if (win !== w) return // signed in meanwhile on another page
     begun = Date.now()
     if (!w.closed) w.location.replace(to)
@@ -125,7 +130,7 @@ export async function signInHere(cid) {
   if (state.flow?.phase === 'leaving') return
   set({ flow: { cid, phase: 'leaving', error: null } })
   try {
-    window.location.assign(signinAddress((await opsFor(cid).pveSignIn(window.location.pathname + window.location.search))?.go))
+    window.location.assign(await begin(cid, window.location.pathname + window.location.search))
   } catch (e) {
     set({ flow: { cid, phase: 'failed', error: String(e?.message ?? e) } })
   }
@@ -153,7 +158,8 @@ export function clusterAsked({ cid, body }, clusters) {
 /** The question is about this cluster. @param {string} cid */
 export const askFor = (cid) => { if (state.asked && state.asked.cid !== cid) set({ asked: { ...state.asked, cid } }) }
 
-onSigninNeeded((cid, body) => {
+onSigninNeeded((at, body) => {
+  const cid = body.code === 'fresh_signin' ? FRESH : at
   if (!cid) return
   set({ asked: { cid, body, after: reads } })
   read(cid).catch(() => {})
@@ -204,7 +210,7 @@ export function useAfterSignin(error, again) {
   useEffect(() => {
     if (seen.current === changed) return
     seen.current = changed
-    if (needsSignin(error)) again()
+    if (needsSignin(error) || error?.body?.code === 'fresh_signin') again()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [changed])
 }

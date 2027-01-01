@@ -7,6 +7,7 @@ import { checkAnswer, fieldErrors, inShort, lockLeft, outcomeOf, refusal } from 
 import { plural } from '../../lib/firewall'
 import { invalidate } from '../../lib/invalidate'
 import { netWatcherOf } from '../../lib/netwatch'
+import { useAfterSignin } from '../../lib/pveSignin'
 import { toast } from '../../lib/toasts'
 import Dialog from '../Dialog'
 import { SlotFooter } from '../FooterSlot'
@@ -97,6 +98,7 @@ export default function WriteDialog({ subject: t, source: latest, blocked, onClo
   const live = useRef(true)
   const sending = useRef(false)
   useReturn(() => document.querySelector(t.back))
+  useAfterSignin(failed?.error, () => setFailed(null)) // the same button sends it again
 
   const n = ended?.n ?? latest
   const plan = t.plan(n, edits)

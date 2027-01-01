@@ -33,7 +33,7 @@ const SignedIn = lazy(() => import('./pages/SignedIn'))
 const OLD = ['guests', 'storage', 'backups', 'nodes', 'ha', 'activity', 'new', 'deploy', 'jobs', 'console']
 const later = (el) => <Suspense fallback={<Loading />}>{el}</Suspense>
 
-/** A window of its own of one cluster (no layout around it): a VM's console, or the end of a sign-in to Proxmox. */
+/** A window of its own of one cluster (no layout around it): a VM's console, or the end of a sign-in. */
 function WindowScope({ page: Page }) {
   const { cid } = useParams()
   const instead = useInstead(cid)
@@ -49,7 +49,7 @@ export default function App() {
       <Routes>
         {/* CLU-01: one cluster's pages live under /c/<cid>/; the old URLs go to the default cluster's. */}
         <Route path="c/:cid/console/:node/:vmid" element={<WindowScope page={ConsolePage} />} />
-        <Route path="c/:cid/signed-in" element={<WindowScope page={SignedIn} />} />
+        <Route path="c/:cid/signed-in/:fresh?" element={<WindowScope page={SignedIn} />} />
         <Route path="c/:cid" element={<ClusterScope />}>
           <Route index element={later(<ClusterView />)} />
           <Route path="guests" element={<Guests />} />

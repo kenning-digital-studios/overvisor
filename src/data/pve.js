@@ -226,7 +226,7 @@ export function createPveAdapter(opts = {}) {
     getNetworkStaged: async (node) => bare(await get(`/network/${node_(node)}/staged`), 'digest'),
     getNetworkWatch: async () => {
       let at = null
-      const body = bare(await get('/network/watch', true, (res) => { at = Date.parse(res.headers.get('date') ?? '') / 1000 || null }), 'watch')
+      const body = bare(await get('/network/watch', true, (res) => { at = dateOf(res) }), 'watch')
       return { ...body, at }
     },
     // The updates that wait on every node (api/app/updates.py)
@@ -254,7 +254,7 @@ export function createPveAdapter(opts = {}) {
     getPveSignin: async () => {
       let at = null
       try {
-        const body = await get('/pve-signin', true, (res) => { at = Date.parse(res.headers.get('date') ?? '') / 1000 || null })
+        const body = await get('/pve-signin', true, (res) => { at = dateOf(res) })
         if (!understood(body)) throw new ApiError('invalid', { path: '/pve-signin' })
         return { data: body.data, at: at ?? body.fetched_at ?? null, got: Date.now() }
       } catch (e) {
@@ -454,8 +454,11 @@ export async function getSite(opts = {}) {
   }
 }
 
-/** GET one of the routes that belong to no cluster. @param {string} url @param {(body: any) => boolean} understood @param {{ fetch?: typeof fetch }} opts */
-async function getRoot(url, understood, opts) {
+/** The API's clock, in seconds. @param {Response} res */
+const dateOf = (res) => Date.parse(res.headers.get('date') ?? '') / 1000 || null
+
+/** GET one of the routes that belong to no cluster. @param {string} url @param {(body: any) => boolean} understood @param {{ fetch?: typeof fetch }} opts @param {(res: Response) => void} [seen] */
+async function getRoot(url, understood, opts, seen) {
   const doFetch = opts.fetch ?? globalThis.fetch
   const path = url.slice(url.lastIndexOf('/'))
   let res
@@ -469,11 +472,19 @@ async function getRoot(url, understood, opts) {
   try { body = await res.json() } catch { /* below */ }
   if (!res.ok) throw new ApiError(kindOf(res.status, body), { status: res.status, path })
   if (!body || !understood(body)) throw new ApiError('invalid', { status: res.status, path })
+  seen?.(res)
   return body
 }
 
 /** CLU-01: GET /api/v1/clusters, the registry with a live summary per cluster. */
 export const getClusters = (opts = {}) => getRoot('/api/v1/clusters', (b) => Array.isArray(b.data), opts)
+
+/** The fresh sign-in of this person in this browser, in the form of `getPveSignin`, so that both are shown by the same code. */
+export async function getFreshSignin(opts = {}) {
+  let at = null
+  const body = await getRoot('/api/v1/fresh-signin', (b) => typeof b.mode === 'string' && (b.until === null || Number.isFinite(b.until)), opts, (res) => { at = dateOf(res) })
+  return { data: { ...body, signed_in: body.until !== null }, at, got: Date.now() }
+}
 
 /** What needs attention on every cluster this person sees, and what was checked. */
 export const getAttention = (opts = {}) => getRoot('/api/v1/attention',

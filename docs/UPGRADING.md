@@ -10,6 +10,16 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2027.01.01-2`: a fresh sign-in before risky changes
+
+Nothing to do, nothing changes. No Proxmox privilege, token or reverse proxy setting has to change.
+
+**Optional**, for all clusters: Overvisor can ask for a new sign-in before somebody deletes or restores something, moves a VM to another cluster, or changes a firewall, a node's network, SDN or the network of a guest's card
+([INSTALL.md](INSTALL.md) "A fresh sign-in before risky changes"). It needs a second redirect address and the claim `auth_time` at your provider, a copy of the client secret for the API, and two lines in
+`.env`. With Entra ID P1 it can ask for a passkey (INSTALL.md "Passkeys with Entra ID P1"). That way was not tried against a real tenant.
+
+**Going back:** `scripts/deploy.sh --rollback`. An older version ignores the `OVERVISOR_STEP_UP…` lines in `.env` and **does not ask for the fresh sign-in**. Delete the API's copy of the client secret if you do not come back.
+
 ## `2027.01.01-1`: the shared token can go
 
 **A cluster without `person_signin`: nothing to do, nothing changes.** No new setting and no nginx change for anybody.

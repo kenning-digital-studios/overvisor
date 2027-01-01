@@ -90,6 +90,14 @@ list of addresses (`OVERVISOR_SIGNIN_EMAILS_DIR`, `root:root 0755`, the list in 
 To replace the client secret later, write the file again and run `docker compose restart oauth2-proxy`. A new cookie
 secret signs everyone out.
 
+**With a fresh sign-in before risky changes** (`OVERVISOR_STEP_UP` is `fresh` or `acrs`), the API has its own copy of the client secret, in the file that
+`OVERVISOR_STEP_UP_SECRET_FILE` names. Make it now, and again each time you replace the client secret. With the old one, people can sign in, but every risky change is refused:
+
+```bash
+sudo install -o 10098 -g 10098 -m 0400 /etc/overvisor/oauth2/client_secret /etc/overvisor/signin-client-secret
+docker compose up -d --force-recreate oauth2-proxy overvisor-api   # not at the first installation: §7 starts them
+```
+
 ## 5. `.env` and `site.json`
 
 ```bash

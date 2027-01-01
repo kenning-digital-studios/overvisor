@@ -9,7 +9,7 @@ A deployment has three files, and none of them contains a secret:
 | `clusters.json` | the clusters; optional | `deploy/examples/clusters.json` |
 
 The secrets are files of their own (`docs/DEPLOY.md` §4, §12.1, §13.1). The API checks every setting when it starts. If one
-is missing or wrong, it stops and names it. After a change of `.env` run `docker compose up -d`; after a change of
+is missing or wrong, it stops and names it (one exception: [the fresh sign-in](#a-fresh-sign-in-before-risky-changes)). After a change of `.env` run `docker compose up -d`; after a change of
 `site.json` or `clusters.json`, `docker compose up -d --force-recreate overvisor-api`.
 
 ## `.env`
@@ -59,6 +59,18 @@ Where a message or this documentation says `overvisor-users` or `overvisor-admin
 These two are the **global** groups. Whoever is in the admin group is admin on every cluster. The view group is who may sign in, and sees every cluster
 that has no [`access`](#access) in `clusters.json`. A cluster with `access` is seen only by the global admins and the groups it names. With such a
 cluster a message can also say "Needs admin on" and the cluster's name.
+
+### A fresh sign-in before risky changes
+
+Optional, for all clusters. [INSTALL.md](INSTALL.md) "A fresh sign-in before risky changes" says how to set it up. After a change: `docker compose up -d`.
+
+| Setting | Meaning |
+|---|---|
+| `OVERVISOR_STEP_UP` | `off` (default), `fresh`: a sign-in at the provider from the last 10 minutes, or `acrs`: the same, and it must fulfil an authentication context of Entra (Entra ID P1) |
+| `OVERVISOR_STEP_UP_CONTEXT` | only with `acrs`, and needed there: the context's id, `c1` to `c99` |
+| `OVERVISOR_STEP_UP_SECRET_FILE` | needed with `fresh` and `acrs`: path on the host of a file with the client secret of the sign-in application, `10098:10098`, mode 0400. The API sees it as `/run/secrets/signin_client_secret`. Default: `/dev/null`, no secret |
+
+A mistake here does not stop the API, unlike in the other settings: risky changes are refused with the reason, the log names it at the start, and everything else works.
 
 ### The cluster: one of these
 

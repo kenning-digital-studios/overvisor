@@ -406,7 +406,7 @@ export function withObjects(d, objects, notRead) {
 const HALFWAY = [502, 503, 504, 596, 597, 598, 599]
 // Every `error` of the API at these routes, but for `write_uncertain`: each says that nothing was saved. A gateway can send JSON with an `error` of its own.
 const API_CODES = ['pve_refused', 'pve_error', 'pve_unauthorized', 'audit_failed', 'writes_not_configured', 'cluster_unreachable', 'cluster_misconfigured', 'identity_not_checked', 'lockout_guard', 'not_managed', 'invalid', 'bad_request',
-  'changed', 'in_use', 'not_empty', 'locked', 'moved', 'not_found', 'confirm_needed', 'confirm_mismatch', 'rate_limited', 'forbidden', 'csrf', 'unauthenticated', 'signed_out', 'duplicate_cluster', 'watch_running', 'busy', 'state_failed']
+  'changed', 'in_use', 'not_empty', 'locked', 'moved', 'not_found', 'confirm_needed', 'confirm_mismatch', 'rate_limited', 'forbidden', 'csrf', 'unauthenticated', 'signed_out', 'duplicate_cluster', 'watch_running', 'busy', 'state_failed', 'fresh_signin', 'fresh_signin_unusable']
 /**
  * Was the change saved? True: that is not known. Then it may be there, and the same request must not be sent once more.
  * Of what the API answers, only `write_uncertain` says so; an answer that is not the API's says nothing at all. @param {any} e what `change` threw
@@ -470,6 +470,7 @@ export function refusal(e, asked = false, whose = 'guest') {
     case 'rate_limited': return say('Too many requests', sentence, `Wait a moment, then ${again}.`)
     case 'forbidden': return say('Not allowed', sentence, 'Ask somebody who may change this cluster.')
     case 'csrf': return say('Not allowed', sentence, 'Reload the page.')
+    case 'fresh_signin': case 'fresh_signin_unusable': return say('Fresh sign-in', sentence, null)
     case 'unauthenticated': case 'signed_out': return say('Signed out', sentence, 'Reload the page to sign in.')
     case 'writes_not_configured': return say('Ops token', detail, `Add an ops token for this cluster, or change ${its} firewall in Proxmox.`)
     case 'pve_unauthorized': return asked ? say('Read token', `Proxmox refused Overvisor's read token${status}. Nothing was sent.`, 'Check the read token of this cluster and its role.')

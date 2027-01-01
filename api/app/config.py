@@ -103,6 +103,10 @@ class Settings:
     cluster_id: str = ""
     cluster_name: str = ""  # empty: the id
     cluster_site: str = ""
+    # A fresh sign-in before risky changes. app/freshsignin.py judges these three: a mistake refuses those changes and does not stop the API.
+    step_up: str = "off"
+    step_up_context: str = ""
+    step_up_secret_file: str = "/run/secrets/signin_client_secret"
 
 
 def parse_endpoints(raw: str) -> tuple[str, ...]:
@@ -367,6 +371,9 @@ def load_settings(env: os._Environ | dict = os.environ) -> Settings:
         cluster_id=env.get("OVERVISOR_CLUSTER_ID", "") if single else "",
         cluster_name=env.get("OVERVISOR_CLUSTER_NAME", "") if single else "",
         cluster_site=env.get("OVERVISOR_SITE", "") if single else "",
+        step_up=(env.get("OVERVISOR_STEP_UP") or "off").strip(),
+        step_up_context=(env.get("OVERVISOR_STEP_UP_CONTEXT") or "").strip(),
+        step_up_secret_file=env.get("OVERVISOR_STEP_UP_SECRET_FILE") or "/run/secrets/signin_client_secret",
         **who,
     )
 

@@ -4,14 +4,17 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ answer: null, begin: null, begun: [] }))
+const api = vi.hoisted(() => ({ answer: null, fresh: null, begin: null, begun: [] }))
 vi.mock('../data', () => ({
   getPveSignin: async () => api.answer,
-  opsFor: (cid) => ({ pveSignIn: async (back) => { api.begun.push([cid, back]); return api.begin() } }),
+  getFreshSignin: async () => api.fresh,
+  opsFor: (cid) => ({ pveSignIn: async (back) => { api.begun.push([cid, back]); return api.begin() }, freshSignIn: async (back) => { api.begun.push(['fresh', back]); return api.begin() } }),
 }))
 const { createOpsClient } = await import('../data/ops')
-const { createFirewallWriter, createNetworkWriter, createSdnWriter } = await import('../data/pve')
-const { ASK_MS, MOST_MS, _resetSignin, clusterAsked, dismiss, signIn, read, signinFirst, useAfterSignin, useSigninState } = await import('./pveSignin')
+const { getFreshSignin, createFirewallWriter, createNetworkWriter, createSdnWriter } = await import('../data/pve')
+const { setCurrentCluster } = await import('./cluster')
+const { ASK_MS, FRESH, MOST_MS, _resetSignin, clusterAsked, dismiss, signIn, read, signinFirst, useAfterSignin, useSigninState } = await import('./pveSignin')
+const { outcomeUnknown, refusal } = await import('./fwforms')
 const { onInvalidate } = await import('./invalidate')
 const { renderHook, act } = await import('@testing-library/react')
 
@@ -191,5 +194,70 @@ describe('after a sign-in', () => {
     expect(refused).toHaveBeenCalledTimes(1)
     expect(other).not.toHaveBeenCalled()
     a.unmount(); b.unmount()
+  })
+})
+
+describe('the fresh sign-in to Overvisor', () => {
+  const FRESH_EXAMPLE = JSON.parse(readFileSync('api/tests/freshsignin.example.json', 'utf8'))
+  const AGAIN = FRESH_EXAMPLE.change_refused.sign_in_again
+  const reply = (body) => getFreshSignin({ fetch: async () => new Response(JSON.stringify(body), { headers: { date: new Date().toUTCString() } }) })
+  const now = async (name) => reply({ ...FRESH_EXAMPLE.get[name], ...(name === 'good' ? { until: Math.floor(Date.now() / 1000) + 600 } : {}) })
+  const change = (r) => act(() => createOpsClient({ cluster: 'acme-lab', fetch: answers(r) }).deleteSnapshot('node1', 210, 'before').catch((e) => e))
+  const start = async () => { const w = fakeWindow(); vi.spyOn(window, 'open').mockReturnValue(w); await act(() => signIn(FRESH)); return w }
+  beforeEach(async () => { setCurrentCluster('acme-lab'); api.fresh = await now('not_signed_in_again') })
+  afterEach(() => setCurrentCluster(null))
+
+  it('is sent to the one address that belongs to no cluster', async () => {
+    const sent = []
+    await createOpsClient({ cluster: 'acme-lab', fetch: async (url, o) => { sent.push([url, o.method, o.headers['X-Overvisor-Intent'], o.body]); return new Response(JSON.stringify(FRESH_EXAMPLE.post.begun.body)) } }).freshSignIn('/c/acme-lab')
+    expect(sent).toEqual([['/api/v1/fresh-signin', 'POST', '1', '{"back":"/c/acme-lab"}']])
+  })
+  it('the question comes, the window ends it, and no list is read again', async () => {
+    const lists = vi.fn(), off = onInvalidate(lists), again = vi.fn()
+    const error = await change(AGAIN)
+    expect(error).toMatchObject({ status: 409, code: 'fresh_signin', message: AGAIN.body.detail })
+    const refused = renderHook(() => useAfterSignin(error, again))
+    expect(state().asked).toMatchObject({ cid: FRESH })
+    const w = await start()
+    expect(api.begun).toEqual([['fresh', '/c/acme-lab/signed-in/fresh']])
+    expect(w.location.replace).toHaveBeenCalledWith(go)
+    api.fresh = await now('good')
+    await pass(ASK_MS)
+    expect(state()).toMatchObject({ asked: null, flow: null })
+    expect([w.closed, lists.mock.calls.length, again.mock.calls.length]).toEqual([true, 0, 1])
+    refused.unmount()
+    off()
+  })
+  it('then the sign-in to Proxmox, for the same change', async () => {
+    await change(AGAIN)
+    await start()
+    api.fresh = await now('good')
+    await pass(ASK_MS)
+    await change(NO)
+    expect(state().asked).toMatchObject({ cid: 'acme-lab' })
+    vi.spyOn(window, 'open').mockReturnValue(fakeWindow())
+    await act(() => signIn('acme-lab'))
+    expect(api.begun.at(-1)).toEqual(['acme-lab', '/c/acme-lab/signed-in'])
+    api.answer = given('signed_in')
+    await pass(ASK_MS)
+    expect(state()).toMatchObject({ asked: null, flow: null })
+  })
+  it('is over after its ten minutes: the next refusal asks again', async () => {
+    api.fresh = await now('good')
+    await act(() => read(FRESH))
+    await pass(601_000)
+    api.fresh = await now('not_signed_in_again')
+    await change(AGAIN)
+    expect(state().asked).toMatchObject({ cid: FRESH })
+  })
+  it('a mistake in the settings asks for no sign-in, and is no unknown end of a change', async () => {
+    const { unusable } = FRESH_EXAMPLE.change_refused
+    const error = await change(unusable)
+    expect(error.message).toBe(unusable.body.detail)
+    expect(state().asked).toBeNull()
+    expect([outcomeUnknown(error), refusal(error).why]).toEqual([false, `${unusable.body.detail}.`])
+  })
+  it.each([{}, { mode: 'fresh' }, { mode: 'fresh', until: 'x' }])('an answer it does not understand is none: %j', async (body) => {
+    await expect(reply(body)).rejects.toMatchObject({ kind: 'invalid' })
   })
 })

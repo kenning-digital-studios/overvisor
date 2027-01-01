@@ -28,7 +28,7 @@ from pydantic import Field, ValidationError, field_validator, model_validator
 from . import lxcpolicy, lxcview
 from .auth import Identity
 from .hardware import (BRIDGE_RE, CONFLICT, IP4_CHARS_RE, IP6_CHARS_RE, MAC_RE, MAX_GB, MAX_MIB, DestroyBody, DetachBody, RevertBody, _digest_or_none,
-                       _named, _storage)
+                       _named, _storage, ask_for_cards)
 from .inputs import MAX_NAMESERVERS, MAX_SEARCHDOMAINS, check_nameservers, check_searchdomains, text_problem
 from .lxc import HOSTNAME_RE, PROTECTED, Container, Containers, not_managed, state_unknown
 from .lxcpolicy import EDITABLE, NETS, UNUSED, VOLUMES, properties
@@ -585,6 +585,7 @@ def register(app: FastAPI, o, cts: Containers) -> None:
     @app.put("/api/v1/cts/{node}/{vmid}/resources")
     async def ct_resources(request: Request, node: str, vmid: str, body: ResourcesBody, who: Identity = Depends(kit.write_gate)):
         node, id_ = kit.path_vm(node, vmid)
+        await ask_for_cards(kit.ctx, request, who, f"/nodes/{node}/lxc/{id_}", body)
 
         async def run(rec):
             if body.digest is None:
@@ -699,6 +700,7 @@ def register(app: FastAPI, o, cts: Containers) -> None:
     @app.post("/api/v1/cts/{node}/{vmid}/pending/revert")
     async def ct_revert(request: Request, node: str, vmid: str, body: CtRevertBody, who: Identity = Depends(kit.write_gate)):
         node, id_ = kit.path_vm(node, vmid)
+        await ask_for_cards(kit.ctx, request, who, f"/nodes/{node}/lxc/{id_}", body)
 
         async def run(rec):
             if other := [k for k in body.keys if k not in EDITABLE | UNUSED]:

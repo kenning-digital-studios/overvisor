@@ -1,0 +1,46 @@
+{
+ "about": [
+  "What the page gets from the fresh sign-in. Times are whole seconds since 1970. Fixed addresses without a cluster: GET and POST /api/v1/fresh-signin.",
+  "POST is sent with X-Overvisor-Intent: 1 and the body {\"back\": \"/c/<cid>/signed-in\"}: a page of this console under /c/<cid>, anything else becomes \"/\".",
+  "GET speaks of this browser only: another browser of the same person gets until null. `problem` is a whole sentence to show; it goes with the next POST, a sign-in that counts, or after an hour.",
+  "mode: off, fresh, acrs, or unusable (the settings have a mistake: POST and every risky change answer 503 as below; do not ask for a sign-in then)."
+ ],
+ "get": {
+  "off": {"mode": "off", "until": null, "problem": null},
+  "not_signed_in_again": {"mode": "fresh", "until": null, "problem": null},
+  "not_signed_in_again_acrs": {"mode": "acrs", "until": null, "problem": null},
+  "good": {"mode": "fresh", "until": 1798662000, "problem": null},
+  "problem": {"mode": "fresh", "until": null, "problem": "The sign-in provider signed in another person than the one who uses Overvisor here. Sign in with your own account."},
+  "unusable": {"mode": "unusable", "until": null, "problem": "OVERVISOR_STEP_UP is fresh, but the client secret's file (OVERVISOR_STEP_UP_SECRET_FILE) is missing or unusable"}
+ },
+ "post": {
+  "begun": {"status": 200, "body": {"go": "https://login.example.test/authorize?response_type=code&client_id=overvisor&state=example"}},
+  "off": {"status": 409, "body": {"error": "off", "detail": "Overvisor asks for no fresh sign-in here"}},
+  "unusable": {"status": 503, "body": {"error": "fresh_signin_unusable", "detail": "A fresh sign-in is needed for this, but it is not set up rightly: OVERVISOR_STEP_UP is fresh, but the client secret's file (OVERVISOR_STEP_UP_SECRET_FILE) is missing or unusable"}},
+  "provider_down": {"status": 503, "body": {"error": "provider_unreachable", "detail": "The sign-in provider did not answer, so the sign-in did not begin. Try again in a minute"}},
+  "too_many": {"status": 429, "body": {"error": "rate_limited", "detail": "Too many sign-ins in a minute; wait a moment"}},
+  "csrf": {"status": 403, "body": {"error": "csrf", "detail": "Missing X-Overvisor-Intent header"}}
+ },
+ "change_refused": {
+  "sign_in_again": {"status": 409, "body": {"error": "fresh_signin", "code": "fresh_signin", "detail": "Sign in again to go on"}},
+  "unusable": {"status": 503, "body": {"error": "fresh_signin_unusable", "detail": "A fresh sign-in is needed for this, but it is not set up rightly: OVERVISOR_STEP_UP is fresh, but the client secret's file (OVERVISOR_STEP_UP_SECRET_FILE) is missing or unusable"}}
+ },
+ "callback": {
+  "about": "GET /api/v1/fresh-signin/callback always answers 303. Success and every failure go to the kept `back`; whether it worked is said by GET /api/v1/fresh-signin alone. Only a callback that nobody began in this browser (also the older of two windows, or a code used twice) goes to \"/\".",
+  "success": {"location": "/c/acme-lab/signed-in", "then_get": "good"},
+  "failures": {
+   "wrong_person": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in provider signed in another person than the one who uses Overvisor here. Sign in with your own account."},
+   "provider_error": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in provider did not finish the sign-in. Try again; if it fails again, tell an admin."},
+   "provider_refused_code": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in provider refused to finish the sign-in. Tell an admin: the API's log says more."},
+   "provider_down": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in provider did not answer. Sign in again."},
+   "token_not_good": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in provider's answer could not be used. Sign in again; if it fails again, tell an admin: the API's log says why."},
+   "too_old": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in provider did not ask you again: your last sign-in there is more than 10 minutes old. Sign in again and give your password or key there."},
+   "no_auth_time": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in provider does not say when you signed in, so it cannot count. An admin has to switch on the claim auth_time in the ID token there."},
+   "other_context": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in provider did not confirm the stronger sign-in that your organisation asks for. Tell an admin: the ID token needs the claim acrs."},
+   "took_too_long": {"location": "/c/acme-lab/signed-in", "problem": "The sign-in took longer than five minutes. Sign in again."},
+   "changed": {"location": "/c/acme-lab/signed-in", "problem": "Your groups or your role changed during the sign-in. Sign in again."},
+   "audit_failed": {"location": "/c/acme-lab/signed-in", "problem": "The audit log could not be written, so the sign-in does not count."},
+   "nobody_began_it": {"location": "/", "problem": null}
+  }
+ }
+}

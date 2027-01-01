@@ -210,6 +210,14 @@
       "check": "env_file_ok_if_set OVERVISOR_SIGNIN_EMAILS_DIR 'directory|0:0|755' && env_file_ok_if_set OVERVISOR_OIDC_CA_FILE 'regular file|0:0|644'"
     },
     {
+      "id": "usr01-step-up-secret",
+      "work_order": "USR-01",
+      "introduced_in": "2026-12-31",
+      "description": "optional: when .env sets OVERVISOR_STEP_UP to fresh or acrs, OVERVISOR_STEP_UP_SECRET_FILE names the API's own copy of the sign-in app's client secret (10098:10098 0400); with acrs OVERVISOR_STEP_UP_CONTEXT is set too",
+      "docs": "§4",
+      "check": "step_up_ok"
+    },
+    {
       "id": "deploy01-checkout-writable",
       "work_order": "DEPLOY-01",
       "introduced_in": "2026-12-15",

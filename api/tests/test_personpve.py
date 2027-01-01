@@ -537,6 +537,18 @@ def _person(lab, p):
     return AuthPerson(oid=p.claims["oid"], user=p.name, name="", groups=groups, everywhere=("viewer", "admin"), token_user=p.name)
 
 
+def test_rule_5_an_older_session_with_other_groups_neither_ends_nor_has_the_sign_in(lab):
+    """Another browser can have an ID token from before the groups changed: it stays good for up to an hour."""
+    p, now = lab.person(), int(lab.clock.wall())
+    older = lab.person(iat=now - 1800, groups=[entra.ADMIN, entra.OTHER])
+    state = p.begin()
+    older.state()
+    assert p.end(state) == "/c/acme-lab/network" and p.state()["signed_in"]
+    assert older.state()["signed_in"] is False and p.state()["signed_in"]
+    older.claims["iat"] = now + 1  # a newer one that says so ends it
+    assert older.state()["signed_in"] is False and p.state()["signed_in"] is False
+
+
 @pytest.mark.parametrize("how", ["sign-out", "delete", "groups"])
 def test_rule_5_a_sign_out_while_proxmox_still_answers_the_sign_in(lab, how):
     p, pve = lab.person(), lab.pve["acme-lab"]

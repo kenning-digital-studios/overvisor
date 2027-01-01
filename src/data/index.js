@@ -143,5 +143,7 @@ export const readerFor = (cid) => (import.meta.env?.VITE_ADAPTER === 'pve'
   : reader())
 /** This person's own sign-in to Proxmox on that cluster; null when there is none. @param {string} cid */
 export const getPveSignin = (cid) => readerFor(cid).then((r) => (r.getPveSignin ? r.getPveSignin() : null))
+/** Has this person signed in to Overvisor lately enough for a risky change? */
+export const getFreshSignin = () => (import.meta.env?.VITE_ADAPTER === 'pve' ? import('./pve').then((m) => m.getFreshSignin()) : Promise.resolve(null))
 /** One cluster's write client (the task tray keeps following a task of the cluster it was started on). @param {string} cid */
 export const opsFor = (cid) => (import.meta.env?.VITE_ADAPTER === 'pve' ? createOpsClient({ cluster: cid }) : ops)

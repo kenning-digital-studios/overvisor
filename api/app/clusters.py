@@ -179,7 +179,7 @@ class Roles:
 
     def __init__(self, entries: Iterable[ClusterEntry]):
         self.entries = {e.id: e for e in entries}
-        self.person_signin = any(e.person_signin for e in self.entries.values())  # then "Sign out" must come by the API, which forgets the tickets
+        self.own_sign_out = any(e.person_signin for e in self.entries.values())  # then "Sign out" must come by the API, which forgets the tickets
         self.limited = any(e.access is not None for e in self.entries.values())  # False: every answer is as it was before there was `access`
 
     def on(self, person: Person, cid: str) -> Identity | None:

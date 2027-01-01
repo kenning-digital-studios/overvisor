@@ -66,6 +66,14 @@ record gets that person's ticket, Overvisor's own record the write token. A rout
 waits without one. The write token is left for taking back a firewall change that locked a node out and for releasing SDN's lock, and
 for one read, of its own rights, before such a change. It may be left out ([SECURITY.md](SECURITY.md)). Backups on a connected backup server are read from that server; all others with the ticket of the person who looks.
 
+## A fresh sign-in before risky changes
+
+Optional, for all clusters (`OVERVISOR_STEP_UP`). Before a change on a fixed list, the API wants proof that the person signed in at the provider in the last 10 minutes. It runs a sign-in of its own for that, with the same application as
+oauth2-proxy and in a small window: the browser goes to the provider and returns to `/api/v1/fresh-signin/callback`, and the API fetches the ID token from the provider itself. It checks the token with the code that checks every request, then its
+`auth_time`. It keeps no token, only a hash in memory of a random value that this browser holds in a cookie. The session of oauth2-proxy is not touched.
+
+The question comes after the checks of role and origin, and before the one for the Proxmox sign-in, the audit line and any request to Proxmox. For a guest's network card it depends on the body and the present config, so it comes after those two, but before the audit line and the change. [SECURITY.md](SECURITY.md) has the list and the limits.
+
 ## Copies of the backups
 
 Proxmox VE knows that a guest was backed up, but not whether that backup was copied elsewhere. Proxmox Backup Server knows. With

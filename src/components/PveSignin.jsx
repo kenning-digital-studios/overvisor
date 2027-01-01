@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The sign-in to Proxmox where a cluster's changes need the person's own: the bar under the menu, the question after a refused change, and the button of
-// a waiting job. The question is a modal dialog of its own, so it lies over whatever dialog is open and leaves that as it is.
+// a waiting job; and the same question for the fresh sign-in to Overvisor before a risky change (FRESH). The question is a modal dialog of its own, so it lies over whatever dialog is open and leaves that as it is.
 import { KeyRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useClusters } from '../lib/clusters'
-import { askFor, clusterAsked, dismiss, signIn, signInHere, useSignin, useSigninState } from '../lib/pveSignin'
+import { FRESH, askFor, clusterAsked, dismiss, signIn, signInHere, useSignin, useSigninState } from '../lib/pveSignin'
 import Dialog from './Dialog'
 import { Spinner, useWriteGate } from './Gated'
 import { btnDisabled, btnNeutral, btnPrimary, muted } from './ui'
@@ -23,7 +23,7 @@ function Buttons({ cid, flow, first, small = false }) {
     <>
       {flow?.phase === 'blocked' && <button type="button" data-testid="pve-signin-here" className={`${btnNeutral} ${size}`} onClick={() => signInHere(cid)}>Leave this page to sign in</button>}
       <button ref={first} type="button" data-testid="pve-signin" aria-disabled={busy || undefined} className={`${btnPrimary} ${btnDisabled} ${size}`} onClick={() => signIn(cid)}>
-        {busy && <Spinner className="h-3.5 w-3.5" />}Sign in to Proxmox
+        {busy && <Spinner className="h-3.5 w-3.5" />}{cid === FRESH ? 'Sign in again' : 'Sign in to Proxmox'}
       </button>
     </>
   )
@@ -61,6 +61,7 @@ function Question({ asked, last }) {
   const cid = clusterAsked(asked, list)
   useEffect(() => { askFor(cid) }, [cid])
   const { account, flow } = useSignin(cid)
+  const fresh = cid === FRESH, stronger = useSigninState().answers[FRESH]?.data.mode === 'acrs'
   const first = useRef(null)
   const [before] = useState(() => (document.activeElement === document.body ? last.current : document.activeElement)) // a button that is disabled while it sends has lost the focus
   useEffect(() => {
@@ -68,10 +69,10 @@ function Question({ asked, last }) {
     return () => { if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true }) } // to the button that was pressed
   }, [before])
   return (
-    <Dialog open onClose={dismiss} labelledBy="pve-signin-title" title="Sign in to Proxmox"
+    <Dialog open onClose={dismiss} labelledBy="pve-signin-title" title={fresh ? 'Sign in again to go on' : 'Sign in to Proxmox'}
       footer={<><button type="button" className={btnNeutral} onClick={dismiss}>Cancel</button><Buttons cid={cid} flow={flow} first={first} /></>}>
       <div className="space-y-2 text-sm" data-testid="pve-signin-question">
-        <p className={wrap}>Changes on {list.find((c) => c.id === cid)?.name ?? cid} need your Proxmox sign-in. Nothing was changed.</p>
+        {fresh ? <p>Deleting, restoring and network or firewall changes need a sign-in from the last 10 minutes.{stronger && ' Your organisation asks for a stronger sign-in for this.'}</p> : <p className={wrap}>Changes on {list.find((c) => c.id === cid)?.name ?? cid} need your Proxmox sign-in. Nothing was changed.</p>}
         <Says account={account} flow={flow} />
       </div>
     </Dialog>

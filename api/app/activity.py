@@ -115,6 +115,7 @@ ACTIONS = {
     ("GET", "/api/v1/pve-signin/callback"): "sign in to Proxmox",
     ("DELETE", "/api/v1/pve-signin"): "sign out of Proxmox",
     ("GET", "/api/v1/sign-out"): "sign out of Proxmox",
+    ("GET", "/api/v1/fresh-signin/callback"): "fresh sign-in",
     ("POST", "/api/v1/cts/{node}/{vmid}/power"): "power",
     ("POST", "/api/v1/cts/{node}/{vmid}/snapshots"): "snapshot",
     ("POST", "/api/v1/cts/{node}/{vmid}/snapshots/{name}/rollback"): "rollback",

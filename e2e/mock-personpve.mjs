@@ -4,6 +4,8 @@
 // /__mock/provider, a page that comes straight back to the callback with the state (and with ?deny=1 as a sign-in that Proxmox refuses).
 // Changes that need the sign-in: ?changes=1 refuses acme-lab's while nobody is signed in, with the API's own answers (personpve.changes.example.json);
 // &forbid=1: signed in, and Proxmox refuses them; &hold=1: the provider's page waits for a click; &job=mine|other: a job that waits for the sign-in.
+// The fresh sign-in to Overvisor before a risky change (freshsignin.example.json) goes to the same provider: /__mock/freshsignin?mode=fresh|acrs|unusable, and how it ends:
+// &fail=<one of callback.failures>, &refuse=<one of post>, &hold=1, &all=1: every change is risky.
 // &backups=not_read|nothing_read&then=part|whole: the answers about backups before and after the sign-in (personpve.backups.example.json); the checks before a move then need it too.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,6 +21,7 @@ export function createPersonPve({ root, port, fetchedAt }) {
   const EXAMPLE = JSON.parse(readFileSync(join(root, 'api/tests/personpve.example.json'), 'utf8'))
   const CHANGES = JSON.parse(readFileSync(join(root, 'api/tests/personpve.changes.example.json'), 'utf8'))
   const BACKUPS = JSON.parse(readFileSync(join(root, 'api/tests/personpve.backups.example.json'), 'utf8'))
+  const FRESH = JSON.parse(readFileSync(join(root, 'api/tests/freshsignin.example.json'), 'utf8'))
   const under = new Map() // state -> { S, back }
   const st = (S) => (S.personPve ??= { name: 'off', until: 8 * 3600 })
 
@@ -55,6 +58,23 @@ export function createPersonPve({ root, port, fetchedAt }) {
     return no
   }
 
+  // As the API's list: what deletes, restores, moves away, or changes a firewall or a network; never what ends a change under watch.
+  const RISKY = [/^DELETE .*\/(?:vms|cts)\/[^/]+\/\d+(?:\/(?:disks|volumes|snapshots)\/[^/]+)?$/, /^DELETE .*\/content$/, /^POST .*\/(?:restore|rollback|\d+\/move)$/, /^(?:POST|PUT|DELETE) .*\/(?:firewall|network)\//]
+  /** A guest's network card. The API compares it with the one that is there; here every change of one asks. */
+  const card = (url, body) => /\/(?:hardware|resources|pending\/revert)$/.test(url.pathname) && [...Object.keys(body?.changes ?? {}), ...(body?.delete ?? []), ...(body?.keys ?? [])].some((k) => /^net\d+$/.test(k))
+  const NEVER = /\/(?:check|plan|watch(?:\/.*)?|staged|lock)$/
+  const freshOf = (S) => (S.freshSignin ??= { mode: 'off', until: null, problem: null })
+  /** A risky change without a fresh sign-in, or null. */
+  function stale(S, req, url, body) {
+    const f = freshOf(S)
+    if (f.mode === 'off' || req.method === 'GET' || !url.pathname.startsWith('/api/v1/clusters/') || /\/pve-signin$/.test(url.pathname) || NEVER.test(url.pathname)) return null
+    if (!f.all && !card(url, body) && !RISKY.some((r) => r.test(`${req.method} ${url.pathname}`))) return null
+    const no = f.mode === 'unusable' ? FRESH.change_refused.unusable : f.until > Date.now() / 1000 ? null : FRESH.change_refused.sign_in_again
+    f.tried.push({ method: req.method, path: url.pathname, refused: no?.body.error ?? null })
+    return no
+  }
+  const freshHook = (S, q) => (q.has('mode') ? Object.assign(freshOf(S), { mode: q.get('mode'), until: null, problem: q.get('mode') === 'unusable' ? FRESH.get.unusable.problem : null, fail: q.get('fail'), refuse: q.get('refuse'), hold: q.has('hold'), all: q.has('all'), tried: [] }) : freshOf(S))
+
   /** The lists of backups on a cluster where each person reads them; undefined: not one of them. */
   function backups(S, req, url) {
     const p = st(S)
@@ -76,6 +96,23 @@ export function createPersonPve({ root, port, fetchedAt }) {
 
   /** { status, body, wait? } or { location }; undefined: not one of these routes. */
   function handle(S, req, url, body) {
+    if (url.pathname === '/api/v1/fresh-signin/callback') {
+      const begun = under.get(url.searchParams.get('state'))
+      under.delete(url.searchParams.get('state'))
+      if (!begun) return { location: '/' }
+      const f = freshOf(begun.S)
+      if (f.fail) f.problem = FRESH.callback.failures[f.fail].problem
+      else Object.assign(f, { until: Math.floor(Date.now() / 1000) + 600, problem: null })
+      return { location: begun.back }
+    }
+    if (url.pathname === '/api/v1/fresh-signin') {
+      const f = freshOf(S)
+      if (req.method === 'GET') return { status: 200, body: { mode: f.mode, until: f.until, problem: f.problem } }
+      const no = req.headers['x-overvisor-intent'] !== '1' ? 'csrf' : f.mode === 'off' ? 'off' : f.refuse
+      if (no) return FRESH.post[no]
+      f.problem = null
+      return { status: 200, body: { go: toProvider(S, body.back, f.hold, '&to=fresh-signin') } }
+    }
     if (url.pathname === '/api/v1/pve-signin/callback') {
       const begun = under.get(url.searchParams.get('state'))
       under.delete(url.searchParams.get('state'))
@@ -103,13 +140,16 @@ export function createPersonPve({ root, port, fetchedAt }) {
     S.writes.push({ method: req.method, path: url.pathname, body })
     if (p.refuse) return { status: 502, body: { error: 'upstream', detail: p.refuse } }
     if (req.method === 'DELETE') { become(S, 'not_signed_in'); return { status: 200, body: answer(p) } }
+    return { status: 200, body: { go: toProvider(S, body.back, p.hold, p.deny ? '&deny=1' : '', p.scheme ?? 'https') } }
+  }
+  function toProvider(S, back, hold, more, scheme = 'https') {
     const state = Math.random().toString(36).slice(2)
-    under.set(state, { S, back: body.back })
-    return { status: 200, body: { go: `${p.scheme ?? 'https'}://127.0.0.1:${port}/__mock/provider?state=${state}${p.deny ? '&deny=1' : ''}${p.hold ? '&hold=1' : ''}` } }
+    under.set(state, { S, back })
+    return `${scheme}://127.0.0.1:${port}/__mock/provider?state=${state}${more}${hold ? '&hold=1' : ''}`
   }
 
   const provider = (query) => `<!doctype html><title>Example provider</title><button id="go">Continue</button><script>const go = () => location.replace(${JSON.stringify(
-    `http://127.0.0.1:${port}/api/v1/pve-signin/callback?state=${encodeURIComponent(query.get('state') ?? '')}${query.has('deny') ? '' : '&code=example'}`).replaceAll('<', '\\u003c')}); ${query.has('hold') ? 'document.getElementById("go").onclick = go' : 'go()'}</script>`
+    `http://127.0.0.1:${port}/api/v1/${query.get('to') === 'fresh-signin' ? 'fresh-signin' : 'pve-signin'}/callback?state=${encodeURIComponent(query.get('state') ?? '')}${query.has('deny') ? '' : '&code=example'}`).replaceAll('<', '\\u003c')}); ${query.has('hold') ? 'document.getElementById("go").onclick = go' : 'go()'}</script>`
 
   /** ?case=, until=, wait= (ms), refuse= (the text of a refused write), scheme= (of the address), deny=1 */
   function hook(S, query) {
@@ -123,5 +163,5 @@ export function createPersonPve({ root, port, fetchedAt }) {
     become(S, name, Number(query.get('until') ?? 8 * 3600))
     return Object.assign(st(S), { wait: Number(query.get('wait') ?? 0), refuse: query.get('refuse'), scheme: query.get('scheme'), deny: query.has('deny'), hold: query.has('hold'), forbid: query.has('forbid'), changes: query.has('changes'), backups: query.get('backups'), then: query.get('then') ?? 'whole', job, tried: [] })
   }
-  return { backups, handle, hook, overview, provider, refused }
+  return { backups, freshHook, handle, hook, overview, provider, refused, stale }
 }

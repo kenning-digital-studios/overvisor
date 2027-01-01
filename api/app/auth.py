@@ -91,6 +91,12 @@ class Person:
     why_not: str = ""  # why there would be no role, in one sentence for the person
     issuer: str = ""  # OIDC-01: only with a provider that is not Entra
     token_user: str = ""  # preferred_username exactly as the token has it; empty: it has none (app/personpve.py)
+    iat: float | None = None  # when the token was issued, if it says so
+
+    def outdated(self, than: Any) -> bool:
+        """This token is from before the one that `than` (with `groups` and `iat`) came with, and has other groups. It stays good for up to an hour, in another
+        browser for example, but says nothing about the groups of now."""
+        return self.groups != than.groups and self.iat is not None and than.iat is not None and self.iat < than.iat
 
     def on(self, access: Access | None) -> Identity:
         """This person on the cluster with that `access`; None: a cluster without it, where the global groups decide. A global admin is admin on every cluster."""
@@ -192,6 +198,31 @@ def https_url(v: Any) -> str | None:
     return v if port_ok and u.scheme == "https" and u.hostname and "@" not in u.netloc and "#" not in v else None
 
 
+def provider_client(tls: ssl.SSLContext | bool, transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=httpx.Timeout(5.0), follow_redirects=False, trust_env=False, verify=tls, transport=transport,
+                             headers={"Accept": "application/json", "Accept-Encoding": "identity", "User-Agent": "overvisor-api"})
+
+
+async def provider_json(r: httpx.Response, what: str) -> dict:
+    """One answer of the provider, still being read; nothing of it is in an error."""
+    if r.status_code != 200:  # a redirect too
+        raise ProviderError(f"the {what} answered HTTP {r.status_code}")
+    if r.headers.get("content-encoding", "identity").lower() != "identity":
+        raise ProviderError(f"the {what} is compressed")  # not asked for; its real size would be unknown
+    body = bytearray()
+    async for chunk in r.aiter_bytes():
+        body += chunk
+        if len(body) > FETCH_BYTES:
+            raise ProviderError(f"the {what} is larger than {FETCH_BYTES // 1024} KB")
+    try:
+        doc = json.loads(bytes(body))
+    except (ValueError, RecursionError):
+        raise ProviderError(f"the {what} is not JSON") from None
+    if not isinstance(doc, dict):
+        raise ProviderError(f"the {what} is not a JSON object")
+    return doc
+
+
 class Discovery:
     """An OpenID Connect provider's keys (OIDC-01): its discovery document, then the key set that names. Both are read on
     every refresh of the KeyCache, so the document is cached exactly like the keys."""
@@ -201,13 +232,11 @@ class Discovery:
         self.tls = tls  # True: the public CAs (certifi); a context: only the deployment's own CA file
         self.transport = transport  # tests
         self.end_session: str | None = None
+        self.sign_in: tuple[str, str, bool] | None = None  # for app/freshsignin.py: where to sign in, where to redeem a code, whether the secret goes into the form
 
     async def fetch(self) -> dict:
         async with asyncio.timeout(FETCH_SECONDS):
-            async with httpx.AsyncClient(timeout=httpx.Timeout(5.0), follow_redirects=False, trust_env=False, verify=self.tls,
-                                         transport=self.transport,
-                                         headers={"Accept": "application/json", "Accept-Encoding": "identity",
-                                                  "User-Agent": "overvisor-api"}) as c:
+            async with provider_client(self.tls, self.transport) as c:
                 doc = await self._json(c, self.issuer.removesuffix("/") + "/.well-known/openid-configuration", "discovery document")
                 if doc.get("issuer") != self.issuer:
                     raise ProviderError("the discovery document names another issuer than OVERVISOR_OIDC_ISSUER")
@@ -216,27 +245,14 @@ class Discovery:
                     raise ProviderError("the discovery document has no https jwks_uri")
                 keys = await self._json(c, jwks_uri, "key set")
         self.end_session = https_url(doc.get("end_session_endpoint"))
+        authorize, redeem, methods = https_url(doc.get("authorization_endpoint")), https_url(doc.get("token_endpoint")), doc.get("token_endpoint_auth_methods_supported")
+        self.sign_in = (authorize, redeem, isinstance(methods, list) and "client_secret_post" in methods) if authorize and redeem else None
         return keys
 
     @staticmethod
     async def _json(c: httpx.AsyncClient, url: str, what: str) -> dict:
         async with c.stream("GET", url) as r:
-            if r.status_code != 200:  # a redirect too
-                raise ProviderError(f"the {what} answered HTTP {r.status_code}")
-            if r.headers.get("content-encoding", "identity").lower() != "identity":
-                raise ProviderError(f"the {what} is compressed")  # not asked for; its real size would be unknown
-            body = bytearray()
-            async for chunk in r.aiter_bytes():
-                body += chunk
-                if len(body) > FETCH_BYTES:
-                    raise ProviderError(f"the {what} is larger than {FETCH_BYTES // 1024} KB")
-        try:
-            doc = json.loads(bytes(body))
-        except (ValueError, RecursionError):
-            raise ProviderError(f"the {what} is not JSON") from None
-        if not isinstance(doc, dict):
-            raise ProviderError(f"the {what} is not a JSON object")
-        return doc
+            return await provider_json(r, what)
 
 
 @dataclass(frozen=True)
@@ -340,6 +356,10 @@ class Verifier:
         self._overage_warned = False
 
     async def verify(self, authorization: str | None) -> Person:
+        return self.person(await self.claims(authorization))
+
+    async def claims(self, authorization: str | None) -> dict:
+        """What a good token says; app/freshsignin.py looks at more of it than `person` does."""
         if not authorization:
             raise AuthError("missing token")
         scheme, _, token = authorization.partition(" ")
@@ -376,14 +396,14 @@ class Verifier:
             raise AuthError("invalid token") from None
         if not self._asked_for_by_us(claims):
             raise AuthError("wrong authorized party")
-        return self._person(claims)
+        return claims
 
     def _asked_for_by_us(self, claims: dict) -> bool:
         """A token for several parties says in `azp` which of them asked for it: that must be this application."""
         several = isinstance(claims["aud"], list) and len(claims["aud"]) > 1
         return not several or claims.get("azp", self.client_id) == self.client_id
 
-    def _person(self, claims: dict) -> Person:
+    def person(self, claims: dict) -> Person:
         oid = _clean(claims.get("oid"), 64)
         if not oid:
             raise AuthError("missing claim")
@@ -400,7 +420,7 @@ class Verifier:
         roles = tuple(r for r, g in (("viewer", self.view_group), ("admin", self.admin_group)) if g in groups)
         return Person(oid=oid, user=_clean(claims.get("preferred_username")) or oid,
                       name=_clean(claims.get("name"), 128), groups=groups, everywhere=roles, overage=overage,
-                      groups_claim=claim, token_user=_text(claims.get("preferred_username")), why_not={
+                      groups_claim=claim, token_user=_text(claims.get("preferred_username")), iat=claims.get("iat"), why_not={
                           "overage": "You are in too many groups for the sign-in to list them.",
                           "missing": "The sign-in did not say which groups you are in."}.get(claim, NOT_ALLOWED))
 
@@ -457,7 +477,7 @@ class OidcVerifier(Verifier):
             value = value.get(part) if isinstance(value, dict) else None
         return _string_list(value)
 
-    def _person(self, claims: dict) -> Person:
+    def person(self, claims: dict) -> Person:
         sub = claims.get("sub")
         # Never shortened or cleaned: two different people must not become one.
         if not isinstance(sub, str) or not 1 <= len(sub) <= 255 or not all(" " <= ch <= "~" for ch in sub) or not sub.strip():
@@ -484,7 +504,7 @@ class OidcVerifier(Verifier):
         return Person(oid=sub, user=user, name=_clean(claims.get("name"), 128), groups=groups, everywhere=roles,
                       groups_claim=groups_claim, email_claim=email_claim, issuer=self.issuer, token_user=_text(claims.get("preferred_username")),
                       sign_out=self.discovery.end_session or "" if self.discovery else "", why_not=no_role,
-                      storage_id="oidc-" + hashlib.sha256(f"{self.issuer}\n{sub}".encode()).hexdigest())
+                      storage_id="oidc-" + hashlib.sha256(f"{self.issuer}\n{sub}".encode()).hexdigest(), iat=claims.get("iat"))
 
     def _email(self, claims: dict) -> tuple[str, str]:
         """The address in lower case, and what it is worth. ASCII only: outside it, two addresses that differ can become

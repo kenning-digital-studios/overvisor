@@ -25,7 +25,7 @@ Overvisor holds a token that can start, stop, change and delete virtual machines
 | Somebody without an account | Every request except `/healthz` needs a session of the sign-in provider. The API checks the signed ID token again on each request |
 | A signed-in person without the right | Reading needs the viewer group and changing needs the admin group, per cluster where `access` says so ("Roles per cluster" below). The API decides; hidden buttons are only a convenience |
 | Another web site using an admin's session | A change needs our `Origin` and a header that a foreign site cannot send. The cookie is `SameSite=Lax` and `HttpOnly` |
-| A stolen session | It ends after 12 hours; the ID token lives about an hour and is renewed by the provider. Removing a person from the group takes effect with the next token; from the list of addresses, with the next request |
+| A stolen session | It ends after 12 hours; the ID token lives about an hour and is renewed by the provider. Removing a person from the group takes effect with the next token; from the list of addresses, with the next request. If you turn it on, risky changes also need a sign-in from the last 10 minutes ("A fresh sign-in before risky changes" below) |
 | Manipulated input | Every route has a strict format; unknown fields, control characters and invisible characters are refused. The API builds Proxmox's parameters itself, so a value cannot add an option |
 | A break-in into the web container | It has no token. Its nginx may only call the API, which still demands a valid ID token |
 | A break-in into the API container | The attacker has all its tokens: see "What remains" |
@@ -217,6 +217,40 @@ with open(file, "r+") as f:
 EOF
 docker compose start overvisor-api
 ```
+
+## A fresh sign-in before risky changes
+
+Optional, for all clusters (`OVERVISOR_STEP_UP`, [INSTALL.md](INSTALL.md)). Before a risky change the API wants a sign-in at the provider from the last 10 minutes.
+**The proof is the provider's signed ID token**, never what the browser says: a person can change the address that asks for a new sign-in, but cannot forge `auth_time`, the time in the token.
+
+**Which changes:** deleting a VM, container, disk, snapshot or file on a storage; restore and rollback; a move to another cluster; every change of a firewall, of a node's network and of SDN;
+and, for a guest's network card, adding or removing it, throwing away its pending change, or changing its firewall switch, bridge, VLAN tag or trunks.
+The rest of a guest's hardware does not ask (memory, cores, disks, a card's MAC address, rate limit or link). If the card as it is now cannot be read, the API asks.
+**Never** for keeping, taking back or discarding a change, or for releasing SDN's lock: a sign-in must not stand between you and a node that was cut off. Plans and checks do not ask. A job asks once, at its start.
+
+**What is checked:** all that is checked for every request ("What the sign-in trusts" above), and also: the token was made for this one sign-in (`nonce`), it is the same person at the same provider,
+and `auth_time` is not older than 10 minutes. With `acrs` it must also name the authentication context you set. A missing claim is a refusal.
+
+| It protects from | It does not protect from |
+|---|---|
+| a stolen session, used in another browser | somebody who uses **the same browser** within the 10 minutes |
+| a screen left open, after the 10 minutes | a browser that fills in the password by itself, or a key left in the computer |
+| a provider that lets people through silently: the old time in the token is refused | malware on the person's computer, and a person who is watched or talked into signing in |
+| | **Proxmox's own page**, and a stolen token or Proxmox ticket used there |
+| | all changes that are not on the list: stop a guest, change its hardware other than a card's network, open its console |
+| | somebody who controls the API container, or the provider |
+
+- **How long:** until 10 minutes after the sign-in at the provider, for this person in this browser. The browser holds a random value in a cookie that scripts cannot read; the API holds only its hash, in memory.
+  It ends earlier with a sign-out, other groups or another role, and a restart of the API. An older session of the same person, from before a change of groups, does not end it and cannot use it.
+- **Nothing of the provider is kept:** no token is stored, logged or sent to the browser. `code` and `state` are in the callback's address, which your reverse proxy and oauth2-proxy may log; the app's nginx does not, in either of its logs. Both can be used only once, within 5 minutes, and only in the
+  browser that began; the code also needs the client secret and a value that only the API has.
+- **The API now holds the sign-in application's client secret**, which only oauth2-proxy had before. Whoever gets it can pose as Overvisor to the provider. That alone signs nobody in. It can do more if the application has rights of its own there, so give it
+  none (Entra: no *application* permissions). After a break-in into the API container, renew this secret too, in both places ([INSTALL.md](INSTALL.md)).
+- **A wrong setting closes, it does not open:** the risky changes are refused with the reason, and all else works. When the provider is down they are refused too. Somebody with access to the Docker host can switch the check off.
+- **The audit log** has two lines for each fresh sign-in (who, which kind, when they signed in), and each risky change has `fresh_at`. If the line cannot be written, the sign-in does not count.
+- **With `acrs`, the rule at Entra is the protection.** Microsoft can issue the claim also when no policy protects the context. Then `acrs` proves nothing more than a recent sign-in. The same holds for people who are left out of the rule, such as
+  emergency accounts. Overvisor cannot see whether there is a rule. Whoever may change Conditional Access can take it away.
+- **The way with Entra ID P1 was not tried against a real tenant.** It follows Microsoft's documentation, which leaves some points open: INSTALL.md "What Microsoft's pages do not say".
 
 ## Roles per cluster
 
@@ -645,7 +679,7 @@ The log contains names of people. Decide how long you keep it; Overvisor never d
   datacenter options to be changed. Overvisor has a route for one of those options only.
 - **The loopback port 8098** shows the app without sign-in, but no data.
 - **The sign-in provider is trusted.** Whoever controls it, or an account in its admin group, is an admin here. Ask for a second factor
-  there: Conditional Access with Entra, 2-Step Verification with Google, passkeys or one-time codes with the others.
+  there: Conditional Access with Entra ([INSTALL.md](INSTALL.md) "Passkeys with Entra ID P1"), 2-Step Verification with Google, passkeys or one-time codes with the others.
 - **A guest's own console** is as open as the guest leaves it: Overvisor opens it for admins only.
 
 ## Advice for running it

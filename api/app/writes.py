@@ -6,7 +6,7 @@ Proxmox VE 9.3.1 API schema (docs/reference/pve-9.3.1-apidoc.js.gz). Unknown key
 passed through. Order of checks for a write:
 
     token (401, middleware) → X-Overvisor-Intent and Origin (403) → admin role (403) → writes configured (503)
-    → rate limit (429) → body model (400) → audit "attempt" line (500 if it cannot be written)
+    → rate limit (429) → a fresh sign-in (409, app/freshsignin.py) → body model (400) → audit "attempt" line (500 if it cannot be written)
     → guard rails from fresh cluster data (404/409) → Proxmox (write token) → audit "result" line
 
 The checks up to the rate limit are a FastAPI dependency (`write_gate`), which FastAPI resolves before it parses the
@@ -361,6 +361,7 @@ class WriteContext:
     ha_add: Any = None  # LXC-01: app/ha.py's checks and call that put a guest into HA, set by its register()
     signins: Any = None  # app/personpve.py's SignIns, only where changes are made with each person's own account in Proxmox
     realm: str = ""  # of those accounts
+    fresh: Any = None  # app/freshsignin.py's FreshSignIns; app/main.py always passes it
     lists: Any = None  # app/backuplists.py's BackupLists, on such a cluster
 
     async def reader(self, who: Person) -> Any:
@@ -484,6 +485,8 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
             raise WriteRefused(503, "writes_not_configured", writes_reason())
         if not limiter.allow(who.oid):
             raise WriteRefused(429, "rate_limited", f"More than {s.writes_per_minute} changes in a minute; wait a moment")
+        if ctx.fresh is not None:
+            request.state.fresh_at = ctx.fresh.need(request, who)
         return who
 
     async def write_gate(request: Request) -> Identity:
@@ -549,7 +552,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
         """extra: more for the result line, whatever its status; `run` may fill it (FW-01: the lockout guard's verdict)."""
         route = getattr(request.scope.get("route"), "path", request.url.path)
         record = ctx.auditor.begin(user=who.user, oid=who.oid, role_from=who.role_from, route=route, method=request.method, target=target,
-                                   params=params, pve_user=ctx.pve_user(who.oid))  # raises AuditError → 500, before anything reaches Proxmox
+                                   params=params, pve_user=ctx.pve_user(who.oid), fresh_at=getattr(request.state, "fresh_at", None))  # raises AuditError → 500, before anything reaches Proxmox
         record.groups = who.groups
         try:
             status, body = await run(record)
@@ -604,7 +607,7 @@ def register(app: FastAPI, ctx: WriteContext) -> WriteHelpers:
     @app.get("/api/v1/me")
     async def me(request: Request):
         who = identity(request)
-        out = me_answer(who, list(who.roles), ctx.ops is not None, who.no_role, ctx.roles is not None and ctx.roles.person_signin)
+        out = me_answer(who, list(who.roles), ctx.ops is not None, who.no_role, ctx.roles is not None and ctx.roles.own_sign_out)
         if ctx.ops is None:
             out["writes_reason"] = writes_reason()
         return out

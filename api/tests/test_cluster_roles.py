@@ -121,7 +121,8 @@ def socket(tc, path):
 def test_the_root_app_has_no_route_that_the_sweep_does_not_know(two):
     """What is not a cluster's: each of these is tested by name below. A new one needs a test of its own."""
     routes = two.open(entra.ADMIN).app.routes
-    assert isinstance(routes[-1], ClusterRoute) and {r.path for r in routes[:-1]} == {"/healthz", "/api/v1/sign-out", "/api/v1/site", "/api/v1/clusters", "/api/v1/attention", "/api/v1/pve-signin/callback"}
+    assert isinstance(routes[-1], ClusterRoute) and {r.path for r in routes[:-1]} == {"/healthz", "/api/v1/sign-out", "/api/v1/site", "/api/v1/clusters", "/api/v1/attention", "/api/v1/pve-signin/callback",
+                                                                                     "/api/v1/fresh-signin", "/api/v1/fresh-signin/callback"}
 
 
 @pytest.mark.parametrize("hidden,groups", [("lab2", [entra.VIEW, HOME_ADMIN]), ("acme-lab", [entra.VIEW, LAB_ADMIN])])
@@ -206,6 +207,18 @@ def rows(tc):
     r = tc.get("/api/v1/clusters")
     assert r.status_code == 200
     return r.json(), r.text
+
+
+def test_a_fresh_sign_in_belongs_to_a_cluster_that_is_seen(two, tmp_path):
+    """Its line in the audit log and the page it goes back to: never those of a cluster on which the person has no role."""
+    (tmp_path / "secret").write_text("x")
+    for groups, back, cid in (([entra.ADMIN], "/c/lab2/signed-in", "lab2"), ([HOME_ADMIN], "/", "acme-lab")):
+        tc = two.open(*groups, settings=dataclasses.replace(two.settings, step_up="fresh", step_up_secret_file=str(tmp_path / "secret")))
+        assert tc.post("/api/v1/fresh-signin", json={"back": "/c/lab2/signed-in"}).status_code == 200
+        (b,) = tc.app.state.fresh._begun.values()
+        assert (b.back, b.cid) == (back, cid)
+        assert tc.get("/api/v1/fresh-signin").json() == {"mode": "fresh", "until": None, "problem": None}
+    assert two.open(entra.OTHER, settings=two.settings).get("/api/v1/fresh-signin").status_code == 403
 
 
 def test_clusters_and_site_name_only_what_is_seen(two):

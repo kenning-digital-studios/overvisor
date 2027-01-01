@@ -171,6 +171,7 @@ class Ticket:
     ends: float  # the same end by the clock that nobody can set back
     got: float  # when this value was asked for: Proxmox takes it for 2 hours
     renew_at: float
+    iat: float | None = None  # of the ID token that `groups` is from
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     id: str = field(default_factory=lambda: secrets.token_hex(8))  # of this sign-in, no secret: what was read with it is kept under it
 
@@ -192,6 +193,7 @@ class Begun:
     roles: tuple[str, ...]
     back: str
     at: float
+    iat: float | None = None  # of the ID token that `groups` is from
     dropped: bool = False
 
 
@@ -311,10 +313,10 @@ class SignIns:
                 del self._tickets[key]
             elif now >= t.got + TICKET_LIFE:
                 self._drop(key, t, "Proxmox ends a sign-in that is not used for two hours. Sign in again.")
-            elif person is not None and key[:2] == (self.issuer, person.oid) and not self._same(person, t, key[2]):
+            elif person is not None and key[:2] == (self.issuer, person.oid) and not self._same(person, t, key[2]) and not person.outdated(t):
                 self._drop(key, t, "Your groups have changed since you signed in to Proxmox. Sign in again.")
         for b in self._ending:
-            if person is not None and b.who[:2] == (self.issuer, person.oid) and not self._same(person, b, b.who[2]):
+            if person is not None and b.who[:2] == (self.issuer, person.oid) and not self._same(person, b, b.who[2]) and not person.outdated(b):
                 b.dropped = True
         self._problems = {k: v for k, v in self._problems.items() if now < v[1] + PROBLEM_SECONDS}
         self._begun = {k: b for k, b in self._begun.items() if now < b.at + 2 * BEGUN_SECONDS}  # kept a little longer, to say that it was too late
@@ -360,7 +362,9 @@ class SignIns:
                 if self._tickets.get(key) is t and self._wall() >= t.renew_at:
                     await self._renew(key, t)
             self.look(person)
-        return t if t is not None and self._tickets.get(key) is t else None
+        if t is None or self._tickets.get(key) is not t or person is not None and not self._same(person, t, key[2]):  # the last: an older session with other groups
+            return None
+        return t
 
     # ---- a change with the person's own account ----
 
@@ -531,7 +535,7 @@ class SignIns:
             raise WriteRefused(502, "pve_refused", "Proxmox's answer has no usable state, so the sign-in did not begin")
         self._room(key)
         self._problems.pop(key, None)
-        self._begun[self._hash(state[0])] = Begun(key, entry, endpoint, who.groups, who.roles, safe_back(back, entry.id), self._wall())
+        self._begun[self._hash(state[0])] = Begun(key, entry, endpoint, who.groups, who.roles, safe_back(back, entry.id), self._wall(), who.iat)
         return url if "login_hint" in asked else f"{url}{'&' if '?' in url else '?'}login_hint={quote(who.token_user, safe='')}"
 
     @staticmethod
@@ -630,10 +634,18 @@ class SignIns:
             record.finish(409, error=f"the ticket was dropped: {why}")
             return why
         seconds = b.entry.person_signin_hours * 3600
-        self._tickets[b.who] = Ticket(data["ticket"], data["CSRFPreventionToken"], user, b.entry, b.groups, b.roles, asked, asked + seconds, asked_clock + seconds, asked, asked + RENEW_AFTER)
+        self._tickets[b.who] = Ticket(data["ticket"], data["CSRFPreventionToken"], user, b.entry, b.groups, b.roles, asked, asked + seconds, asked_clock + seconds, asked, asked + RENEW_AFTER, who.iat)
         self._problems.pop(b.who, None)
         record.finish(200)
         return None
+
+
+def intended(request: Request, origin: str) -> None:
+    """Refused when another site could have sent it."""
+    if request.headers.get("x-overvisor-intent") != "1":
+        raise WriteRefused(403, "csrf", "Missing X-Overvisor-Intent header")
+    if request.headers.get("origin") not in (None, origin):
+        raise WriteRefused(403, "csrf", "Cross-origin write refused")
 
 
 class BeginBody(BaseModel):
@@ -646,10 +658,7 @@ def register(app: FastAPI, signins: SignIns, entry: ClusterEntry, origin: str, w
 
     async def signin_gate(request: Request) -> Identity:
         who = request.state.identity
-        if request.headers.get("x-overvisor-intent") != "1":
-            raise WriteRefused(403, "csrf", "Missing X-Overvisor-Intent header")
-        if request.headers.get("origin") not in (None, origin):
-            raise WriteRefused(403, "csrf", "Cross-origin write refused")
+        intended(request, origin)
         if not entry.person_signin:
             raise WriteRefused(409, "off", "This cluster has no sign-in to Proxmox for each person")
         if request.method == "POST" and not signins.limit.allow(who.oid):  # a sign-out asks Proxmox nothing

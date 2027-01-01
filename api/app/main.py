@@ -30,7 +30,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.datastructures import Headers
 from starlette.routing import BaseRoute, Match
 
-from . import backupcopies, backuplists, balsettings, clusterview, fwcluster, fwview, fwwatch, fwwrite, imports, ips, moves, netview, netwatch, netreads, netwrite, ops01, personpve, prov, sdnview, sdnwatch, sdnwrite, writes
+from . import backupcopies, backuplists, balsettings, clusterview, freshsignin, fwcluster, fwview, fwwatch, fwwrite, imports, ips, moves, netview, netwatch, netreads, netwrite, ops01, personpve, prov, sdnview, sdnwatch, sdnwrite, writes
 from .audit import Auditor, legacy_cluster
 from .state import StateStore, entry_fingerprint, read_cluster_ids, write_cluster_ids
 from .clusters import ClusterEntry, Roles, checked_access, from_settings, load_registry
@@ -201,7 +201,7 @@ class ClusterRoute(BaseRoute):
         m = CLUSTER_PATH_RE.fullmatch(path)
         if m:
             return Match.FULL, {"overvisor.cluster": m[1], "overvisor.rest": m[2] or "", "overvisor.alias": False}
-        if path.startswith("/api/v1/") and path not in ("/api/v1/clusters", "/api/v1/attention", "/api/v1/site", personpve.CALLBACK):
+        if path.startswith("/api/v1/") and path not in ("/api/v1/clusters", "/api/v1/attention", "/api/v1/site", personpve.CALLBACK, freshsignin.ROUTE, freshsignin.CALLBACK):
             return Match.FULL, {"overvisor.cluster": self.default, "overvisor.rest": path[len("/api/v1"):],
                                 "overvisor.alias": True}
         return Match.NONE, {}
@@ -235,7 +235,7 @@ class ClusterRoute(BaseRoute):
         if who is None and (scope["type"] == "http" or self.roles.limited):
             rt = None
         if rt is None and person is not None and scope["overvisor.alias"] and rest == "/me" and scope.get("method") == "GET" and not self.roles.seen(person):
-            await JSONResponse(writes.me_answer(person, [], False, self.roles.why_none(person), self.roles.person_signin))(scope, receive, send)  # no role anywhere: the one place that says why
+            await JSONResponse(writes.me_answer(person, [], False, self.roles.why_none(person), self.roles.own_sign_out))(scope, receive, send)  # no role anywhere: the one place that says why
             return
 
         def named(cids):
@@ -378,6 +378,8 @@ def create_app(
     backup_servers = backupcopies.open_readers(settings, clock, wall)  # BKP-02: shared by all clusters
     runtimes: dict[str, ClusterRuntime] = {}
     signins = personpve.SignIns(settings, roles, verifier.issuer, wall, clock)  # each person's own tickets of Proxmox
+    fresh = freshsignin.FreshSignIns(settings, roles, verifier, lambda cid: root_auditor.for_cluster(cid, legacy_id), wall, clock)
+    roles.own_sign_out = roles.own_sign_out or fresh.on
     peers = moves.Peers()  # each cluster's app sees the others through it, for moving a VM there
     for i, entry in enumerate(clusters):
         cs = entry.settings(settings)
@@ -400,7 +402,7 @@ def create_app(
             except ConfigError as e:
                 o, reason = None, str(e)
         auditor = root_auditor.for_cluster(entry.id, legacy_id)  # every audit line carries its cluster
-        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers, peers, roles, signins)
+        app_c = _cluster_app(entry, cs, c, o, reason, verifier, auditor, clock, wall, is_default, backup_servers, peers, roles, signins, fresh)
         runtimes[entry.id] = ClusterRuntime(entry, app_c, c, o)
     logging.getLogger("overvisor.clusters").info("clusters (%s): %s", source, ", ".join(f"{k}={r.state}" for k, r in runtimes.items()))
     default_rt = runtimes[default_id]
@@ -639,6 +641,7 @@ def create_app(
     app.state.identity = identity
     app.state.background = background
     app.state.signins = signins
+    app.state.fresh = fresh
     app.state.note_identity = note_identity
 
     # ---- who may call, and the access log ----
@@ -677,11 +680,12 @@ def create_app(
                     except AuthError as e:
                         auth_note = e.reason
                         # Signing out must work without a valid token too: oauth2-proxy's own sign-out ends our session.
-                        response = (RedirectResponse("/oauth2/sign_out", status_code=302) if request.method == "GET" and path == SIGN_OUT
+                        response = (fresh.leave(request, RedirectResponse("/oauth2/sign_out", status_code=302), None) if request.method == "GET" and path == SIGN_OUT
                                     else JSONResponse({"error": "unauthenticated", "detail": e.reason}, status_code=401))
                     else:
                         # The roles come with the cluster: ClusterRoute sets state.identity. Here only: is there any cluster for this person?
                         request.state.person = person
+                        fresh.look(person)
                         signins.look(person)  # before the roles: a role that is gone takes the ticket with it
                         if not roles.seen(person) and not ME_PATH_RE.fullmatch(path) and path != SIGN_OUT:
                             auth_note = "no role"
@@ -731,12 +735,12 @@ def create_app(
         signins.forget(request.state.person, route=SIGN_OUT, method="GET")
         end = request.state.person.sign_out
         if not end:
-            return RedirectResponse("/oauth2/sign_out", status_code=302)
+            return fresh.leave(request, RedirectResponse("/oauth2/sign_out", status_code=302), request.state.person)
         response = RedirectResponse(end_session_url(end, request.headers["authorization"].partition(" ")[2]), status_code=302)
         host = urlsplit(settings.origin).hostname
         for name in SESSION_COOKIES:
             response.delete_cookie(name, path="/", domain=host, secure=True, httponly=True, samesite="lax")
-        return response
+        return fresh.leave(request, response, request.state.person)
 
     @app.get("/api/v1/site")
     async def site(request: Request):
@@ -744,6 +748,7 @@ def create_app(
         return {**settings.site.public(settings.version, settings.ref), "default_cluster": next(iter(roles.seen(request.state.person)), None)}
 
     personpve.register_root(app, signins)
+    freshsignin.register_root(app, fresh)
     # CLU-01: the registry and a live summary of every cluster (app/clusterview.py).
     clusterview.register_root(app, runtimes, default_id, roles=roles, wall=wall, note_identity=note_identity, clock=clock,
                               identity=identity, spawn=spawn)
@@ -754,7 +759,7 @@ def create_app(
 
 def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops: PveOpsClient | None,
                  ops_reason: str | None, verifier: Verifier, auditor: Auditor, clock, wall, is_default: bool,
-                 backup_servers: list, peers: moves.Peers, roles: Roles, signins: personpve.SignIns) -> FastAPI:
+                 backup_servers: list, peers: moves.Peers, roles: Roles, signins: personpve.SignIns, fresh: freshsignin.FreshSignIns) -> FastAPI:
     """Every pre-CLU-01 route for one cluster, unchanged, on its own app (mounted by ClusterRoute). No middleware:
     the root app's gate (peer, body size, ID token, role) has already run for every request that reaches it."""
     cache = Cache(stale_seconds=settings.stale_seconds, clock=clock, wall=wall)
@@ -1138,7 +1143,7 @@ def _cluster_app(entry: ClusterEntry, settings: Settings, client: PveClient, ops
     wctx = writes.WriteContext(
         settings=settings, client=client, ops=ops, ops_reason=ops_reason, cache=cache, auditor=auditor,
         check_node=check_node, check_vmid=check_vmid, wall=wall, clock=clock, upid_users=auditor.users_by_upid(),
-        cluster_id=entry.id, ct_states=ct_states, roles=roles, signins=signins if entry.person_signin and ops is not None else None, realm=entry.person_signin or "", jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
+        cluster_id=entry.id, ct_states=ct_states, roles=roles, fresh=fresh, signins=signins if entry.person_signin and ops is not None else None, realm=entry.person_signin or "", jobs_file="jobs.json" if is_default else f"jobs-{entry.id}.json")
     if wctx.signins is not None:
         ops.signins = signins  # from here on every change of a person is sent with their own ticket
         wctx.lists = backuplists.BackupLists(entry.id, signins, ops, client, backup_servers, clock, wall)

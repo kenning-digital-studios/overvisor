@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field, field_validator, model_validator
 
 from .auth import Identity
+from .pve import PveError
 from .pve_ops import PveWriteRefused
 from .redact import is_sensitive
 from .inputs import (MAX_NAMESERVERS, MAX_SEARCHDOMAINS, MAX_SSH_KEYS, check_ciuser, check_nameservers,
@@ -846,6 +847,38 @@ class Helpers:
     target_of: Callable[[str, int], dict]
 
 
+CARD_RE = re.compile(r"net[0-9]+")
+CARD_ASKS = ("firewall", "bridge", "tag", "trunks")  # not its MAC address, rate limit, link and the like
+
+
+async def ask_for_cards(ctx: Any, request: Request, who: Identity, guest: str, body: Any) -> None:
+    """A network card that comes, goes or gets another firewall switch, bridge or VLAN needs a fresh sign-in as a change of a firewall does: with it a guest gets
+    around its firewall. `guest`: its path at Proxmox; `body`: what was asked for, a VM's or a container's. Before the audit line and any change."""
+    if ctx.fresh is not None and ctx.fresh.on and await _cards_ask(ctx.client, guest, body):
+        request.state.fresh_at = ctx.fresh.ask(request, who)
+
+
+async def _cards_ask(client: Any, guest: str, body: Any) -> bool:
+    if any(CARD_RE.match(k) for k in (body.keys if isinstance(body, RevertBody) else body.delete)):
+        return True
+    cards = {} if isinstance(body, RevertBody) else {k: v for k, v in body.changes.items() if CARD_RE.match(k)}
+    if not cards:
+        return False
+    try:
+        cfg = await client.get(f"{guest}/config")
+    except PveError:
+        return True
+    # another digest: the change is for another config than the one that was read here
+    return not isinstance(cfg, dict) or cfg.get("digest") != body.digest or any(k not in cfg or _other_network(cfg[k], v) for k, v in cards.items())
+
+
+def _other_network(current: Any, v: Any) -> bool:
+    was = parse_props(current, "model")
+    new = {"firewall": "1" if v.firewall else "", "bridge": v.bridge, "tag": str(v.tag or ""),
+           "trunks": getattr(v, "trunks", was.get("trunks")) or ""}  # a container's body has no trunks: they stay
+    return any(("" if k == "firewall" and was.get(k) == "0" else was.get(k, "")) != new[k] for k in CARD_ASKS)
+
+
 CONFLICT = ("The VM's configuration changed since this page loaded it (someone else, another tab, or Proxmox "
             "itself). Nothing was changed: reload to see the current values, then make the change again.")
 
@@ -992,6 +1025,7 @@ def register(app: FastAPI, ctx: Any, h: Helpers) -> None:
     @app.put("/api/v1/vms/{node}/{vmid}/hardware")
     async def hardware(request: Request, node: str, vmid: str, body: HardwareBody, who: Identity = Depends(h.write_gate)):
         node, id_ = h.path_vm(node, vmid)
+        await ask_for_cards(ctx, request, who, f"/nodes/{node}/qemu/{id_}", body)
         secrets = [v for k, v in body.changes.items() if k in WRITE_ONLY and isinstance(v, str)]
 
         async def run(rec):
@@ -1161,6 +1195,7 @@ def register(app: FastAPI, ctx: Any, h: Helpers) -> None:
     @app.post("/api/v1/vms/{node}/{vmid}/pending/revert")
     async def revert(request: Request, node: str, vmid: str, body: RevertBody, who: Identity = Depends(h.write_gate)):
         node, id_ = h.path_vm(node, vmid)
+        await ask_for_cards(ctx, request, who, f"/nodes/{node}/qemu/{id_}", body)
 
         async def run(rec):
             await vm_and_config(node, id_, None)

@@ -72,11 +72,11 @@ const job_ = (s) => { if (!JOB_RE.test(s)) throw new TypeError('invalid job id')
 const key_ = (s) => { if (!KEYID_RE.test(s)) throw new TypeError('invalid key id'); return s }
 
 const signinSubs = new Set()
-/** A change was refused because this person is not signed in to Proxmox there. @param {(cid: string|null, body: any) => void} fn */
+/** A change was refused because this person is not signed in to Proxmox there, or has to sign in to Overvisor again (`body.code` says which). @param {(cid: string|null, body: any) => void} fn */
 export const onSigninNeeded = (fn) => { signinSubs.add(fn); return () => signinSubs.delete(fn) }
-/** The one place that knows this refusal: every write helper gives its failed answers here before it throws. @param {string|null} cid @param {number} status @param {any} body */
+/** The one place that knows these refusals: every write helper gives its failed answers here before it throws. @param {string|null} cid @param {number} status @param {any} body */
 export function noteRefusal(cid, status, body) {
-  if (status === 409 && body?.code === 'pve_signin') signinSubs.forEach((fn) => fn(cid, body))
+  if (status === 409 && ['pve_signin', 'fresh_signin'].includes(body?.code)) signinSubs.forEach((fn) => fn(cid, body))
 }
 
 /** A plain sentence from an API error body. */
@@ -100,8 +100,8 @@ export function createOpsClient(opts = {}) {
   // CLU-01: /api/v1/clusters/<cid>, the given cluster's or the one being looked at when the call is made.
   const baseOf = () => opts.base ?? apiBase(opts.cluster)
 
-  /** @param {'GET'|'POST'|'PUT'|'DELETE'} method @param {string} path @param {any} [body] */
-  async function call(method, path, body) {
+  /** @param {'GET'|'POST'|'PUT'|'DELETE'} method @param {string} path @param {any} [body] @param {string} [base] '': the path is a whole one, of no cluster */
+  async function call(method, path, body, base = baseOf()) {
     const doFetch = opts.fetch ?? globalThis.fetch
     const cid = opts.cluster ?? currentCluster()
     /** @type {Record<string, string>} */
@@ -110,7 +110,7 @@ export function createOpsClient(opts = {}) {
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     let res
     try {
-      res = await doFetch(`${baseOf()}${path}`, {
+      res = await doFetch(`${base}${path}`, {
         method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
         body: body === undefined ? undefined : JSON.stringify(body),
       })
@@ -201,6 +201,8 @@ export function createOpsClient(opts = {}) {
     getMe: () => call('GET', '/me'),
     /** The person's own sign-in to Proxmox: `go` is the provider's page, which comes back to `back`. @param {string} back @returns {Promise<{ go: string }>} */
     pveSignIn: (back) => call('POST', '/pve-signin', { back }),
+    /** The sign-in to Overvisor once more, which a risky change can need. As above. @param {string} back @returns {Promise<{ go: string }>} */
+    freshSignIn: (back) => call('POST', '/api/v1/fresh-signin', { back }, ''),
     pveSignOut: () => call('DELETE', '/pve-signin'),
 
     /** @param {string} node @param {number} vmid @param {{ action: string, timeout?: number, force_stop?: boolean, confirm?: string, restart?: true }} body `restart`: as for a container @returns {Promise<TaskStarted>} */

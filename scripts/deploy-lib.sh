@@ -15,6 +15,7 @@
 #   env_is <NAME> <value>           .env has NAME=<value>
 #   env_file_ok <NAME> '<type>|<uid:gid>|<mode>'   the file .env's NAME points at has that stat
 #   env_file_ok_if_set <NAME> '…'   the same, or .env has no NAME
+#   step_up_ok                      .env has no OVERVISOR_STEP_UP (or off), or what its mode needs; the secret's file by stat
 #   host_nginx_routes legacy|cluster|legacy,cluster   host nginx routes the console websocket and upload paths as such
 #   host_nginx_routes ct            the same for a container's console (/cts/…, old and cluster-scoped path)
 #   host_nginx_has_site             host nginx has a server for OVERVISOR_PUBLIC_HOST on 443
@@ -129,6 +130,21 @@ env_file_ok() {
   esac
   echo "  $p ($1): $got, should be $2" >&2
   return 1
+}
+
+step_up_ok() {
+  local v
+  env_readable || return 1
+  v="$(pm_env OVERVISOR_STEP_UP)" || v=""
+  case "$v" in
+    ""|off) return 0 ;;
+    fresh) ! env_has OVERVISOR_STEP_UP_CONTEXT 2>/dev/null || { echo "  $PM_DEPLOY_DIR/.env: OVERVISOR_STEP_UP_CONTEXT is only for OVERVISOR_STEP_UP=acrs" >&2; return 1; } ;;
+    acrs)
+      env_has OVERVISOR_STEP_UP_CONTEXT || return 1
+      [[ "$(pm_env OVERVISOR_STEP_UP_CONTEXT)" =~ ^c[1-9][0-9]?$ ]] || { echo "  $PM_DEPLOY_DIR/.env: OVERVISOR_STEP_UP_CONTEXT must be c1 to c99" >&2; return 1; } ;;
+    *) echo "  $PM_DEPLOY_DIR/.env: OVERVISOR_STEP_UP must be off, fresh or acrs" >&2; return 1 ;;
+  esac
+  env_has OVERVISOR_STEP_UP_SECRET_FILE && env_file_ok OVERVISOR_STEP_UP_SECRET_FILE 'regular file|10098:10098|400'
 }
 
 env_file_ok_if_set() {

@@ -140,6 +140,10 @@ services:
       OVERVISOR_OIDC_ACCEPT_MISSING_EMAIL_VERIFIED:
       OVERVISOR_OIDC_CA_FILE: ${OVERVISOR_OIDC_CA_FILE:+/run/secrets/oidc-ca.pem}
       OVERVISOR_SIGNIN_EMAILS_FILE: ${OVERVISOR_SIGNIN_EMAILS_DIR:+/etc/overvisor/signin/emails.csv}
+      # A fresh sign-in before risky changes: off, fresh or acrs (then with the authentication context, c1 to c99).
+      OVERVISOR_STEP_UP: ${OVERVISOR_STEP_UP:-off}
+      OVERVISOR_STEP_UP_CONTEXT: ${OVERVISOR_STEP_UP_CONTEXT:-}
+      OVERVISOR_STEP_UP_SECRET_FILE: /run/secrets/signin_client_secret
       OVERVISOR_ORIGIN: https://${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env}
       # ACT-01: the write token (a second Proxmox identity) and the audit log.
       PVE_OPS_TOKEN_ID: ${PVE_OPS_TOKEN_ID:-overvisor-ops@pve!console}
@@ -230,6 +234,14 @@ services:
       - type: bind
         source: ${OVERVISOR_OIDC_CA_FILE:-/dev/null}
         target: /run/secrets/oidc-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      # The sign-in app's client secret, only for a fresh sign-in (OVERVISOR_STEP_UP): a copy of oauth2-proxy's that uid 10098
+      # alone may read (10098:10098 0400).
+      - type: bind
+        source: ${OVERVISOR_STEP_UP_SECRET_FILE:-/dev/null}
+        target: /run/secrets/signin_client_secret
         read_only: true
         bind:
           create_host_path: false

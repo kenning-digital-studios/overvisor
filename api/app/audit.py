@@ -61,9 +61,10 @@ class AuditRecord:
             raise RuntimeError("this record is finished")
         self.auditor._write({**self.base, "phase": "checked", "time": self.auditor._now_iso(), "result": redact(facts)})
 
-    def finish(self, status: int, upid: str | None = None, error: str | None = None, extra: dict | None = None) -> None:
+    def finish(self, status: int, upid: str | None = None, error: str | None = None, extra: dict | None = None) -> bool:
+        """False: the line could not be written."""
         if self.finished:
-            return
+            return True
         self.finished = True
         result: dict[str, Any] = {"status": status}
         if upid:
@@ -76,6 +77,8 @@ class AuditRecord:
             self.auditor._write({**self.base, "phase": "result", "time": self.auditor._now_iso(), "result": result})
         except AuditError:
             ops_log.error("audit: the result line of %s could not be written (the write itself already ran)", self.id)
+            return False
+        return True
 
 
 LEGACY_FILE = "legacy-cluster"
@@ -169,12 +172,12 @@ class Auditor:
         audit_log.info(line.rstrip("\n"))
 
     def begin(self, *, user: str, oid: str, route: str, method: str, target: dict, params: dict | None,
-              role_from: str = "", pve_user: str = "", itself: bool = False) -> AuditRecord:
+              role_from: str = "", pve_user: str = "", fresh_at: int | None = None, itself: bool = False) -> AuditRecord:
         """Write the "attempt" line. Raises AuditError if it cannot be written. role_from: Identity.role_from. pve_user: the person's own account in
-        Proxmox (name@realm), where changes are made with it."""
+        Proxmox (name@realm), where changes are made with it. fresh_at: when the person last signed in, where the change needs that (app/freshsignin.py)."""
         rid = f"{int(self.wall() * 1000):x}-{next(self._seq)}"
         base = {"id": rid, **({"cluster": self.cluster} if self.cluster else {}), "user": user, "oid": oid,
-                **({"iss": self.issuer} if self.issuer else {}), **({"role_from": role_from} if role_from else {}), **({"pve_user": pve_user} if pve_user else {}), "method": method, "route": route, "target": target,
+                **({"iss": self.issuer} if self.issuer else {}), **({"role_from": role_from} if role_from else {}), **({"pve_user": pve_user} if pve_user else {}), **({} if fresh_at is None else {"fresh_at": fresh_at}), "method": method, "route": route, "target": target,
                 "params": redact(params or {})}
         self._write({**base, "phase": "attempt", "time": self._now_iso()})
         return AuditRecord(self, rid, base, itself=itself)

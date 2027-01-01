@@ -104,6 +104,9 @@ describe('docker-compose.yml', () => {
         OVERVISOR_OIDC_REFRESH: null,
         OVERVISOR_OIDC_ACCEPT_MISSING_EMAIL_VERIFIED: null,
         OVERVISOR_OIDC_CA_FILE: '${OVERVISOR_OIDC_CA_FILE:+/run/secrets/oidc-ca.pem}',
+        OVERVISOR_STEP_UP: '${OVERVISOR_STEP_UP:-off}',
+        OVERVISOR_STEP_UP_CONTEXT: '${OVERVISOR_STEP_UP_CONTEXT:-}',
+        OVERVISOR_STEP_UP_SECRET_FILE: '/run/secrets/signin_client_secret',
         OVERVISOR_SIGNIN_EMAILS_FILE: '${OVERVISOR_SIGNIN_EMAILS_DIR:+/etc/overvisor/signin/emails.csv}',
         OVERVISOR_ORIGIN: 'https://${OVERVISOR_PUBLIC_HOST:?set OVERVISOR_PUBLIC_HOST in .env}',
         PVE_OPS_TOKEN_ID: '${PVE_OPS_TOKEN_ID:-overvisor-ops@pve!console}',
@@ -132,6 +135,7 @@ describe('docker-compose.yml', () => {
         { type: 'bind', source: '${OVERVISOR_PVE_SECRETS_DIR:-/etc/overvisor/pve}', target: '/run/secrets/pve', read_only: true, bind: { create_host_path: false } },
         { type: 'bind', source: '${OVERVISOR_PBS_SECRETS_DIR:-/dev/null}', target: '/run/secrets/pbs', read_only: true, bind: { create_host_path: false } },
         ...SIGNIN_BINDS,
+        { type: 'bind', source: '${OVERVISOR_STEP_UP_SECRET_FILE:-/dev/null}', target: '/run/secrets/signin_client_secret', read_only: true, bind: { create_host_path: false } },
         { type: 'bind', source: '${OVERVISOR_STATE_HOST_DIR:-/var/lib/overvisor/state}', target: '/var/lib/overvisor-api/state', read_only: false, bind: { create_host_path: false } },
       ])
     })
@@ -246,7 +250,7 @@ describe('nginx', () => {
 
   it('container: every location includes the security headers (add_header in a location drops the server ones)', () => {
     const locations = container.split(/\n\s*location /).slice(1)
-    expect(locations).toHaveLength(10)
+    expect(locations).toHaveLength(11)
     for (const l of locations) expect(l).toContain('include /etc/nginx/snippets/overvisor-security-headers.conf;')
     expect(container).toContain('server_tokens off;')
     expect(container).toContain('listen 8080;')
@@ -281,12 +285,13 @@ describe('/api/ in the app container (LIVE-01, ACT-01)', () => {
       'proxy_set_header Connection "";',
       'proxy_set_header Content-Length $content_length;',
       'proxy_set_header Content-Type $content_type;',
+      'proxy_set_header Cookie $overvisor_api_cookie;', // one of the two of a fresh sign-in, never the session's
       'proxy_set_header Host overvisor-api;',
       'proxy_set_header Origin $http_origin;',
       'proxy_set_header X-Overvisor-Intent $http_x_overvisor_intent;',
     ])
-    // the ID token goes to the API and nowhere else (/api/, its sign-out, and OPS-01's console websocket and upload locations)
-    expect(container.split('$http_authorization').length).toBe(5)
+    // the ID token goes to the API and nowhere else (/api/, the sign-ins' callbacks, its sign-out, and OPS-01's console websocket and upload locations)
+    expect(container.split('$http_authorization').length).toBe(6)
     expect(directives).toContain('proxy_read_timeout 45s;')
     expect(directives).toContain('proxy_buffering on;')
   })
@@ -297,20 +302,28 @@ describe('/api/ in the app container (LIVE-01, ACT-01)', () => {
   })
   it('static locations stay as they were; the CSP stays connect-src self', () => {
     expect(CSP).toContain("connect-src 'self'")
-    expect(container.match(/location [^{]+\{/g)).toEqual(['location = /healthz {', 'location /assets/ {', 'location = /index.html {', 'location /api/ {', 'location = /api/v1/sign-out {', 'location @own_sign_out {', 'location = /oauth2/sign_out {',
+    expect(container.match(/location [^{]+\{/g)).toEqual(['location = /healthz {', 'location /assets/ {', 'location = /index.html {', 'location /api/ {', 'location ~ ^/api/v1/(pve|fresh)-signin/callback$ {', 'location = /api/v1/sign-out {', 'location @own_sign_out {', 'location = /oauth2/sign_out {',
       'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?(vms|cts)/[A-Za-z0-9-]+/[0-9]+/console/ws$ {', 'location ~ ^/api/v1/(clusters/[a-z][a-z0-9-]+/)?nodes/[A-Za-z0-9-]+/storage/[A-Za-z0-9._-]+/upload$ {', 'location / {'])
   })
 })
 
-describe('the callback of a person\'s own sign-in to Proxmox', () => {
+describe('the callbacks of the sign-in to Proxmox and of a fresh sign-in', () => {
   it('the app\'s log has its line without the query, which holds the code and the state', () => {
-    expect(container).toMatch(/map \$uri \$overvisor_request \{\s*default \$request;\s*\/api\/v1\/pve-signin\/callback "\$request_method \$uri \$server_protocol";\s*\}/)
+    expect(container).toMatch(/map \$uri \$overvisor_request \{\s*default \$request;\s*\/api\/v1\/pve-signin\/callback "\$request_method \$uri \$server_protocol";\s*\/api\/v1\/fresh-signin\/callback "\$request_method \$uri \$server_protocol";\s*\}/)
     const format = container.match(/^log_format overvisor '(.*)';$/m)[1]
     expect(format).toContain('"$overvisor_request" $status')
     expect(format).not.toMatch(/\$(request|request_uri|args|query_string|arg_\w+)\b/)
     // one log for the whole server: no location has its own, and none turns it off
     expect(container.match(/^\s*access_log .*/gm)).toEqual(['    access_log /dev/stdout overvisor;'])
     expect(container.indexOf('access_log ')).toBeLessThan(container.indexOf('location '))
+  })
+  it('with the API away nothing of it is in the error log either, whose lines have the whole request', () => {
+    const start = 'location ~ ^/api/v1/(pve|fresh)-signin/callback$ {'
+    const block = container.slice(container.indexOf(start), container.indexOf('\n    }\n', container.indexOf(start)))
+    expect(block).toContain('error_log /dev/null crit;')
+    expect(container.match(/^\s*error_log .*/gm)).toHaveLength(1) // every other location keeps its errors
+    expect(block).toMatch(/allow __OVERVISOR_GATE_PROXY_IP__;\s*deny all;\s*if \(\$request_method != GET\) \{\s*return 405;/)
+    expect(block.match(/proxy_set_header .*/g)).toEqual(['proxy_set_header Host overvisor-api;', 'proxy_set_header Accept "application/json";', 'proxy_set_header Authorization $http_authorization;', 'proxy_set_header Cookie $overvisor_api_cookie;', 'proxy_set_header Connection "";'])
   })
 })
 

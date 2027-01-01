@@ -217,9 +217,10 @@ describe('the answers', () => {
     // `refused` has its rows, each with a word of its own; the others are of other routes: a container, an upload, the start of the API
     const not = ['refused', 'container_no_answer', 'too_large', 'length_required', 'duplicate_cluster']
     expect([...own, ...general].filter((c) => !wordOf(c) && !not.includes(c))).toEqual([])
-    // the two of changes under the person's own account: the API's sentence follows the word, and nothing was changed
+    // those of a sign-in that is needed first, and Proxmox's own: the API's sentence follows the word, and nothing was changed
     const { refused_no_signin: ask, refused_by_proxmox: no } = JSON.parse(readFileSync(join(root, 'api/tests/personpve.changes.example.json'), 'utf8'))
-    for (const [{ status, body }, word] of [[ask, 'Sign-in to Proxmox needed'], [no, 'Your Proxmox account may not']]) {
+    const { sign_in_again: fresh, unusable } = JSON.parse(readFileSync(join(root, 'api/tests/freshsignin.example.json'), 'utf8')).change_refused
+    for (const [{ status, body }, word] of [[ask, 'Sign-in to Proxmox needed'], [no, 'Your Proxmox account may not'], [fresh, 'Fresh sign-in needed'], [unusable, 'Fresh sign-in not set up']]) {
       const e = Object.assign(new Error(body.detail), { code: body.error, status, body })
       expect([wordOf(body.error), refusal(e), outcomeOf(e)]).toEqual([word, [{ code: body.error, text: body.detail }], 'no'])
     }
