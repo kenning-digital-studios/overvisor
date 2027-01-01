@@ -555,13 +555,13 @@ def test_the_documents_say_when_a_connected_backup_server_still_needs_the_sign_i
     assert [u["state"] for u in page["unread"]] == ["sign_in"] and guests(page, "count")[205] == (0,)  # one foreign backup of another number is enough
     for name in ("SECURITY.md", "INSTALL.md", "UPGRADING.md"):
         text = (DOCS / name).read_text()
-        part = text[text.index({"SECURITY.md": "### Which backups are shown", "INSTALL.md": "### Limits", "UPGRADING.md": "## Next version"}[name]):][:1800]
+        part = text[text.index({"SECURITY.md": "### Which backups are shown", "INSTALL.md": "### Limits", "UPGRADING.md": ": the shared token can go\n"}[name]):][:1800]
         assert "owner" in part or "belong" in part, name
 
 
 @pytest.mark.parametrize("name,start,word", [
     ("SECURITY.md", "### What still uses the write token", "secret"),
-    ("UPGRADING.md", "## Next version", "read-only"),
+    ("UPGRADING.md", ": the shared token can go\n", "read-only"),
     ("INSTALL.md", "**8. Only for A", "set `OVERVISOR_PVE_OPS_TOKEN=/dev/null`"),
 ])
 def test_the_documents_tell_of_a_dead_secret_a_read_only_cluster_and_the_token_file(name, start, word):

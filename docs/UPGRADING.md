@@ -10,6 +10,10 @@
 
 A version is named after the day of its newest change, in UTC unless you set `APP_TZ`: `2026.12.24-1` is the first of 24 December 2026.
 
+## `2027.01.01-3`: tests only
+
+Nothing to do.
+
 ## `2027.01.01-2`: a fresh sign-in before risky changes
 
 Nothing to do, nothing changes. No Proxmox privilege, token or reverse proxy setting has to change.
